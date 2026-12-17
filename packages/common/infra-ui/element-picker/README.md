@@ -117,7 +117,7 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 - `/vite`：`markSourceElements(options)`（交给 `@vitejs/plugin-vue` 的 `nodeTransforms`）、`sourceLocatorPlugin(options)`（Vite 插件，注入 `.vue` 清单）。
 后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
 宿主常常直接引用 `frontend/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
-- `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
+- `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`choosePrimaryLocation`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
 - `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorProject`（记住上次用的工程路径）、`editorLinkUrl` / `editorFolderUrl`（深链构造）、`isEditorProtocolBase` / `remoteFromBase`（区分编辑器自带协议与扩展处理器）也被导出。
 - `/editor-bridge`：`installInspectorEditorBridge({ editorLink, viteBase })` —— 把官方 `vite-plugin-vue-inspector` 的「打开编辑器」从 dev server 侧换到浏览器侧。
 

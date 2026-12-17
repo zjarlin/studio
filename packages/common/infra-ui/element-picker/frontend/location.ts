@@ -235,3 +235,29 @@ export function componentChain(element: Element, options: ChainOptions = {}): Co
   const meaningful = frames.filter((frame) => frame.file !== null || frame.name !== 'Anonymous')
   return meaningful.length ? meaningful : frames
 }
+
+/**
+ * 选一个最终对外的源位置。
+ *
+ * 模板标记（`data-source-loc`）只描述「离元素最近的模板节点」，而动态挂载的宿主容器
+ * （例如 `<component :is>` / 插件 `mount()` 的挂载点）也会被编译期写标记。此时最近标记
+ * 指向宿主壳，真正实现却在 Vue 组件链的某一帧里。
+ *
+ * 规则：
+ * 1. 标记文件确实出现在组件链中 → 这个精确行列可信（普通模板、slot 内容都走这条）；
+ * 2. 否则取组件链上第一个本地实现帧，合成 `file:1:1`（没有更精确的模板行列）；
+ * 3. 没有本地实现帧时保留标记作为降级；两者都没有则返回 null。
+ */
+export function choosePrimaryLocation(
+  marker: SourceLocation | null,
+  chain: readonly ComponentFrame[]
+): SourceLocation | null {
+  const local = chain.find((frame) => frame.local && frame.file)
+  if (marker) {
+    if (!local) return marker
+    const markerFile = normalizeFile(marker.file)
+    if (markerFile && chain.some((frame) => frame.local && frame.file === markerFile)) return marker
+    return { file: local.file as string, line: 1, column: 1 }
+  }
+  return local?.file ? { file: local.file, line: 1, column: 1 } : null
+}

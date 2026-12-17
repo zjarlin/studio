@@ -18,3 +18,17 @@ export function registerPageAgent(ctx, options) {
   if (!agent) throw new Error('缺少 std:page-agent 服务')
   ctx.effect(() => agent.register(options))
 }
+
+/** 读取宿主 `std:auth` 服务。 */
+export function auth(ctx) {
+  const session = ctx.get('std:auth')
+  if (!session) throw new Error('缺少 std:auth 服务')
+  return session
+}
+
+/** 读取 `std:lowcode` 服务：插件只依赖 SDK 抽象，不直接依赖低代码插件实现。 */
+export function lowCodeService(ctx) {
+  const service = ctx.get('std:lowcode')
+  if (!service) throw new Error('缺少 std:lowcode 服务')
+  return service
+}

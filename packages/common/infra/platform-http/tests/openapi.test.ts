@@ -74,7 +74,13 @@ describe("操作投影", () => {
           },
           headers: {
             type: "object",
-            properties: { authorization: { type: "string" }, "x-trace": { type: "string" } },
+            properties: {
+              authorization: { type: "string" },
+              "tenant-id": { type: "string" },
+              "visit-tenant-id": { type: "string" },
+              "scada-project-id": { type: "string" },
+              "x-trace": { type: "string" },
+            },
           },
         },
       },

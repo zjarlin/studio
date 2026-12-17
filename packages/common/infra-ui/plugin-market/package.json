@@ -40,5 +40,8 @@
     "@zjarlin/navigation": {
       "optional": true
     }
+  },
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.mjs'"
   }
 }

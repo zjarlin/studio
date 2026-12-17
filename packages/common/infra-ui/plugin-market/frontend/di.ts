@@ -38,6 +38,7 @@ import {
   PluginRegistryGate,
   PluginRegistryPort,
 } from "../shared/index.ts";
+import { pluginMarketHeaderManifest } from "./header-entry.ts";
 
 /** `vue-app` 是本模块唯一需要宿主提供的服务；形状按最小可用面声明。 */
 const VUE_APP = "vue-app";
@@ -251,6 +252,9 @@ export class FeaturePluginsCompiletimePlugin extends CompiletimePlugin {
   override readonly dependsOn = [VueMountCompiletimePlugin];
 
   override async apply(root: Context): Promise<void> {
+    // 插件市场入口本身也是可装卸条目：先登记清单，`installBuiltIns()` 再按默认启用装上。
+    // 它不写 `builtIn`，所以市场里可以卸载它，右上角图标随它的 Fiber 一起消失。
+    await root.plugin(createPluginMarketRegistration(pluginMarketHeaderManifest));
     const cordisPlugins = root.di.get(HOST_CORDIS_PLUGINS, { optional: true }) ?? [];
     for (const plugin of cordisPlugins) await root.plugin(plugin);
     for (const starter of root.di.getAll(MarketPluginStarter)) {

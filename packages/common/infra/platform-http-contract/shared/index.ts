@@ -56,6 +56,15 @@ export const TENANT_HEADER = "tenant-id"
 /** 本次调用实际访问的租户头（跨租户代访问时才与 {@link TENANT_HEADER} 不同）。 */
 export const VISIT_TENANT_HEADER = "visit-tenant-id"
 
+/**
+ * 当前 SCADA 工程头。**线协议的一部分，只有这一处定义。**
+ *
+ * 组态画面数据按 `(tenantId, projectId)` 隔离：前端在切换工程时注入该头，
+ * 后端 AspectT 切面据此确定本次请求的工程作用域（缺省时回退租户默认工程）。
+ * 出站与入站必须从同一符号取值。
+ */
+export const SCADA_PROJECT_HEADER = "scada-project-id"
+
 export const PLATFORM_ERROR_STATUS = {
   validation: 400,
   authentication: 401,

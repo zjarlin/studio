@@ -135,8 +135,12 @@ try {
 }
 ```
 
-- `PiAgentRuntime.open()` 从 `platform_agent_provider_settings` 读取 Base URL / API Key，用 Pi 的
-  `ModelRuntime` 建立内存会话；模型可用 `model` 覆盖，缺省取 `agentCode` 定义的 `modelCode`。
+- `PiAgentRuntime.open()` 每次动态读取配置中心的 `PI_BASE_URL` / `PI_API_KEY` / `PI_MODEL`
+  （入口：设置中心 → 配置中心 → 智能体 / Pi；本包 `backend/environment.ts` 自注册这三个可选运行期键，
+  保存后立即生效，不需要写进 `.env`）。用 Pi 的 `ModelRuntime` 建立内存会话；模型优先级为
+  请求的 `model` > `PI_MODEL` > `agentCode` 定义的 `modelCode`。
+- 配置中心未配置 Base URL / API Key 时回退旧表 `platform_agent_provider_settings` 以兼容旧部署；
+  配置中心已有 `PI_API_KEY` 时不再解密旧表密钥。`PI_API_KEY` 在配置中心不回显旧值，编辑时留空表示保留旧值。
 - 页面提示词、上下文与白名单工具由调用方传入。Pi 内置的 `read/bash/edit/write` **始终关闭**
   （`noTools: 'builtin'`），Pi 只能调用显式声明的工具。
 - 依赖 `@earendil-works/pi-coding-agent` 是 optional peer；未安装时只在真正打开 Pi 会话时报明确错误。
@@ -150,7 +154,7 @@ try {
   发送时叠加在本次会话的页面提示词上。
 - `PageAgent.vue` 的协议选择里新增 `Pi Agent（底座）`：前端 POST `/agent/pi/chat`（SSE），
   收到 `tool_call` 后在浏览器执行页面注册的白名单工具，再把结果 POST 到 `/agent/pi/tool-result`。
-  浏览器不接触模型密钥，提示词与上下文由当前页面提供，模型走底座 `platform_agent_*` 设置。
+  浏览器不接触模型密钥，提示词与上下文由当前页面提供，模型走配置中心的 `PI_*` 配置（旧表兼容回退）。
   端点挂在 `@zjarlin/system-agent-ui/controllers` 的 `/agent` 路由下，需登录主体。
 
 不依赖 Inversify 和 Studio 表的 Cordis 宿主可直接用 `./backend/pi-agent-core`：它导出

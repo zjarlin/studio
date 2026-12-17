@@ -9,10 +9,11 @@ import {
     PLUGIN_CATEGORY_LABELS,
     PluginMarket,
     pluginRuntimeStateLabel,
-    type PluginCardAction,
     type PluginCategory,
     type PluginRuntimeState,
 } from "../index.ts";
+import PluginDependencyGraph from "./PluginDependencyGraph.vue";
+import { isLockedPlugin, pluginActionOf } from "./pluginActions.ts";
 
 // `embedded`：同一份面板既做侧栏页面，也做顶栏抽屉的内容。抽屉里不能写路由 query ——
 // 那会把「搜索词 / 分类」写进用户当前正在看的页面地址，刷新后还留着。所以嵌入形态
@@ -54,6 +55,9 @@ const categoryFilter = ref<PluginCategory | "all">(
         : "all",
 );
 const busy = ref<string | null>(null);
+const viewMode = ref<"cards" | "graph">(
+    urlState.value && route.query.view === "graph" ? "graph" : "cards",
+);
 
 /** URL 写回：页面形态保留可分享的筛选状态，抽屉形态直接跳过。 */
 function writeQuery(patch: (query: LocationQueryRaw) => void): void {
@@ -64,8 +68,8 @@ function writeQuery(patch: (query: LocationQueryRaw) => void): void {
 }
 
 watch(
-    [keyword, showInstalled, showBuiltIn],
-    ([nextKeyword, nextShowInstalled, nextShowBuiltIn]) => {
+    [keyword, showInstalled, showBuiltIn, viewMode],
+    ([nextKeyword, nextShowInstalled, nextShowBuiltIn, nextViewMode]) => {
         writeQuery((query) => {
             if (nextKeyword.trim()) query.q = nextKeyword.trim();
             else delete query.q;
@@ -73,6 +77,8 @@ watch(
             else delete query.installed;
             if (nextShowBuiltIn) query.builtin = "1";
             else delete query.builtin;
+            if (nextViewMode === "graph") query.view = "graph";
+            else delete query.view;
         });
     },
     { flush: "post" },
@@ -102,6 +108,7 @@ watch(
                 query.category in PLUGIN_CATEGORY_LABELS
                 ? (query.category as PluginCategory)
                 : "all";
+        const nextViewMode = query.view === "graph" ? "graph" : "cards";
         if (nextKeyword !== keyword.value) keyword.value = nextKeyword;
         if (nextShowInstalled !== showInstalled.value)
             showInstalled.value = nextShowInstalled;
@@ -109,6 +116,7 @@ watch(
             showBuiltIn.value = nextShowBuiltIn;
         if (nextCategory !== categoryFilter.value)
             categoryFilter.value = nextCategory;
+        if (nextViewMode !== viewMode.value) viewMode.value = nextViewMode;
     },
 );
 
@@ -149,6 +157,11 @@ const records = computed(() =>
         : recordsMatchingFilters.value.filter(
             (record) => !isKernelPluginCategory(record.manifest.category),
         ),
+);
+
+/** 全部已登记 ID：图谱据此区分“被筛选隐藏”和“清单里根本没有”。 */
+const allRecordIds = computed(
+    () => new Set(market.records.value.map((record) => record.manifest.id)),
 );
 
 /**
@@ -199,17 +212,6 @@ const runtimeStateClasses: Record<PluginRuntimeState, string> = {
 };
 
 /**
- * 这个条目能不能装卸。
- *
- * 只有 `builtIn` 锁死：它们是宿主开机接线（Vue、路由、端口绑定、布局扩展点），
- * 卸掉之后页面还在但取不到服务，属于坏状态而不是「功能被关掉」。
- * `defaultEnabled` 的业务功能是**开着默认值**，不是锁 —— 它必须能关。
- */
-function isLockedRecord(record: { manifest: { builtIn?: boolean } }): boolean {
-    return record.manifest.builtIn === true;
-}
-
-/**
  * 装卸两个动作各走一个入口，不再共用一个「toggle」按钮。
  *
  * 用户的原话是「插件已安装的要显式卸载按钮(红色)」—— 灰色的「已安装」读起来像状态，
@@ -219,13 +221,14 @@ function isLockedRecord(record: { manifest: { builtIn?: boolean } }): boolean {
  *   * 已安装且可卸 → 一个红色「卸载」按钮（不是灰色禁用态）；
  *   * 内置 / 宿主管理 → 灰掉的「内置」（真不可点，与上面那个红按钮一眼就能分开）。
  *
- * 这层 UI 只决定画哪个按钮；「能不能卸」仍然只有 `isLockedRecord()` 一处判据。
+ * 这层 UI 只决定画哪个按钮；「能不能卸」仍然只有 `isLockedPlugin()` 一处判据，
+ * 卡片与知识图谱共用 `pluginActionOf()`。
  */
 async function uninstall(recordId: string): Promise<void> {
     const record = market.records.value.find(
         (entry) => entry.manifest.id === recordId,
     );
-    if (!record || isLockedRecord(record)) return;
+    if (!record || isLockedPlugin(record)) return;
     busy.value = recordId;
     try {
         await market.uninstall(recordId);
@@ -241,21 +244,6 @@ async function install(recordId: string): Promise<void> {
     } finally {
         busy.value = null;
     }
-}
-
-/** 卡片右侧该画哪一种动作；判据集中在这里，模板只做四选一。 */
-function actionOf(record: {
-    manifest: { id: string; builtIn?: boolean };
-    state: string;
-}): PluginCardAction {
-    if (isLockedRecord(record)) return "locked";
-    if (
-        record.state === "installing" ||
-        record.state === "checking" ||
-        busy.value === record.manifest.id
-    )
-        return "busy";
-    return record.state === "installed" ? "uninstall" : "install";
 }
 
 async function purchase(recordId: string): Promise<void> {
@@ -347,8 +335,33 @@ function refresh(): void {
             </button>
         </nav>
 
+        <!-- 视图开关放在内容上方：卡片与知识图谱共用同一份筛选结果与装卸动作。 -->
+        <div class="market-view-bar mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="view-switch inline-flex rounded-md border border-solid border-line bg-fill p-0.5"
+                role="group" aria-label="插件市场视图">
+                <button class="view-switch-button cursor-pointer rounded border-0 bg-transparent px-3 py-1.5 font-inherit"
+                    data-view="cards"
+                    :class="viewMode === 'cards' ? 'bg-surface text-primary shadow-sm' : 'text-muted'"
+                    type="button" :aria-pressed="viewMode === 'cards'" @click="viewMode = 'cards'">
+                    卡片
+                </button>
+                <button class="view-switch-button cursor-pointer rounded border-0 bg-transparent px-3 py-1.5 font-inherit"
+                    data-view="graph"
+                    :class="viewMode === 'graph' ? 'bg-surface text-primary shadow-sm' : 'text-muted'"
+                    type="button" :aria-pressed="viewMode === 'graph'" @click="viewMode = 'graph'">
+                    知识图谱
+                </button>
+            </div>
+            <span v-if="viewMode === 'graph'" class="text-[12px] text-muted">
+                从当前筛选结果生成依赖关系
+            </span>
+        </div>
+
         <!-- 分类小节的标题、计数与折叠由 SectionList 统一渲染，卡片仍由 CardMatrix 铺阵列。 -->
-        <SectionList v-if="records.length" :sections="categorySections">
+        <PluginDependencyGraph v-if="viewMode === 'graph' && records.length" :records="records" :busy="busy"
+            :known-ids="allRecordIds" @install="install" @uninstall="uninstall" @purchase="purchase"
+            @check-license="checkLicense" />
+        <SectionList v-else-if="records.length" :sections="categorySections">
             <template #section="{ items }">
                 <CardMatrix :items="items" :key-of="(item) => item.manifest.id" min-column-width="480px">
                     <template #default="{ item: record }">
@@ -433,17 +446,17 @@ function refresh(): void {
                                 <!-- 四个动作各是一个独立按钮，不做「一个按钮换文案」的那种省略：
                                      用户看的是「点下去会发生什么」，而「已安装」三个字既不说明
                                      能点，也不说明会卸载。红色也只留给**真的会移除功能**的那一个。 -->
-                                <button v-else-if="actionOf(record) === 'locked'"
+                                <button v-else-if="pluginActionOf(record, busy) === 'locked'"
                                     class="install-button locked min-w-[76px] cursor-not-allowed rounded-md border border-dashed border-line bg-transparent px-3 py-2 font-inherit text-placeholder"
                                     type="button" disabled>
                                     {{ record.state === "installed" ? "内置" : "内置（不可装卸）" }}
                                 </button>
-                                <button v-else-if="actionOf(record) === 'busy'"
+                                <button v-else-if="pluginActionOf(record, busy) === 'busy'"
                                     class="install-button min-w-[76px] cursor-wait rounded-md border border-solid border-line bg-primary px-3 py-2 font-inherit text-white opacity-[0.65]"
                                     type="button" disabled>
                                     {{ record.state === "checking" ? "检查授权" : "处理中" }}
                                 </button>
-                                <button v-else-if="actionOf(record) === 'uninstall'"
+                                <button v-else-if="pluginActionOf(record, busy) === 'uninstall'"
                                     class="uninstall-button min-w-[76px] cursor-pointer rounded-md border border-solid border-danger bg-transparent px-3 py-2 font-inherit text-danger hover:bg-danger/14 focus-visible:bg-danger/14"
                                     type="button" @click="uninstall(record.manifest.id)">
                                     卸载

@@ -6,7 +6,7 @@
 
 - `frontend/` 分为 `shell/` 与 `page/` 两个内聚切片，目录与导入边界遵循 [Studio 约束](../../../../AGENTS.md#目录与导入边界)；DI 入口仍是 `frontend/di.ts`（`@zjarlin/layout/di`）。
 - 布局通过 `@zjarlin/config-center/host` 读取宿主配置，通过 `@ui-kit/host` 读取会话、权限、词条和路由端口，不 import 宿主 `ui/src`。
-- 租户选择器、**顶栏菜单搜索 / 主题切换**、菜单管理层和菜单排序能力通过 `extensions.ts` 的**抽象类 token** 贡献（继承 `@zjarlin/cordis-ext` 的 `Contribution`）；本包不依赖 `system-tenant` 或 `system-user`。顶栏的主题按钮也必须走 `LayoutHeaderContribution`（`shell/theme-header.ts` + `di.ts` 的 `LayoutHeaderThemeCompiletimePlugin`），**不要再写回 `ShellHeader.vue` 的模板**：壳里只留需要窗口状态或 emit 的三个按钮（全屏 / 设置 / 头像），其余入口一律是贡献项。
+- 租户选择器、**顶栏菜单搜索 / 主题切换**、菜单管理层和菜单排序能力通过 `extensions.ts` 的**抽象类 token** 贡献（继承 `@zjarlin/cordis-ext` 的 `Contribution`）；顶栏 token 本体是 `@zjarlin/ui-ports/host` 的 `HeaderContribution`，`extensions.ts` 导出同引用别名 `LayoutHeaderContribution`。本包不依赖 `system-tenant` 或 `system-user`。顶栏的主题按钮也必须走该贡献点（`shell/theme-header.ts` + `di.ts` 的 `LayoutHeaderThemeCompiletimePlugin`），**不要再写回 `ShellHeader.vue` 的模板**：壳里只留需要窗口状态或 emit 的三个按钮（全屏 / 设置 / 头像），其余入口一律是贡献项。
 - 插件从当前 Fiber 用 `ctx.di.contribute(Token, contribution)` 注册，消费侧一律 `useAll(Token)`。**不建注册表对象、不写 `Map<slot, items>`、不自己 `subscribe`** —— 容器就是那张表，`page-runtime.ts` 早就是这个读法。窄屏后台仍用后台 token；`route.meta.layout === 'mobile'`（源码同文件 `defineOptions({ layout: 'mobile' })`，兼容别名 `v-meta` 的 `layout` / 旧写法 `mobileScreen: true`）或 `defineOptions({ layout: 'mobile' })` 的页面使用独立 `MobileLayout`；`layout: 'fullscreen'` 的页面（大屏驾驶舱）不挂任何壳，只消费 `MobileHeaderContribution`、`MobileNavContribution`、`MobileFooterContribution`。移动页底栏默认关闭：只有 `route.meta.mobileFooter === true`（源码 `defineOptions({ mobileFooter: true })`）才渲染注册型底栏，或在无贡献且宿主已注册 `van-tabbar` 时渲染"主页 / 我的"两个固定项（按路由名 `MobileHome` / `MyPageMobile` 现取地址，目录 URL 由运行期菜单配置决定）—— 两个固定入口、不读导航树，所以不是第二套菜单；有贡献时以贡献的为准。`mobileFooter` 未声明与 `false` 都隐藏。不按屏宽切壳或重复注册。
 
 - **设备身份不写进 URL。** 选壳的三个判据互不重叠：页面形状看 `meta.layout`（源码 `v-meta`）、
@@ -41,20 +41,20 @@
 
 ## 内核插件（`frontend/di.ts`）
 
-五个插件全部住在本包，宿主只写一句 `import '@zjarlin/layout/di'`（宿主注册模块 `ui/src/host/registrations.ts` 会显式 import 它）：
+本包的内核插件全部住在这里，宿主只写一句 `import '@zjarlin/layout/di'`（宿主注册模块 `ui/src/host/registrations.ts` 会显式 import 它）：
 
 | 插件 | 做什么 |
 | --- | --- |
 | `布局运行时` | 只发布 `ctx.page` 页面查询接缝（`pageRuntime`）；扩展点不需要运行时服务 |
 | `布局扩展` | 把依赖包导出的 `./layout-plugin`（宿主真实注册模块（`ui/src/host/registrations.ts`））投影成市场条目 |
-| `插件市场入口` | `contribute()` 一条 `LayoutHeaderContribution`（`PluginMarketLauncher`，`order: 120`） |
 | `顶栏菜单搜索` | `contribute()` 一条 `LayoutHeaderContribution`（`MenuSearchHeader`，`order: 90`）；`MenuSearch` 组件此前全仓 0 处挂载，`Ctrl/Cmd+K` 从未生效 |
 | `顶栏主题切换` | `contribute()` 一条 `LayoutHeaderContribution`（`ThemeToggle`，`order: 130`）；这条以前写死在 `ShellHeader.vue` 模板里 |
 
 三条硬约束：
 
-1. **依赖方向只能是「壳认识市场，市场不认识壳」。** `@zjarlin/plugin-market` 是本包 peer；反过来
-   （市场 import `LayoutHeaderContribution`）就是 `feature-package-check` 里的 `layout ↔ plugin-market` 成环。
+1. **顶栏槽位 token 下沉到 `@zjarlin/ui-ports/host` 的 `HeaderContribution`。** 壳消费它，插件市场入口
+   也向它贡献图标（`plugin-market/frontend/header-entry.ts`），因此市场不必 import 布局包；布局仍保留
+   对市场的 peer 依赖用于投影 `./layout-plugin`，但不形成包级环。
 2. **宿主真实注册模块（`ui/src/host/registrations.ts`） 用动态 `await import()`。** 虚拟模块只存在于 Vite 构建期；顶层 import
    会让 `@zjarlin/layout/di` 在单测 / SSR / 别的构建器里一加载就 `Cannot find module`。
    生成物里只有那个数组，拆成独立 chunk 反而让首屏少几个插件的静态权重。
@@ -78,6 +78,6 @@
 ## 验证
 
 宿主工作目录执行 `bun run test` 与 `bun run test:catalog`；后者覆盖贡献点的 Fiber 装载/卸载、
-`order` 排序与重复 `id` 报错、移动壳和 `expectedIds` 里的五个插件（`布局运行时` / `布局扩展` /
-`插件市场入口` / `顶栏菜单搜索` / `顶栏主题切换`）。
+`order` 排序与重复 `id` 报错、移动壳和 `expectedIds` 里的布局插件（`布局运行时` / `布局扩展` /
+`顶栏菜单搜索` / `顶栏主题切换`）。插件市场入口已迁回市场包，作为默认启用的可卸插件登记。
 类型检查和构建按宿主 `ui/AGENTS.md` 的验证环境执行。

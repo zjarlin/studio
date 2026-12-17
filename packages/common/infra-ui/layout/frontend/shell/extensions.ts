@@ -19,6 +19,7 @@
  */
 import type { Plugin } from '@deepseek-ai/cordis'
 import { Contribution } from '@zjarlin/cordis-ext/frontend'
+import { HeaderContribution } from '@zjarlin/ui-ports/host/header'
 import type { NavigationItem, NavigationMove } from '@zjarlin/navigation/menu'
 import type { Component } from 'vue'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
@@ -34,11 +35,16 @@ export { MENU_ITEMS, OPEN_SETTINGS } from '../../shared/index.ts'
  */
 export type LayoutPlugin = Plugin
 
-/** 顶栏扩展点。业务包通过继承它贡献自己的顶栏组件。 */
-export abstract class LayoutHeaderContribution extends Contribution {
-  abstract readonly component: Component
-  readonly className?: string
-}
+/**
+ * 顶栏扩展点（兼容别名）。
+ *
+ * token 的唯一声明在中性宿主端口 `@zjarlin/ui-ports/host` 的 `HeaderContribution`：
+ * 壳与插件市场都向下依赖 ui-ports，因此“市场向底座贡献右上角图标”不再需要
+ * 壳 ↔ 市场互相 import。这里导出同一个类引用，旧代码的
+ * `extends LayoutHeaderContribution` / `contribute(LayoutHeaderContribution, ...)`
+ * 与壳消费的 `HeaderContribution` 是同一张多绑定表。
+ */
+export { HeaderContribution as LayoutHeaderContribution }
 
 /**
  * 顶栏**页面助手**槽位：整个壳里只有一处，几何位置固定在头像左侧。
@@ -67,7 +73,7 @@ export abstract class LayoutHeaderAgentContribution extends Contribution {
  * 三个子类各自是一个 token，而不是一个 token + 字段区分：注册时的类型就决定了
  * 它落在哪个区域，不存在「注册到导航区却渲染在底栏」的错位。
  */
-export abstract class MobileLayoutContribution extends LayoutHeaderContribution {
+export abstract class MobileLayoutContribution extends HeaderContribution {
   readonly visible?: (route: RouteLocationNormalizedLoaded) => boolean
 }
 

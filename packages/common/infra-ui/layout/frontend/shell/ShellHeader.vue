@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { FullScreen, Setting } from '@element-plus/icons-vue'
 import type { NavigationItem } from '@zjarlin/navigation/menu'
+import { HeaderContribution } from '@zjarlin/ui-ports/host'
 import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/messages'
 import { homePage } from '@zjarlin/navigation/router'
@@ -13,14 +14,15 @@ import { iconFor } from './menuIcons.ts'
 import type { MenuMode } from './menuMode.ts'
 import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
 // 槽位 token 是抽象类：既是类型也是值，`useAll` 要的是值，不能 `import type`。
-import { LayoutHeaderAgentContribution, type LayoutHeaderContribution } from './extensions.ts'
+import { LayoutHeaderAgentContribution } from './extensions.ts'
 
 /**
  * 顶栏：折叠按钮 + 面包屑（或顶部菜单）+ 贡献块 + 全屏 / 设置 / 页面助手 / 头像。
  *
  * **右侧操作区里只剩三个写死的按钮**：全屏（需要 `useShellLayout` 的窗口状态）、
  * 设置（`emit('openSettings')` 归 AdminLayout）、以及头像（`UserMenu`）。
- * 其余入口一律是 `LayoutHeaderContribution`：租户选择器、插件市场、主题切换都由
+ * 其余入口一律是中性端口 `HeaderContribution`（`LayoutHeaderContribution` 是兼容别名）：
+ * 租户选择器、菜单搜索、插件市场、主题切换都由
  * 各自的 Fiber `contribute()` 进来，顺序只由 `Contribution.order` 决定 ——
  * 它们不需要知道壳里有几个按钮，壳也不需要认识它们。
  *
@@ -42,7 +44,7 @@ const props = withDefaults(
     isMobile: boolean
     fullscreen: boolean
     showBreadcrumb: boolean
-    headerContributions: readonly LayoutHeaderContribution[]
+    headerContributions: readonly HeaderContribution[]
     routePath: string
     routeFullPath: string
     pageTitle: string

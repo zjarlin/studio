@@ -928,7 +928,9 @@ onBeforeUnmount(() => {
                         </ElTag>
                     </span>
                 </button>
-                <ElEmpty v-if="!visibleEntries.length" :description="t('scada.noResources')" :image-size="60" />
+                <ElEmpty v-if="!visibleEntries.length"
+                    :description="t(filtered ? 'scada.noMatchingResources' : 'scada.noResources', { kind: t('scada.assetKind' + kind) })"
+                    :image-size="60" />
             </div>
             <ElForm v-if="editing" class="resource-form" label-position="top" @submit.prevent="save">
                 <div v-if="selected" class="asset-identity">{{ t('scada.assetId') }} <code>{{ selected.id }}</code> · {{

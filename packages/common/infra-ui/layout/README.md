@@ -91,7 +91,6 @@
 | --- | --- | --- |
 | `布局运行时` | **本包** `frontend/di.ts` | 只提供 `ctx.page` 页面查询接缝（`Page` 的 `getAll` 视图） |
 | `布局扩展` | **本包** `frontend/di.ts` | 把 宿主真实注册模块（`ui/src/host/registrations.ts`） 的每项注册成市场条目并装载，注册动作落在各自 Fiber 上 |
-| `插件市场入口` | **本包** `frontend/di.ts` | 把市场的 `PluginMarketLauncher` 作为一条 `LayoutHeaderContribution`（`order: 120`）`contribute()` 进容器 |
 | `顶栏菜单搜索` | **本包** `frontend/di.ts` | 把 `MenuSearchHeader` 作为一条 `LayoutHeaderContribution`（`order: 90`）`contribute()` 进容器；`MenuSearch` 组件以前在 ui-kit 里但全仓 0 处挂载，`Ctrl/Cmd+K` 从来没生效过 |
 | `顶栏主题切换` | **本包** `frontend/di.ts` | 把 `ThemeToggle` 作为一条 `LayoutHeaderContribution`（`order: 130`）`contribute()` 进容器；这条以前是 `ShellHeader.vue` 模板里写死的 `<button>` |
 
@@ -99,11 +98,12 @@
 `@zjarlin/mobile-ui/di`（那时属于「主包替业务包装依赖」，桌面宿主也被迫挂上整套移动组件库）。**宿主一行都不用写** ——
 `@zjarlin/layout/di` 被 import 就全部生效（宿主真实注册模块（`ui/src/host/registrations.ts`）会显式 import 它）。
 
-依赖方向只有一条：**壳认识市场，市场不认识壳**。`@zjarlin/plugin-market` 是本包 peer；
-把 `插件市场入口` 放进市场包才会变成 `layout ↔ plugin-market` 的成环。宿主真实注册模块（`ui/src/host/registrations.ts`）
-用动态 `await import()`：虚拟模块只存在于 Vite 构建期，顶层 import 会让本包的 DI 入口在
-单测 / SSR / 别的构建器里一加载就 `Cannot find module`。`vant` 同理是 peer 不是 dependency ——
-组件库必须与页面共用同一份实例。
+顶栏槽位 token 统一在 `@zjarlin/ui-ports/host` 的 `HeaderContribution`，`LayoutHeaderContribution` 是同一类引用的兼容别名。
+`@zjarlin/plugin-market` 仍是本包 peer（`布局扩展` 用它投影 `./layout-plugin`），但插件市场入口本身已迁回市场包：
+它通过中性槽位贡献 `PluginMarketLauncher`，不再需要壳替它接线，也不形成 `layout ↔ plugin-market` 的包级环。
+宿主真实注册模块（`ui/src/host/registrations.ts`）用动态 `await import()`：虚拟模块只存在于 Vite 构建期，
+顶层 import 会让本包的 DI 入口在单测 / SSR / 别的构建器里一加载就 `Cannot find module`。`vant` 同理是
+peer 不是 dependency —— 组件库必须与页面共用同一份实例。
 
 存量 `./layout-plugin` 由 `布局扩展` 装载。新旧两种扩展都只做一件事：`ctx.di.contribute(Token, contribution)`。
 `AdminLayout` 不接收业务组件 props。
@@ -118,10 +118,10 @@
 ```ts
 import { Single } from '@zjarlin/cordis-ext/frontend'
 import { MarketPluginStarter, type PluginContext } from '@zjarlin/plugin-market/shared'
-import { LayoutHeaderContribution } from '@zjarlin/layout'
+import { HeaderContribution } from '@zjarlin/ui-ports/host'
 import MyButton from './MyButton.vue'
 
-class ExampleHeaderContribution extends LayoutHeaderContribution {
+class ExampleHeaderContribution extends HeaderContribution {
   readonly id = 'example/header'
   readonly component = MyButton
   override readonly order = 120
@@ -133,7 +133,7 @@ export class ExampleHeader extends MarketPluginStarter {
   override readonly inject = ['di']
 
   apply(ctx: PluginContext): void {
-    ctx.di.contribute(LayoutHeaderContribution, new ExampleHeaderContribution())
+    ctx.di.contribute(HeaderContribution, new ExampleHeaderContribution())
   }
 }
 ```
@@ -142,7 +142,7 @@ export class ExampleHeader extends MarketPluginStarter {
 Fiber，释放时一起消失。`AdminLayout` / `ShellHeader` 用 `useAll(...)` 订阅容器变化，不需要刷新，
 也不需要谁去 `provide` 一个注册表。`builtIn: true` 随宿主启动和释放；省略时由用户在市场安装、卸载。
 存量例子见 [system-tenant 的顶栏贡献](../../system/system-tenant/frontend/layout-plugin.ts)（`./layout-plugin`
-形态）与[插件市场入口](frontend/di.ts)（`order: 120`）。
+形态）与[插件市场入口](../plugin-market/frontend/header-entry.ts)（`HeaderContribution`，`order: 120`，默认启用但可卸载）。
 
 **顶栏图标位按「目的地」分配，不按「功能」分配。** 一个目的地只有一个入口：设置中心已经由壳的
 齿轮按钮打开，「某个设置页签」就**不要**再贡献一个顶栏按钮 —— 两个图标点开同一个抽屉的同一个页签，
@@ -357,7 +357,7 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 | 纯展示组件 | `@ui-kit/components/navigation-menu` 的 `MenuSearch.vue`（只 `emit('select', id)`，不跳转、不读权限） |
 | 宿主半边 | `frontend/shell/MenuSearchHeader.vue`：读 `MENU_ITEMS`（与侧栏、移动导航条同一份），点中后 `router.push(id)`；外链兜底 `window.open` |
 | 注册 | `frontend/shell/menu-search-header.ts` 的 `MenuSearchHeaderContribution`，由 `frontend/di.ts` 的 `LayoutHeaderMenuSearchCompiletimePlugin` 在 `apply` 里 `contribute()` |
-| 消费 | `AdminLayout` → `ShellHeader` 的 `useAll(LayoutHeaderContribution)` |
+| 消费 | `AdminLayout` → `ShellHeader` 的 `useAll(HeaderContribution)`（`LayoutHeaderContribution` 是同引用别名） |
 
 `order = 90`：排在租户选择器（100）之前，是右侧操作区最左边的入口（「先找再说」）。壳里写死的按钮
 仍然只有全屏 / 设置 / 头像三个 —— 搜索需要导航数据与 `router`，属于贡献项，不该写回模板。
@@ -385,7 +385,7 @@ defineOptions({ name: 'InfraJobLog', cacheQueryKeys: ['id'] })
 | 声明 | `frontend/shell/extensions.ts` 的 `LayoutHeaderContribution` |
 | 组件 | `frontend/shell/ThemeToggle.vue`（读 `settings.dark`，与设置抽屉、登录页改的是同一份宿主偏好） |
 | 注册 | `frontend/shell/theme-header.ts` 的 `ThemeToggleHeaderContribution`，由 `frontend/di.ts` 的 `LayoutHeaderThemeCompiletimePlugin` 在 `apply` 里 `contribute()` |
-| 消费 | `AdminLayout` → `ShellHeader` 的 `useAll(LayoutHeaderContribution)` |
+| 消费 | `AdminLayout` → `ShellHeader` 的 `useAll(HeaderContribution)`（`LayoutHeaderContribution` 是同引用别名） |
 
 `order = 130`：贡献块内部的顺序是菜单搜索 `90` → 租户 `100` → 插件市场 `120` → 主题 `130`，主题因此落在贡献块末尾、
 写死的全屏 / 设置之前 —— 与改造前模板里的位置逐位一致（`ui/scripts/verify-plugin-market-header.mjs`

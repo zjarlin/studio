@@ -5,6 +5,7 @@
 // 它自己也不会覆盖页面任何样式；覆盖框与提示都用 `pointer-events: none`。
 import {
     SOURCE_ATTRIBUTE,
+    choosePrimaryLocation,
     componentChain,
     createFileResolver,
     filesNamed,
@@ -417,8 +418,11 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     }
 
     function pick(element: Element): PickedDetail {
-        const location = locateElement(element, SOURCE_ATTRIBUTE)
+        const marker = locateElement(element, SOURCE_ATTRIBUTE)
         const chain = componentChain(element, { resolve: resolver() })
+        // 最近标记可能落在动态挂载宿主（如 <component :is> / mount 节点）上；
+        // 组件链里没有这个文件时，改认最内层本地实现组件。
+        const location = choosePrimaryLocation(marker, chain)
         const basename = location ? (location.file.split('/').pop() ?? location.file) : null
         const candidates = basename ? filesNamed(files(), basename) : []
 

@@ -4,6 +4,7 @@ import {
   PLATFORM_ERROR_MESSAGES,
   PLATFORM_ERROR_STATUS,
   PLATFORM_SUCCESS_CODE,
+  SCADA_PROJECT_HEADER,
   TENANT_HEADER,
   VISIT_TENANT_HEADER,
   canonicalTenantId,
@@ -161,5 +162,9 @@ describe("HttpContext（每次 HTTP 调用的身份载体）", () => {
     // 出站与入站两侧现在都从这里取，改这个值会让两侧**一起**静默落到默认租户。
     expect(TENANT_HEADER).toBe("tenant-id")
     expect(VISIT_TENANT_HEADER).toBe("visit-tenant-id")
+  })
+
+  test("SCADA 工程头名是线协议的字面值，不能改", () => {
+    expect(SCADA_PROJECT_HEADER).toBe("scada-project-id")
   })
 })

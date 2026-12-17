@@ -656,7 +656,15 @@ export class PluginMarket extends Service {
     }
     this.external.set(id, row);
     await this.disposeEntry(id);
-    const manifest: PluginMarketManifest = { id, name, version, description, category: 'business' };
+    const manifest: PluginMarketManifest = {
+      id,
+      name,
+      version,
+      description,
+      category: 'business',
+      ...(row.requires === undefined ? {} : { requires: row.requires }),
+      ...(row.optional === undefined ? {} : { optional: row.optional }),
+    };
     if (previous) {
       this.manifests.set(id, manifest);
     } else {
@@ -1264,5 +1272,6 @@ export const pluginMarketRuntime: Plugin = {
   },
 };
 
+export { PLUGIN_MARKET_HEADER_ID, pluginMarketHeaderManifest } from "./header-entry.ts";
 export { default as PluginMarketPanel } from "./components/PluginMarketPanel.vue";
 export { default as PluginMarketLauncher } from "./components/PluginMarketLauncher.vue";

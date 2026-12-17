@@ -12,7 +12,7 @@ import ThemeToggle from './ThemeToggle.vue'
  *
  * - **注册**：`LayoutHeaderThemeCompiletimePlugin`（`frontend/di.ts`）在 `apply` 里
  *   `ctx.di.contribute(LayoutHeaderContribution, …)`，装卸随它自己的 Fiber；
- * - **消费**：`AdminLayout` 的 `useAll(LayoutHeaderContribution)` 交给 `ShellHeader` 渲染。
+ * - **消费**：`AdminLayout` 的 `useAll(HeaderContribution)` 交给 `ShellHeader` 渲染（`LayoutHeaderContribution` 是同引用兼容别名）。
  *
  * `order = 130` 不是随手挑的：它把按钮固定在贡献块**末尾**、全屏与设置之前，
  * 与写死时 [租户 → 市场 → 主题 → 全屏 → 设置] 的顺序逐位一致

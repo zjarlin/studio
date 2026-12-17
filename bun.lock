@@ -1401,6 +1401,7 @@
         "element-plus": "catalog:peer",
         "markdown-it": "catalog:peer",
         "vue": "catalog:peer",
+        "zod": "catalog:backend",
       },
       "optionalPeers": [
         "@earendil-works/pi-coding-agent",
