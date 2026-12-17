@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { RouteLocationNormalized } from 'vue-router'
 import { createRegistry, resolvePagePath } from '../../kernel/registry'
-import AdminLayout from './AdminLayout.vue'
+import ShellHost from './ShellHost.vue'
 import ProfilePage from '../auth/ProfilePage.vue'
 export default {
   name: 'layout',
@@ -10,7 +10,7 @@ export default {
     const registry = createRegistry()
     const router = ctx.get('std:router')
     ctx.provide('std:layout', registry)
-    ctx.provide('std:shell', AdminLayout)
+    ctx.provide('std:shell', ShellHost)
     ctx.effect(() => registry.register('page', {
       id: 'user/profile',
       title: '个人中心',
