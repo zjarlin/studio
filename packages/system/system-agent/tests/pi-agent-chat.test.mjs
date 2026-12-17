@@ -83,8 +83,25 @@ test('服务端领域工具与页面工具合并：服务端同名优先，并�
     userId: 7, tenantId: 'tenant', roles: ['admin'],
   })
   assert.deepEqual(opened.tools.map((tool) => tool.name), ['query', 'shared', 'browser'])
+  assert.equal(opened.tenant, 'tenant')
   const result = await opened.tools[0].execute({}, new AbortController().signal)
   assert.equal(result, 'tenant:7:admin')
+})
+
+test('登录主体没有租户时，打开运行时不会传 tenant 键', async () => {
+  let opened
+  const runtime = {
+    async open(options) {
+      opened = options
+      return { async prompt() { return 'ok' }, async dispose() {} }
+    },
+  }
+  const engine = new PiAgentChatService(runtime)
+  const sink = { text: () => {}, toolCall: () => {}, done: () => {}, error: () => {} }
+  await engine.start('tenant:7', request(), sink, undefined, { userId: 7, tenantId: null, roles: ['admin'] })
+  assert.equal(Object.prototype.hasOwnProperty.call(opened, 'tenant'), false)
+  await engine.start('tenant:7', request({ runId: 'run-2' }), sink, undefined, { userId: 7, tenantId: '', roles: ['admin'] })
+  assert.equal(Object.prototype.hasOwnProperty.call(opened, 'tenant'), false)
 })
 
 test('请求没带提示词/模型时，回退到后台保存的页面提示词', async () => {

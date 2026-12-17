@@ -14,7 +14,8 @@
     "./backend/pi-agent": "./backend/service/pi-agent-runtime.ts",
     "./backend/agent-tools": "./backend/service/agent-tool-registry-service.ts",
     "./shared": "./shared/index.ts",
-    "./backend/pi-agent-core": "./backend/service/pi-agent-core.ts"
+    "./backend/pi-agent-core": "./backend/service/pi-agent-core.ts",
+    "./environment": "./backend/environment.ts"
   },
   "files": [
     "package.json",
@@ -47,7 +48,8 @@
     "deep-chat": "catalog:frontend",
     "element-plus": "catalog:peer",
     "markdown-it": "catalog:peer",
-    "vue": "catalog:peer"
+    "vue": "catalog:peer",
+    "zod": "catalog:backend"
   },
   "peerDependenciesMeta": {
     "@zjarlin/ui-foundation": {

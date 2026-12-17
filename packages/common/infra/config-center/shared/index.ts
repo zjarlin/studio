@@ -121,7 +121,8 @@ export const CONFIG_CENTER_PATH = '/system/config-center';
 export interface ConfigCenterEntryInput {
   readonly id?: string;
   readonly key: string;
-  readonly value: string;
+  /** 省略 = 保留已有值（敏感键留空编辑时用）；空串 = 显式写空。 */
+  readonly value?: string;
   readonly description: string;
   readonly deletable?: boolean;
 }

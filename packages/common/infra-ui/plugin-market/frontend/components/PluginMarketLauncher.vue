@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // 顶栏入口：右上角一个图标按钮，点开后用抽屉承载插件市场面板。
 //
-// 为什么由**壳**接线：布局包不认识市场，市场包也不该反向依赖布局。壳
-// （`@zjarlin/layout/di` 的 `PluginMarketHeaderCompiletimePlugin`）把本组件
-// `contribute()` 成一条 `LayoutHeaderContribution`，两个包各自保持单向依赖，
-// 卸载任一侧都不会留下悬空引用。
+// 为什么入口由市场自己接线：顶栏图标槽位下沉到了中性宿主端口
+// `@zjarlin/ui-ports/host` 的 `HeaderContribution`。入口插件
+// （`frontend/header-entry.ts`）在自身 Fiber 里 `contribute()` 本组件，
+// 市场包不反向依赖布局包；卸载入口插件时图标随 Fiber 一起消失。
 //
 // 图标用内联 SVG：本包的 peer 只有 ui-kit / vue / vue-router，为了一个 18px 的图标
 // 再添一份 element-plus 依赖，收益不抵装配与锁文件成本。
@@ -76,9 +76,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
       </svg>
     </button>
     <Teleport v-if="visible" to="body">
-      <div v-if="open" class="market-launcher-overlay" @click.self="close">
+      <div v-if="open" class="market-launcher-overlay max-md:px-2 max-md:py-3" @click.self="close">
         <section
-          class="market-launcher-dialog"
+          class="market-launcher-dialog max-md:max-h-[calc(100vh_-_24px)]"
           role="dialog"
           aria-modal="true"
           :aria-label="title"
@@ -215,14 +215,5 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
   flex: 1;
   min-height: 0;
   overflow: auto;
-}
-
-@media (max-width: 767.9px) {
-  .market-launcher-overlay {
-    padding: 12px 8px;
-  }
-  .market-launcher-dialog {
-    max-height: calc(100vh - 24px);
-  }
 }
 </style>

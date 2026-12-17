@@ -18,3 +18,10 @@ export function registerAgentTool(ctx, tool) {
   if (!registry) throw new Error('缺少 std:agent-tools 服务')
   ctx.effect(() => registry.register(tool))
 }
+
+/** 读取低代码运行时服务；其他插件无需直接依赖低代码插件。 */
+export function lowCodeService(ctx) {
+  const service = ctx.get('std:lowcode')
+  if (!service) throw new Error('缺少 std:lowcode 服务')
+  return service
+}

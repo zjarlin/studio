@@ -6,8 +6,7 @@
 // | --- | --- | --- |
 // | 布局运行时 | 发布 `ctx.page` 页面查询接缝 | 本文件 |
 // | 布局扩展 | 直接把依赖包导出的 `./layout-plugin` 投影成市场条目 | 宿主 `cordis-plugins/layout.ts`（已删除） |
-// | 插件市场入口 | 把市场的 `PluginMarketLauncher` 贡献进 `LayoutHeaderContribution` | 宿主 `cordis-plugins/plugin-market-header.ts`（已删除） |
-// | 主题切换 | 把顶栏的深色/浅色按钮贡献进同一个槽位 | `ShellHeader.vue` 模板里写死的按钮 |
+// | 主题切换 | 把顶栏的深色/浅色按钮贡献进中性顶栏槽位 | `ShellHeader.vue` 模板里写死的按钮 |
 // | 菜单搜索 | 把菜单搜索按钮（`Ctrl/Cmd+K`）贡献进同一个槽位 | `MenuSearch` 组件存在但从未挂载（端点点了没反应） |
 //
 // Vant 不再由本包注册（以前也是本文件的一个 `CompiletimePlugin`）：那是「主包替业务包装
@@ -16,9 +15,8 @@
 // `resolveComponent` 探测，Vant 缺席时优雅降级。
 //
 // 依赖方向只有一条：**壳认识市场，市场不认识壳**。`@zjarlin/plugin-market` 是本包的
-// peer（见 `package.json`），反过来（市场 import `LayoutHeaderContribution`）会在
-// `feature-package-check` 里变成 `layout ↔ plugin-market` 的成环 —— 所以「市场按钮长在顶栏上」
-// 这句话只能由壳来说，市场那边一行都不用加。
+// peer（见 `package.json`）；顶栏图标 token 下沉到 `@zjarlin/ui-ports/host` 的
+// `HeaderContribution`，市场入口插件直接向底座贡献图标，不再需要壳替它接线。
 //
 // 宿主侧只剩一句副作用 `import '@zjarlin/layout/di'`（或由 宿主真实注册模块（`ui/src/host/registrations.ts`） 自动导入）；
 // 换一个管理后台宿主，这五个插件跟着包走，不用再抄一遍。
@@ -28,7 +26,7 @@ import {
   Single,
   type CompiletimePluginManifest
 } from '@zjarlin/cordis-ext/frontend'
-import { createPluginMarketRegistration, PluginMarketLauncher } from '@zjarlin/plugin-market'
+import { createPluginMarketRegistration } from '@zjarlin/plugin-market'
 import { HOST_LAYOUT_PLUGINS } from '../shared/index.ts'
 import { createVuePlugin } from '@zjarlin/cordis-ext/frontend/vue-app'
 import { PluginMarketCompiletimePlugin } from '@zjarlin/plugin-market/di'
@@ -108,49 +106,6 @@ export class LayoutContributionsCompiletimePlugin extends CompiletimePlugin {
 }
 
 /**
- * 顶栏入口的贡献实现。
- *
- * 不是 `@Single`：入口随 `插件市场入口` 这个可装卸条目的 Fiber 存在，
- * 由它的 `apply` 用 `ctx.di.contribute()` 登记；卸载时容器自动摘除。
- */
-class PluginMarketHeaderContribution extends LayoutHeaderContribution {
-  readonly component = PluginMarketLauncher
-  // 排在租户选择器（100）之后：同属平台级操作，聚在一起。
-  override readonly order = 120
-  readonly className = 'header-plugin-market'
-
-  constructor(readonly id: string) {
-    super()
-  }
-}
-
-/**
- * 插件市场的顶栏入口。
- *
- * 市场组件进壳的槽位，是**壳**的知识：本包认识 `LayoutHeaderContribution`（自己声明的），
- * 也认识 `PluginMarketLauncher`（peer 的公开导出）；市场包反过来一行都不用知道布局。
- *
- * 贡献用 `ctx.di.contribute()` 而不是 `@Single()`：本插件是可装卸的市场条目，
- * 贡献必须随它的 Fiber 一起回收。`plugin-market` 由 `@zjarlin/plugin-market/di` 在
- * `after-app` 里同步建好（两段式：服务先立、再 `inject: ['vue-app']` 塞进组件树）。
- */
-@Single(CompiletimePlugin)
-export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
-  readonly manifest: CompiletimePluginManifest = {
-    name: '插件市场入口',
-    description: '在顶栏提供插件市场的入口按钮。',
-    category: 'layout'
-  }
-
-  override readonly phase = 'after-app' as const
-  override readonly dependsOn = [LayoutRuntimeCompiletimePlugin]
-
-  override apply(root: Context): void {
-    root.di.contribute(LayoutHeaderContribution, new PluginMarketHeaderContribution(this.id))
-  }
-}
-
-/**
  * 顶栏的**主题切换**按钮。
  *
  * 这条贡献以前是 `ShellHeader.vue` 模板里写死的一段 `<button>`：同一个槽位，
@@ -190,7 +145,7 @@ export class LayoutHeaderThemeCompiletimePlugin extends CompiletimePlugin {
  * 壳里写死的按钮仍是全屏 / 设置 / 头像三个。
  *
  * `dependsOn` 只钉「布局运行时」：这条贡献不读 `ctx.page`，但要保证装载顺序上
- * 与市场入口、主题按钮处在同一段（`plugin-order.test.ts` 断言完整序列）。
+ * 与主题按钮处在同一段（`plugin-order.test.ts` 断言完整序列）。
  */
 @Single(CompiletimePlugin)
 export class LayoutHeaderMenuSearchCompiletimePlugin extends CompiletimePlugin {

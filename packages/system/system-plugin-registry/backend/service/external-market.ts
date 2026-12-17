@@ -235,7 +235,8 @@ export class ExternalMarket {
       const info = current?.manifest ?? this.catalog.get(id)!
       return { id, name: info.name ?? id, description: info.description ?? '', version: info.version,
         installed: !!current, active: this.active.has(id), sha256: current?.sha256,
-        frontend: !!current?.manifest.entry.frontend, error: admin ? this.errors.get(id) : undefined }
+        frontend: !!current?.manifest.entry.frontend, error: admin ? this.errors.get(id) : undefined,
+        ...(current === undefined ? {} : { requires: current.manifest.requires, optional: current.manifest.optional }) }
     })
   }
 

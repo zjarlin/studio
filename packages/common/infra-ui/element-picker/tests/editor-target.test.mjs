@@ -188,3 +188,67 @@ test('Windows 绝对路径经扩展处理器原样保留（扩展侧再归一）
   const parsed = new URL(editorLinkUrl(win, { file: 'ui/src/A.vue', line: 2, column: 1 }))
   assert.equal(parsed.searchParams.get('root'), 'C:/Users/me/proj')
 })
+
+// 主位置选择：动态挂载宿主的模板标记不能压过业务实现组件。
+import { choosePrimaryLocation } from '../frontend/location.ts'
+
+const localFrame = (file, name = file.split('/').pop()) => ({ file, name, local: true })
+const vendorFrame = (file, name = 'Vendor') => ({ file, name, local: false })
+
+test('标记文件在组件链中时保留精确行列（普通模板 / slot 内容）', () => {
+  const marker = { file: 'ui/src/Page.vue', line: 12, column: 3 }
+  const chain = [localFrame('ui/src/Card.vue'), localFrame('ui/src/Page.vue')]
+  assert.deepEqual(choosePrimaryLocation(marker, chain), marker)
+})
+
+test('动态宿主标记不在组件链中时，选最内层本地实现组件', () => {
+  const marker = { file: 'ui/src/layout/Contribution.vue', line: 29, column: 3 }
+  const chain = [
+    localFrame('ui/src/device/DevicePage.vue'),
+    localFrame('ui/src/device/DeviceCard.vue'),
+  ]
+  assert.deepEqual(choosePrimaryLocation(marker, chain), {
+    file: 'ui/src/device/DevicePage.vue',
+    line: 1,
+    column: 1,
+  })
+})
+
+test('独立 Vue app 的业务链不会误归因给宿主 Contribution.vue', () => {
+  const marker = { file: 'ui/src/layout/Contribution.vue', line: 29, column: 3 }
+  const chain = [localFrame('studio/packages/biz/x/frontend/Widget.vue')]
+  assert.deepEqual(choosePrimaryLocation(marker, chain), {
+    file: 'studio/packages/biz/x/frontend/Widget.vue',
+    line: 1,
+    column: 1,
+  })
+})
+
+test('node_modules 帧不抢占后面的本地业务帧', () => {
+  const marker = { file: 'ui/src/layout/Contribution.vue', line: 29, column: 3 }
+  const chain = [
+    vendorFrame('node_modules/lib/Table.vue'),
+    localFrame('ui/src/device/DevicePage.vue'),
+  ]
+  assert.equal(choosePrimaryLocation(marker, chain)?.file, 'ui/src/device/DevicePage.vue')
+})
+
+test('只有宿主壳 / 无本地实现帧时保留标记降级', () => {
+  const marker = { file: 'ui/src/layout/Contribution.vue', line: 29, column: 3 }
+  const chain = [vendorFrame('node_modules/lib/Shell.vue')]
+  assert.deepEqual(choosePrimaryLocation(marker, chain), marker)
+})
+
+test('没有标记时用第一个本地组件帧', () => {
+  const chain = [vendorFrame('node_modules/lib/Table.vue'), localFrame('ui/src/device/DevicePage.vue')]
+  assert.deepEqual(choosePrimaryLocation(null, chain), {
+    file: 'ui/src/device/DevicePage.vue',
+    line: 1,
+    column: 1,
+  })
+})
+
+test('没有标记也没有本地组件帧时返回 null', () => {
+  assert.equal(choosePrimaryLocation(null, []), null)
+  assert.equal(choosePrimaryLocation(null, [vendorFrame('node_modules/lib/Table.vue')]), null)
+})

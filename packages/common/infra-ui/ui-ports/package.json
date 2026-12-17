@@ -11,6 +11,7 @@
     "./host/auth": "./frontend/host/auth.ts",
     "./host/account": "./frontend/host/account.ts",
     "./host/dict": "./frontend/host/dict.ts",
+    "./host/header": "./frontend/host/header.ts",
     "./host/*": "./frontend/host/*",
     "./host/icon-renderer": "./frontend/host/icon-renderer.ts",
     "./host/index": "./frontend/host/index.ts",

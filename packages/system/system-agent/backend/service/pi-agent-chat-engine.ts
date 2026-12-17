@@ -73,6 +73,7 @@ export interface PiChatRuntime {
     prompt?: string
     context?: unknown
     tools?: readonly PiAgentTool[]
+    tenant?: string
   }): Promise<PiAgentSessionHandleLike>
 }
 
@@ -152,10 +153,12 @@ export class PiAgentChatEngine {
       const saved = await this.pagePrompt(request.pageKey, toolContext).catch(() => null)
       const prompt = request.prompt?.trim() || saved?.prompt || undefined
       const model = request.model?.trim() || saved?.modelCode || undefined
+      const tenant = toolContext.tenantId?.trim()
       const session = await this.runtime.open({
         ...(request.agentCode === undefined ? {} : { agentCode: request.agentCode }),
         ...(model === undefined ? {} : { model }),
         ...(prompt === undefined ? {} : { prompt }),
+        ...(tenant === undefined || tenant === '' ? {} : { tenant }),
         context: {
           pageKey: request.pageKey,
           ...(request.context === undefined ? {} : { context: request.context }),

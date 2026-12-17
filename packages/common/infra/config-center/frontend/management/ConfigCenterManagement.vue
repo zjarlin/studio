@@ -26,15 +26,24 @@ const visibleGroups = computed(() => activeGroup.value === 'all'
   ? groups.value
   : groups.value.filter((group) => group.id === activeGroup.value))
 const matched = computed(() => visibleGroups.value.reduce((sum, group) => sum + group.entries.length, 0))
+const editingSecret = computed(() => Boolean(
+  (editing.value?.masked || isSensitiveKey(draft.key.trim()))
+  && editing.value?.kind !== 'boolean'
+  && editing.value?.options === undefined,
+))
 const valueError = computed(() => {
   const key = draft.key.trim()
   if (!editing.value && rows.value.some((item) => item.key === key)) {
     return text.duplicate
   }
-  if (isBootstrapOnlyKey(key) || isSensitiveKey(key) || key.startsWith('VITE_')) {
+  if (isBootstrapOnlyKey(key) || key.startsWith('VITE_')) {
     return text.restricted
   }
-  if (editing.value?.kind === 'integer' && (!Number.isSafeInteger(Number(draft.value)) || Number(draft.value) < 1)) {
+  if (editingSecret.value) {
+    if (draft.value.trim() === '') {
+      return editing.value?.id ? '' : text.secretRequired
+    }
+  } else if (editing.value?.kind === 'integer' && (!Number.isSafeInteger(Number(draft.value)) || Number(draft.value) < 1)) {
     return text.positive
   }
   return editing.value?.required && !draft.value.trim() ? text.required : ''
@@ -62,8 +71,15 @@ async function load() {
 
 function edit(row?: ConfigCenterEntry) {
   editing.value = row
+  const secret = Boolean(
+    row && row.kind !== 'boolean' && !row.options && (row.masked || isSensitiveKey(row.key)),
+  )
   draft.key = row?.key ?? ''
-  draft.value = row?.kind === 'boolean' ? String(configBoolean(row.value) === true) : row?.value ?? ''
+  draft.value = secret
+    ? ''
+    : row?.kind === 'boolean'
+      ? String(configBoolean(row.value) === true)
+      : row?.value ?? ''
   draft.description = row?.description ?? ''
   draft.deletable = row?.id ? row.deletable : true
   error.value = ''
@@ -79,9 +95,17 @@ async function save() {
   error.value = ''
   try {
     const id = editing.value?.id
-    await service.save({ ...draft, key, ...(id ? { id } : {}) }, controller.signal)
+    // 敏感键不回显旧值：已有行留空表示保留旧值，不把空串写回库。
+    const keepSecret = Boolean(id && editingSecret.value && draft.value.trim() === '')
+    await service.save({
+      ...(id ? { id } : {}),
+      key,
+      description: draft.description,
+      deletable: draft.deletable,
+      ...(keepSecret ? {} : { value: draft.value }),
+    }, controller.signal)
     dialog.value = false
-    ElMessage.success(text.saved)
+    ElMessage.success(isBootstrapOnlyKey(key) ? text.saved : text.savedDynamic)
     query.value = ''
     await load()
     const group = configCenterGroupIdOf(key)
@@ -110,7 +134,10 @@ async function remove(row: ConfigCenterEntry) {
   loading.value = true
   try {
     await service.remove(row.id, controller.signal)
-    ElMessage.success(row.builtin ? text.restored : text.removed)
+    const bootstrap = isBootstrapOnlyKey(row.key)
+    ElMessage.success(row.builtin
+      ? (bootstrap ? text.restored : text.restoredDynamic)
+      : (bootstrap ? text.removed : text.removedDynamic))
     await load()
   } catch (cause) {
     if (!controller.signal.aborted) {
@@ -177,17 +204,24 @@ onScopeDispose(() => controller.abort())
         <ElFormItem :label="text.key">
           <ElInput v-model="draft.key" :readonly="Boolean(editing)" />
         </ElFormItem>
-        <ElFormItem :label="configLabels[draft.key] || text.value" :error="valueError">
+        <ElFormItem :label="configLabels[draft.key.trim()] || text.value" :error="valueError">
           <ElSwitch v-if="editing?.kind === 'boolean'" v-model="draft.value" active-value="true" inactive-value="false" />
           <ElSelect v-else-if="editing?.options" v-model="draft.value">
             <ElOption v-for="option in editing.options" :key="option" :value="option" :label="option" />
           </ElSelect>
-          <ElInput v-else v-model="draft.value" :type="editing?.kind === 'integer' ? 'number' : 'text'" autocomplete="off" />
+          <ElInput
+            v-else
+            v-model="draft.value"
+            :type="editingSecret ? 'password' : editing?.kind === 'integer' ? 'number' : 'text'"
+            :show-password="editingSecret"
+            autocomplete="off"
+            :placeholder="editingSecret && editing?.id ? text.secretKeepHint : undefined"
+          />
         </ElFormItem>
         <ElFormItem :label="text.description"><ElInput v-model="draft.description" /></ElFormItem>
         <ElCheckbox v-if="!editing?.builtin" v-model="draft.deletable">{{ text.deletable }}</ElCheckbox>
         <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <span class="mr-auto text-xs opacity-70">{{ text.restart }}</span>
+          <span class="mr-auto text-xs opacity-70">{{ isBootstrapOnlyKey(draft.key.trim()) ? text.restart : text.dynamicHint }}</span>
           <ElButton :disabled="loading" @click="dialog = false">{{ text.cancel }}</ElButton>
           <ElButton type="primary" native-type="submit" :loading="loading" :disabled="!draft.key.trim() || Boolean(valueError)">{{ text.save }}</ElButton>
         </div>

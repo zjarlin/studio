@@ -11,36 +11,21 @@
 | 入口 | 归属 | 形态 |
 | --- | --- | --- |
 | 侧栏「扩展 → 插件市场」 | 本包的 `./pages`（`market/index.vue`） | 整页，筛选状态写进 URL query，可分享 |
-| 顶栏右上角图标 | 本包的 `PluginMarketLauncher`，由**壳** `contribute()` 成一条 `LayoutHeaderContribution` | **居中**模态抽屉，内嵌 `PluginMarketPanel embedded`，筛选状态只留在组件内 |
+| 顶栏右上角图标 | 本包的 `PluginMarketLauncher`，由入口插件 `plugin-market/header-entry` 通过中性端口 `HeaderContribution` 贡献 | **居中**模态抽屉，内嵌 `PluginMarketPanel embedded`，筛选状态只留在组件内 |
 
-接线在**壳**（`@zjarlin/layout/di` 的 `PluginMarketHeaderCompiletimePlugin`），不在本包：
+顶栏入口本身也是插件：清单在 `frontend/header-entry.ts`，`defaultEnabled: true`、`builtIn: false`。
+它由本包 `./di` 在启动阶段登记并自动安装，卸载后入口图标随 Fiber 一起消失，重新安装后回来。
+顶栏 token `HeaderContribution` 住在 `@zjarlin/ui-ports/host`，壳与市场都只向下依赖 ui-ports，
+因此本包**不** import `@zjarlin/layout`，也不形成 `layout ↔ plugin-market` 的包级环。
 
-```ts
-// studio/packages/common/infra-ui/layout/frontend/di.ts（壳）
-class PluginMarketHeaderContribution extends LayoutHeaderContribution {
-  readonly component = PluginMarketLauncher
-  override readonly order = 120
-  readonly className = 'header-plugin-market'
-  constructor(readonly id: string) { super() }
-}
+## 知识图谱视图
 
-@Single(CompiletimePlugin)
-export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
-  override readonly phase = 'after-app' as const
-  override readonly dependsOn = [LayoutRuntimeCompiletimePlugin]
+市场面板新增 `viewMode: 'cards' | 'graph'`（顶部视图开关；页面形态写 `?view=graph`，嵌入式抽屉不写 URL）：
 
-  override apply(root: Context): void {
-    // 贡献沿用插件自己的身份，manifest 之外不再起一个名字；
-    // 绑定挂在 `插件市场入口` 这个可装卸条目的 Fiber 上，卸载即摘除。
-    root.di.contribute(LayoutHeaderContribution, new PluginMarketHeaderContribution(this.id))
-  }
-}
-```
-
-本包**不** import `@zjarlin/layout`：依赖方向只能是「壳认识市场，市场不认识壳」，反过来写会形成
-`plugin-market ↔ layout` 的包级环（`feature-package-check` 直接判红），而且「布局必须存在」
-不该成为一个可独立挂载的包的隐藏前提。`plugin-market` 服务由本包 `./di` 的 `插件市场` 在
-`after-app` 里同步建好（两段式，见下），所以壳那边同步读是确定的。
+- 图谱读取当前筛选后的 `records`，保留搜索、已安装、内核条目、分类筛选与装卸操作；
+- `requires` 画实线箭头，`optional` 画虚线箭头；箭头指向被依赖的插件，`inject` 服务注入不进入插件依赖图；
+- 点击节点或用左右方向键选中节点，查看必需/可选依赖、被依赖方与可用操作，并高亮依赖链；
+- 重复依赖、自依赖、循环依赖、缺失/筛选外依赖会在图下显示诊断；纯函数在 `shared/graph.ts`（`buildPluginDependencyGraph`），零运行期依赖。
 
 ## 本包自注册的内核插件（`exports['./di']`）
 
@@ -62,7 +47,7 @@ export class PluginMarketHeaderCompiletimePlugin extends CompiletimePlugin {
 普通角色仍可从侧栏页面查看插件清单，能否进入由菜单授权决定。
 
 浏览器证据在宿主：`cd ui && bun run test:plugin-market-header:browser`。夹具不重画顶栏，
-用的是真实 `ShellHeader` 与真实容器（`useAll(LayoutHeaderContribution)`），所以「按钮出现 → 排序 → 渲染」任一段断掉都会红。
+用的是真实 `ShellHeader` 与真实容器（`useAll(HeaderContribution)`，`LayoutHeaderContribution` 是同引用兼容别名），所以「按钮出现 → 排序 → 渲染」任一段断掉都会红。入口插件本身由市场记录管理，卸载后图标消失。
 
 ## 默认隐藏的是内核接线，不是业务功能
 

@@ -18,6 +18,7 @@ export {
 } from './auth.ts'
 export { getAccountState, loadProfile, logout, type HostAccountPort } from './account.ts'
 export { getDictOptions, type DictDataType, type HostDictPort } from './dict.ts'
+export { HeaderContribution } from './header.ts'
 export { iconRenderer, type IconRendererPort } from './icon-renderer'
 export {
   message,

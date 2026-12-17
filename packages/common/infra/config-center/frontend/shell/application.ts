@@ -383,7 +383,12 @@ export function createShellConfiguration(
             const remote = await persistence.load(build.appId)
             // 远端读取可能跨越登录、退出或切换账号；旧身份的响应不能覆盖新身份。
             if (disposed || identityOf() !== identity) return
-            if (!remote) return
+            if (!remote) {
+                // 未登录共用数据库里的默认行；该行尚未写入时，各浏览器必须统一回落部署默认，
+                // 不能继续沿用各自本地缓存里的旧标题/主题。登录账号仍保留其本机缓存。
+                if (identity === 'anonymous') applyPreferences({})
+                return
+            }
             applyPreferences(remote)
         } catch (error) {
             logger.warn('无法读取服务器偏好，继续使用本地设置', { error })

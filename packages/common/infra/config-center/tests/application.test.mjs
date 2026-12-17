@@ -281,3 +281,37 @@ test('账号切换期间忽略旧身份迟到的远端偏好', async () => {
   await oldLoad
   assert.equal(config.settings.title, '新账号')
 })
+
+test('匿名用户远端没有偏好时统一回落部署默认，不沿用本机旧缓存', async () => {
+  let saved = 0
+  globalThis.fetch = async () => Response.json({})
+  stored.set('admin-shell:example:settings:v1:anonymous', JSON.stringify({ title: '旧本机标题' }))
+  const config = createShellConfiguration(build, {
+    async load() {
+      return null
+    },
+    async save() {
+      saved += 1
+    },
+    cacheKey: () => 'anonymous'
+  })
+  instances.push(config)
+  await config.initializeConfigurationCenter()
+  assert.equal(config.settings.title, 'Example')
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  assert.equal(saved, 0)
+})
+
+test('登录账号远端没有偏好时仍保留本机缓存', async () => {
+  stored.set('admin-shell:example:settings:v1:user-1', JSON.stringify({ title: '本机草稿' }))
+  const config = createShellConfiguration(build, {
+    async load() {
+      return null
+    },
+    async save() {},
+    cacheKey: () => 'user-1'
+  })
+  instances.push(config)
+  await config.initializeConfigurationCenter()
+  assert.equal(config.settings.title, '本机草稿')
+})

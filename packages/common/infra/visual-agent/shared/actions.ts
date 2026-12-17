@@ -1,6 +1,6 @@
 /** 视觉代理动作的类型定义、校验和规范化。 */
 
-import type { ScreenSizeLike } from "./coordinates"
+import type { ScreenSize, ScreenSizeLike } from "./coordinates"
 
 export const ACTION_TYPES = [
   "open_app",
@@ -127,11 +127,15 @@ function dimension(value: unknown, name: string): number {
   return result
 }
 
+function isScreenSizeObject(value: ScreenSizeLike): value is ScreenSize {
+  return !Array.isArray(value)
+}
+
 function screenDimensions(width?: number | ScreenSizeLike, height?: number): [number, number] | undefined {
   if (width === undefined && height === undefined) return undefined
   if (typeof width === "object") {
     if (height !== undefined) throw new TypeError("height must be omitted when width is a screen size")
-    if (Array.isArray(width)) {
+    if (!isScreenSizeObject(width)) {
       if (width.length !== 2) throw new TypeError("screen size tuple must contain width and height")
       return [dimension(width[0], "screen width"), dimension(width[1], "screen height")]
     }
@@ -146,7 +150,7 @@ export function modelScreenSize(
   imageSize: readonly [number, number] | ScreenSizeLike,
   maxWidth = MODEL_SCREEN_MAX_WIDTH,
 ): [number, number] {
-  const source = Array.isArray(imageSize)
+  const source = !isScreenSizeObject(imageSize)
     ? [dimension(imageSize[0], "image width"), dimension(imageSize[1], "image height")] as const
     : [dimension(imageSize.width, "image width"), dimension(imageSize.height, "image height")] as const
   const limit = coerceInt(maxWidth, "max width")

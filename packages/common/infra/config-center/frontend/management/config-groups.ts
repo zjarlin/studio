@@ -70,6 +70,11 @@ const GROUP_DEFINITIONS: readonly (ConfigCenterGroupDefinition & { readonly id: 
     prefixes: ['IOT_', 'PLC_', 'WORKER_'],
   },
   {
+    id: 'pi',
+    label: '智能体 / Pi',
+    prefixes: ['PI_'],
+  },
+  {
     id: 'tunnel',
     label: '隧道接入',
     prefixes: ['TUNNEL_'],

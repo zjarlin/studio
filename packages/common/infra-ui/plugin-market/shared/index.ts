@@ -278,6 +278,10 @@ export interface ExternalRelease {
   installed: boolean;
   frontend: boolean;
   sha256?: string;
+  /** 远端制品清单里的必需依赖；前端图谱与安装排序共用同一组字段。 */
+  requires?: readonly string[];
+  /** 远端制品清单里的可选协作方；不自动安装，也不阻止卸载。 */
+  optional?: readonly string[];
   error?: string;
 }
 
@@ -337,3 +341,14 @@ export function pluginRuntimeStateLabel(state: PluginRuntimeState): string {
 
 export { HOST_CORDIS_PLUGINS } from "./host-plugins.ts";
 export { compareStable, installationOrder } from './dependencies.ts';
+export {
+  buildPluginDependencyGraph,
+  type PluginDependencyDiagnosticCode,
+  type PluginDependencyGraph,
+  type PluginDependencyGraphDiagnostic,
+  type PluginDependencyGraphEdge,
+  type PluginDependencyGraphInput,
+  type PluginDependencyGraphNode,
+  type PluginDependencyGraphOptions,
+  type PluginDependencyKind,
+} from './graph.ts';

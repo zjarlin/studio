@@ -52,7 +52,7 @@ export class HttpConfigCenterManagementServiceImpl extends ConfigCenterManagemen
       remark: input.description,
       type: 2,
       visible: true,
-      value: input.value,
+      ...(input.value === undefined ? {} : { value: input.value }),
       deletable: input.deletable ?? true,
     };
     const options = { mode: "api" as const, ...(signal === undefined ? {} : { signal }), data: body };

@@ -103,11 +103,11 @@ const METHODS = ["get", "post", "put", "patch", "delete", "head"] as const
 /**
  * 平台自己管理的请求头，不作为业务参数出现在文档里。
  *
- * `authorization` 是安全方案（`security` 已经表达），三个租户头由前端宿主统一注入
- * —— 把它们列成「可选参数」会让接口库为每条端点生成三个空输入框，而填了也不生效
+ * `authorization` 是安全方案（`security` 已经表达），租户头与 SCADA 工程头由前端宿主统一注入
+ * —— 把它们列成「可选参数」会让接口库为每条端点生成多余的空输入框，而填了也不生效
  * （`system-api` 的适配器只认自己那一份）。
  */
-const PLATFORM_HEADERS = new Set(["authorization", "tenant-id", "visit-tenant-id"])
+const PLATFORM_HEADERS = new Set(["authorization", "tenant-id", "visit-tenant-id", "scada-project-id"])
 
 /** 旧协议信封的通用响应形状：业务码 + 数据 + 文案，HTTP 恒 200。 */
 const ENVELOPE_SCHEMA = {

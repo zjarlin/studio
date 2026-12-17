@@ -69,7 +69,7 @@ export class ConfigCatalogService {
         description: schema.description ?? '',
         required: !schema.safeParse(undefined).success,
         builtin: true, deletable: false,
-        readOnly: locked.has(key) || derived.has(key) || display.masked,
+        readOnly: locked.has(key) || derived.has(key),
       })
     }
     for (const key of DEPLOYMENT_KEYS) {
@@ -104,7 +104,7 @@ export class ConfigCatalogService {
       entries.set(key, {
         ...base, ...display,
         key, id: String(row.id), description: row.remark ?? base?.description ?? '',
-        readOnly: ignored || base?.readOnly || Boolean(display.masked),
+        readOnly: ignored || base?.readOnly === true,
         deletable: row.deletable === true || row.deletable === 1 || row.deletable === '1',
       })
     }

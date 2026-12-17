@@ -107,7 +107,7 @@ root.di.contribute(HeaderAction, new TenantSwitchAction())
 | 槽位 | 贡献方 | `id` / `order` |
 | --- | --- | --- |
 | 顶栏租户切换器 | `system-tenant/frontend/layout-plugin.ts`（市场条目） | `system-tenant/tenant-selector` / 100 |
-| 顶栏插件市场入口 | `layout/frontend/di.ts` 的 `PluginMarketHeaderCompiletimePlugin` | `plugin-market/header-entry` / 120 |
+| 顶栏插件市场入口 | `plugin-market/frontend/header-entry.ts` 的入口插件（中性槽位 `@zjarlin/ui-ports/host` 的 `HeaderContribution`） | `plugin-market/header-entry` / 120 |
 | 顶栏主题切换 | `layout/frontend/di.ts` 的 `LayoutHeaderThemeCompiletimePlugin` | `layout/theme-toggle` / 130 |
 | 设置页签 | `layout/frontend/shell/settings-tabs.ts`（配置中心 / 数据库连接）、`login-ui/frontend/cordis-plugin.ts` … | 各自包名 |
 

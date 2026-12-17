@@ -10,6 +10,7 @@ import { homePage } from '@zjarlin/navigation/router'
 import { bindScopedService, useAll, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { getSessionState, getVisitTenantId } from '@zjarlin/ui-ports/host/auth'
+import { HeaderContribution } from '@zjarlin/ui-ports/host'
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Logo from './Logo.vue'
@@ -24,7 +25,6 @@ import { delegateContextMenu } from './contextMenu.ts'
 import { iconFor } from './menuIcons.ts'
 import { menuModeForViewport } from './menuMode.ts'
 import {
-  LayoutHeaderContribution,
   LayoutOverlayContribution,
   MENU_ITEMS,
   OPEN_SETTINGS,
@@ -87,9 +87,9 @@ const showNavigationAlert = computed(
     !menuAccessPending.value &&
     !((route.name === 'not-found' || route.name === 'app-entry') && menuAssemblyError.value)
 )
-// 顶栏业务组件由功能包贡献；组件自身负责权限与数据可见性。
+// 顶栏业务组件由功能包通过中性端口 `HeaderContribution` 贡献；组件自身负责权限与数据可见性。
 // 顺序已由 `useAll` 按 `order` 排好，壳不再自己排一次。
-const headerContributions = useAll<LayoutHeaderContribution>(LayoutHeaderContribution)
+const headerContributions = useAll<HeaderContribution>(HeaderContribution)
 // 覆盖层由业务包贡献；组件自身可能不渲染任何 DOM，但必须有挂载点才能建立 WS 订阅。
 const overlayContributions = useAll<LayoutOverlayContribution>(LayoutOverlayContribution)
 const adminExtensions = useAll(SidebarMenuAdminContribution)

@@ -95,14 +95,198 @@ export interface DevToolsService {
   visible(): boolean
 }
 
+/** 登录主体：与宿主 `std:auth` 的 `principal.value` 同形。 */
+export interface Principal {
+  user: string
+  tenant: string
+  role?: 'admin' | 'operator' | 'viewer'
+  homeTenant?: string
+  anonymous?: boolean
+  actions?: readonly string[]
+}
+
+/** 宿主 `std:auth` 会话服务；插件可选依赖它读取当前登录态，不直接依赖身份实现包。 */
+export interface AuthService {
+  readonly principal: { readonly value?: Principal }
+  readonly isAdmin?: { readonly value?: boolean }
+  readonly ready?: { readonly value?: boolean }
+  readonly tabsKey?: { readonly value?: string }
+  login?(user: string, tenant: string, password: string): Promise<Principal>
+  logout?(): Promise<void>
+  switchTenant?(tenant: string): Promise<Principal>
+  request?(path: string, body?: BodyInit, method?: 'POST' | 'PATCH' | 'PUT'): Promise<unknown>
+}
+
+/** 人员摘要，供低代码页面和任意插件的人员选择器使用。 */
+export interface DirectoryUser {
+  id: string
+  user: string
+  name?: string
+  tenant: string
+  role?: string
+  enabled?: boolean
+  departmentIds?: readonly string[]
+}
+
+/** 部门摘要；`parentId` 用于前端组装树形结构。 */
+export interface DirectoryDepartment {
+  id: string
+  name: string
+  parentId?: string | null
+  enabled?: boolean
+  sort?: number
+  children?: readonly DirectoryDepartment[]
+}
+
+export type LowCodeRow = Record<string, unknown>
+
+export interface LowCodeColumn {
+  prop: string
+  label?: string
+  type?: string
+  display?: boolean
+  hide?: boolean
+  search?: boolean
+  searchOperator?: string
+  width?: number | string
+  dicData?: readonly { label: string; value: unknown }[]
+  rules?: readonly { required?: boolean; message?: string; trigger?: string }[]
+  storage?: {
+    column?: string
+    type?: string
+    create?: boolean
+    update?: boolean
+    generate?: boolean
+    nullable?: boolean
+    default?: unknown
+    defaultFrom?: string
+  }
+  [key: string]: unknown
+}
+
+export interface LowCodeMenuDefinition {
+  name?: string
+  path?: string
+  parentPath?: string
+  parentName?: string | readonly string[]
+  icon?: string
+  sort?: number
+  order?: number
+  visible?: boolean
+  permission?: string
+  [key: string]: unknown
+}
+
+/** 低代码资源（以及由它自举的页面）的元数据定义。未知字段由插件原样保留。 */
+export interface LowCodeDefinition {
+  code?: string
+  table?: string
+  id?: string
+  tenantColumn?: string
+  kind?: 'crud' | 'tree-table' | string
+  page?: {
+    type?: 'crud' | 'tree-table' | string
+    title?: string
+    readOnly?: boolean
+    tree?: {
+      resource?: string
+      labelProp?: string
+      valueProp?: string
+      parentProp?: string
+      title?: string
+      [key: string]: unknown
+    }
+    table?: {
+      resource?: string
+      linkProp?: string
+      [key: string]: unknown
+    }
+    [key: string]: unknown
+  }
+  menu?: LowCodeMenuDefinition
+  permissions?: {
+    read?: string
+    create?: string
+    update?: string
+    delete?: string
+    [key: string]: unknown
+  }
+  option?: {
+    title?: string
+    rowKey?: string
+    column?: LowCodeColumn[]
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+
+export interface LowCodeResourceSummary {
+  code: string
+  name: string
+  source: 'lowcode' | 'runtime' | 'builtin' | string
+  definition: LowCodeDefinition
+}
+
+export interface LowCodeQuery {
+  pageNo?: number
+  pageSize?: number
+  [key: string]: unknown
+}
+
+export interface LowCodePage<T extends LowCodeRow = LowCodeRow> {
+  total: number
+  list: T[]
+  columns?: readonly LowCodeColumn[]
+}
+
+/** `lowCodeService.get(code)` 返回的资源服务：前端侧直接走会话鉴权过的插件接口。 */
+export interface LowCodeResourceService<T extends LowCodeRow = LowCodeRow> {
+  readonly code: string
+  list(query?: LowCodeQuery): Promise<LowCodePage<T>>
+  get(id: string | number): Promise<T | undefined>
+  create(data: Partial<T> | Record<string, unknown>): Promise<{ id?: unknown } | true>
+  update(data: Partial<T> | Record<string, unknown>): Promise<unknown>
+  remove(id: string | number): Promise<unknown>
+  metadata(): Promise<LowCodeResourceSummary>
+}
+
+/**
+ * 低代码运行时服务抽象（`std:lowcode`）。
+ *
+ * 低代码插件负责实现，其他插件只需要从 SDK 取类型并通过 `lowCodeService(ctx)` 访问，
+ * 不需要也不应该直接 import `std-plugin-lowcode`。
+ */
+export interface LowCodeService {
+  get<T extends LowCodeRow = LowCodeRow>(code: string): LowCodeResourceService<T>
+  listResources(query?: { keyword?: string; source?: string }): Promise<readonly LowCodeResourceSummary[]>
+  metadata(code: string): Promise<LowCodeResourceSummary | undefined>
+  /** 当前登录态；等价于读取宿主 `std:auth.principal`，但无需依赖宿主实现细节。 */
+  session(): Promise<Principal>
+  /** 本租户人员列表。 */
+  listUsers(query?: { keyword?: string; departmentId?: string }): Promise<readonly DirectoryUser[]>
+  /** 本租户部门列表（扁平数据，按 parentId 可组树）。 */
+  listDepartments(): Promise<readonly DirectoryDepartment[]>
+  /** 指定部门下的成员列表。 */
+  listDepartmentMembers(departmentId: string): Promise<readonly DirectoryUser[]>
+  /** 重新从后端加载元数据并自举页面；元数据保存后由低代码插件调用。 */
+  refresh(): Promise<void>
+}
+
 declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     'std:layout': LayoutService
     'std:page-agent': PageAgentService
     'std:devtools': DevToolsService
+    'std:auth': AuthService
+    'std:lowcode': LowCodeService
   }
 }
 
 export declare function registerPage(ctx: Context, page: Contribution): void
 export declare function registerSlot(ctx: Context, slot: SlotContribution): void
 export declare function registerPageAgent(ctx: Context, options: PageAgentOptions): void
+
+/** 读取宿主 `std:auth` 服务；未安装身份插件时给出明确错误。 */
+export declare function auth(ctx: Context): AuthService
+/** 读取低代码运行时服务；其他插件无需直接依赖低代码插件。 */
+export declare function lowCodeService(ctx: Context): LowCodeService

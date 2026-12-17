@@ -123,3 +123,23 @@ describe('DatabaseConfigCenter', () => {
     expect(await center.listEnv()).toEqual({})
   })
 })
+
+test('敏感键留空保存时不发送 value，由后端保留旧值；显式空串才写空', async () => {
+  const requests: RequestOptions[] = []
+  const request = {
+    async put(options: RequestOptions) {
+      requests.push(options)
+      return 1
+    },
+  } as RequestClient
+  const service = new HttpConfigCenterManagementServiceImpl(request)
+  const kept = await service.save({
+    id: '12', key: 'PI_API_KEY', description: 'Pi 模型 API Key',
+  })
+  expect(kept).toMatchObject({ id: '12', key: 'PI_API_KEY' })
+  expect(requests[0]?.data).not.toHaveProperty('value')
+  expect(requests[0]?.data).toMatchObject({ key: 'PI_API_KEY', remark: 'Pi 模型 API Key', visible: true })
+
+  await service.save({ id: '12', key: 'PI_API_KEY', value: 'sk-new', description: '' })
+  expect(requests[1]?.data).toMatchObject({ value: 'sk-new' })
+})
