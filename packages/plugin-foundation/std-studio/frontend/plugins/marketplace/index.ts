@@ -8,7 +8,7 @@ import Market from './Market.vue'
 import MarketLauncher from './MarketLauncher.vue'
 
 function createMarket(ctx: Context) {
-  const session: Session = ctx.get('std:auth')
+  const session = ctx.get('std:auth')! as unknown as Session
   const loader = createLoader(ctx, () => session.isAdmin.value)
   const data = shallowRef<Listing>()
   const busy = ref(false)
@@ -66,8 +66,8 @@ export default {
   inject: ['std:auth', 'std:layout'],
   apply(ctx: Context) {
     ctx.provide('std:market', createMarket(ctx))
-    const session: Session = ctx.get('std:auth')
-    const registry: Registry = ctx.get('std:layout')
+    const session = ctx.get('std:auth')! as unknown as Session
+    const registry = ctx.get('std:layout')! as Registry
     ctx.effect(() => watch(session.isAdmin, (admin, _, onCleanup) => {
       if (!admin) {
         return

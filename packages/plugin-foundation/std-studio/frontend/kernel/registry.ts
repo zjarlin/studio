@@ -67,6 +67,6 @@ export function service<T>(name: string): T {
   return value
 }
 export function contribute(ctx: Context, entry: Entry) {
-  const registry: Registry = ctx.get('std:layout')
+  const registry = ctx.get('std:layout')! as Registry
   ctx.effect(() => registry.register(entry.slot ? 'slot' : 'page', entry))
 }

@@ -24,7 +24,7 @@ export async function mountStudio(root: Context): Promise<void> {
   for (const plugin of [auth, router, layout, pageAgent, settings, theme, marketplace]) {
     await root.plugin(plugin)
   }
-  const navigation = root.get('std:router')
+  const navigation = root.get('std:router')!
   const app = createApp(App).provide(contextKey, root).use(navigation).use(ElementPlus, { locale: zhCN })
   await navigation.isReady()
   app.mount('#app')

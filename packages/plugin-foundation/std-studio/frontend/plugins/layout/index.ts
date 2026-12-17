@@ -8,7 +8,7 @@ export default {
   inject: ['std:router', 'std:auth'],
   apply(ctx: Context) {
     const registry = createRegistry()
-    const router = ctx.get('std:router')
+    const router = ctx.get('std:router')!
     ctx.provide('std:layout', registry)
     ctx.provide('std:shell', ShellHost)
     ctx.effect(() => registry.register('page', {

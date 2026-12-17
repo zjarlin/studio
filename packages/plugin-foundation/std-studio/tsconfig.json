@@ -13,6 +13,12 @@
       "bun"
     ],
     "paths": {
+      // Cordis 的 `Context` 增强必须指向 `@deepseek-ai/cordis` 实际导出的那份声明，
+      // 否则 `declare module '@deepseek-ai/cordis/lib/types/context'` 在 Bundler 解析下
+      // 会因 package exports 未开放该子路径而失效，`ctx.di` 等增强属性随之丢失。
+      "@deepseek-ai/cordis/lib/types/context": [
+        "../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
+      ],
       "@zjarlin/element-picker/browser": [
         "../std-aio/studio/packages/common/infra-ui/element-picker/frontend/browser.ts"
       ],
@@ -32,6 +38,9 @@
   "include": [
     "frontend/**/*",
     "backend/**/*",
+    // 页面包通过 Vite 虚拟模块拿 catalog；类型声明在 ui-kit 的公共 shim 里，
+    // std-studio 的 program 不显式收进来就会报 TS2307。
+    "../../common/ui-kit/frontend/types/vue-shims.d.ts",
     "scripts/legacy/*.ts",
     "vite.config.ts",
     "vite.vue-runtime.config.ts"
