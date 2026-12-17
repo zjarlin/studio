@@ -141,12 +141,34 @@ function onKeydown(event: KeyboardEvent, index: number) {
   align-items: center;
   justify-content: center;
 }
+.icon-rail__entry:nth-child(5n + 1) .icon-rail__icon {
+  color: #2563eb;
+}
+
+.icon-rail__entry:nth-child(5n + 2) .icon-rail__icon {
+  color: #16a34a;
+}
+
+.icon-rail__entry:nth-child(5n + 3) .icon-rail__icon {
+  color: #f59e0b;
+}
+
+.icon-rail__entry:nth-child(5n + 4) .icon-rail__icon {
+  color: #ec4899;
+}
+
+.icon-rail__entry:nth-child(5n + 5) .icon-rail__icon {
+  color: #0ea5e9;
+}
+
 .icon-rail__label {
-  max-width: 100%;
+  /* 工作台根级导轨沿用后台双栏左栏的形态：文字竖排、按字直立。 */
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  max-height: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  letter-spacing: 1px;
   font-size: 11px;
-  line-height: 1.2;
+  line-height: 1;
 }
 </style>

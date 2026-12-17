@@ -140,7 +140,36 @@
 }
 
 /* 双栏侧栏：左栏一级菜单 + 右栏当前一级的子项。两栏共用侧栏底色，
-   左栏加一条分隔线而不是换背景，避免出现「三块颜色」的割裂感。 */
+   左栏加一条分隔线而不是换背景，避免出现「三块颜色」的割裂感。
+   图标按位置轮换色相；文字仍由当前态控制，保证暗/亮主题下的可读性。 */
+.app-menu-rail {
+  --rail-icon-1: #2563eb;
+  --rail-icon-2: #16a34a;
+  --rail-icon-3: #f59e0b;
+  --rail-icon-4: #ec4899;
+  --rail-icon-5: #0ea5e9;
+}
+
+.app-menu-rail__item:nth-child(5n + 1) .el-icon {
+  color: var(--rail-icon-1);
+}
+
+.app-menu-rail__item:nth-child(5n + 2) .el-icon {
+  color: var(--rail-icon-2);
+}
+
+.app-menu-rail__item:nth-child(5n + 3) .el-icon {
+  color: var(--rail-icon-3);
+}
+
+.app-menu-rail__item:nth-child(5n + 4) .el-icon {
+  color: var(--rail-icon-4);
+}
+
+.app-menu-rail__item:nth-child(5n + 5) .el-icon {
+  color: var(--rail-icon-5);
+}
+
 .app-sidebar--columns {
   width: var(--left-menu-columns-width);
 }
@@ -200,10 +229,13 @@
 }
 
 .app-menu-rail__label {
-  max-width: 100%;
+  /* 一级菜单用竖排文字：中文按字直立，长度由左栏高度而不是横向宽度决定。 */
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  max-height: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  letter-spacing: 1px;
+  line-height: 1;
 }
 
 .app-submenu-column {

@@ -6,6 +6,10 @@ import { normalizeSettings, type Settings } from '../frontend/plugins/settings/m
 import { applyTheme } from '../frontend/plugins/settings/brand'
 import { canUseDevTools } from '../frontend/devtools-access'
 import { applyTabCommand, closeTab, upsertTab } from '@zjarlin/layout/page-tabs'
+import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
+import { HOST_PERMISSION } from '@zjarlin/ui-ports/shared/permission'
+import { ref } from 'vue'
+import { installHostPorts } from '../frontend/plugins/auth/host-ports'
 
 test('同一路径只保留最后落点，批量关闭保留首页', () => {
   const tabs = [
@@ -171,4 +175,32 @@ test('DevTools 只放行管理员与匿名超管', () => {
   expect(canUseDevTools({ role: 'operator', anonymous: false })).toBe(false)
   expect(canUseDevTools({ role: 'viewer', anonymous: false })).toBe(false)
   expect(canUseDevTools(null)).toBe(false)
+})
+
+test('匿名会话通过共享权限端口放行图元菜单，普通只读会话仍被拒绝', async () => {
+  const principal = ref({
+    user: 'anonymous',
+    tenant: 'default',
+    role: 'admin' as const,
+    anonymous: true,
+  })
+  const dispose = installHostPorts({
+    principal,
+    logout: async () => {},
+    switchTenant: async () => {},
+  })
+  try {
+    const permission = getServiceOptional(HOST_PERMISSION)
+    expect(permission?.checkPermi(['scada:symbol:access'])).toBe(true)
+
+    principal.value = {
+      user: 'viewer',
+      tenant: 'default',
+      role: 'viewer' as const,
+      anonymous: false,
+    }
+    expect(permission?.checkPermi(['scada:symbol:access'])).toBe(false)
+  } finally {
+    dispose()
+  }
 })

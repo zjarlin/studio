@@ -2,6 +2,7 @@ import { reactive, ref, watch, type Ref } from 'vue'
 import { createStaticResolver, installServiceResolver } from '@zjarlin/cordis-ext/resolver'
 import { HOST_ACCOUNT, type HostAccountPort, type HostAccountState } from '@zjarlin/ui-ports/shared/account'
 import { HOST_AUTH, type HostAuthPort } from '@zjarlin/ui-ports/shared/auth'
+import { HOST_PERMISSION, createPermissionChecks } from '@zjarlin/ui-ports/shared/permission'
 
 type Principal = {
   user: string
@@ -88,6 +89,11 @@ export function installHostPorts(session: SessionLike): () => void {
     { immediate: true, flush: 'sync' },
   )
 
+  // 共享功能包只认 `host:permission`，不会直接读底座自己的 `std:auth`。
+  // 未登录会话在这里同样映射为超管权限，否则 `usePermission` 会落到默认拒绝，
+  // 即使后端已把匿名请求按管理员放行，页面仍会显示「未获菜单权限」。
+  const permission = createPermissionChecks(() => auth.getSessionState?.() ?? {}, () => false)
+
   const account: HostAccountPort = {
     getState: () => accountState,
     loadProfile: async () => accountState.profile,
@@ -98,6 +104,7 @@ export function installHostPorts(session: SessionLike): () => void {
     createStaticResolver([
       [HOST_AUTH, auth],
       [HOST_ACCOUNT, account],
+      [HOST_PERMISSION, permission],
     ]),
   )
 }
