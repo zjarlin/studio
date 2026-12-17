@@ -49,6 +49,7 @@ verify:std-studio:
   stage: verify
   rules: *verify-rules
   script:
+    - bun run --cwd packages/common/infra-ui/element-picker build
     - bun run --cwd packages/plugin-foundation/std-studio typecheck
     - bun run --cwd packages/plugin-foundation/std-studio test
     - bun run --cwd packages/plugin-foundation/std-studio build
