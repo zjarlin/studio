@@ -97,6 +97,7 @@ export function useAppShell() {
         // 先保持全屏，公开页可用显式 layout 选择带壳，其余仍按默认后台处理。sessionRevision
         // 让登录/退出立即重算；组件选项只服务手写路由，菜单页的形状在 route.meta.layout。
         void sessionRevision.value
+        void route.fullPath
         const page = route.matched.at(-1)?.components?.default as ShellComponentOption | undefined
         return selectShell({
             route,

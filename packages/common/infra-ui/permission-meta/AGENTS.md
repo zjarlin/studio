@@ -71,7 +71,7 @@ installPermissionMeta(app, { granted: () => session.permissions })
   - `path` / `parent` 是**逃生口**：保住历史地址（`/Repair`、`/m`）、带参数（`/iot/plugin/detail/:id`）、
     或一个中文目录跨了两棵文件夹树时才写；两页写不同 `parent` 直接构建失败。
   - **没有旁路配置表**：菜单树上的字段（`path` / `hidden` / `button` / `permission`）
-    写在页面锚点的 `v-meta` 上；**页面形状**（`layout`（旧写法 `mobileScreen`）/ `mobileFooter` /
+    写在页面锚点的 `v-meta` 上；**页面形状**（`layout`（旧写法 `mobileScreen`）/
     `keepAlive`）写在同文件的 `defineOptions({ … })` 里 —— 它们描述组件自己长什么样、会不会被缓存，
     任何拿到组件的代码都该直接读到。`v-meta` 里写这几项采集期仍读（存量不打断），但构建日志会劝迁，
     `feature-package-check` 第九条会直接报错（CI 红）；两边都写且不一致直接构建失败。字段清单只有一处：

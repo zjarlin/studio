@@ -56,6 +56,7 @@ test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导�
   registry.register('page', {
     id: 'notice',
     title: '公告管理',
+    layout: 'mobile',
     menu: { parentName: ['系统管理', '消息中心'], parent: '/system', path: '/system/notices', order: 20, permission: 'system:notice:view' },
     actions: [{ id: 'publish', name: '发布', permission: 'system:notice:publish' }],
     mount() {},
@@ -65,6 +66,7 @@ test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导�
   expect(resolvePagePath(registry.pages.get('notice')!)).toBe('/system/notices')
   expect(resolvePagePath(registry.pages.get('account')!)).toBe('/account')
   expect(registry.pages.get('notice')?.actions?.[0]?.permission).toBe('system:notice:publish')
+  expect(registry.pages.get('notice')?.layout).toBe('mobile')
   const menu = buildShellMenu(Array.from(registry.pages.values()))
   expect(menu[0]?.title).toBe('系统管理')
   expect(menu[0]?.children?.[0]?.title).toBe('账号管理')

@@ -123,7 +123,7 @@ const menuItems: readonly MenuItem[] = [
   { icon: 'delete-o', label: '清除缓存', trailing: '' },
 ]
 
-defineOptions({ name: 'MyPageMobile', layout: 'mobile', mobileFooter: true })
+defineOptions({ name: 'MyPageMobile', layout: 'mobile' })
 </script>
 
 <style scoped>

@@ -661,7 +661,7 @@ function directoryOnly(
 /**
  * 页面形状字段：正式位置是同文件的 `defineOptions({ … })`。
  *
- * 判据是「谁最该知道这件事」：`layout` / `mobileFooter` / `keepAlive` 描述组件本身
+ * 判据是「谁最该知道这件事」：`layout` / `mobileScreen` / `keepAlive` 描述组件本身
  * 渲染成什么样、会不会被缓存 —— 任何拿到组件的代码（`<component :is>`、单测、Storybook）
  * 都该能直接读到，而不是先跑一遍菜单采集。`v-meta` 保留它们只为存量页面不被打断。
  *
@@ -1390,7 +1390,6 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     }
   }
   const fields = raw.fields
-  const mobileFooter = metaBoolean(fields, 'mobileFooter')
   return {
     metaId: draft.metaId,
     packageName: raw.packageName,
@@ -1416,11 +1415,6 @@ function toDeclaration(draft: Draft, parentMetaId: string | null): MenuDeclarati
     // 不会出现「一处读 mobileScreen、一处读 layout」的双真相。
     layout: pageLayout(fields, draft.kind),
     mobileScreen: pageLayout(fields, draft.kind) === 'mobile',
-    // 移动壳底栏：只对移动页有意义，非移动页一律不带这个字段（与选壳同一判据）。
-    // 未声明时**不写** `undefined`，让「没声明」与「显式 false」在契约里可区分。
-    ...(pageLayout(fields, draft.kind) === 'mobile' && mobileFooter !== undefined
-      ? { mobileFooter }
-      : {}),
   }
 }
 

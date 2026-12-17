@@ -43,7 +43,7 @@ describe('字段注册表：内置表不是白名单', () => {
       scope: ['page'],
       values: ['admin', 'mobile', 'fullscreen'],
     })
-    expect(BUILTIN_META_FIELDS.mobileFooter).toMatchObject({ type: 'boolean', scope: ['page'] })
+    expect(BUILTIN_META_FIELDS).not.toHaveProperty('mobileFooter')
     expect(BUILTIN_META_FIELDS.name?.type).toBe('string')
     expect(BUILTIN_META_FIELDS.order?.type).toBe('number')
     // 归属：icon / order 以后端菜单配置为准，v-meta 只作首扫默认值。
@@ -78,7 +78,6 @@ describe('校验：登记过的按类型判，未登记的透传', () => {
 
   it('布尔字段写字符串：构建期直接报，不静默按 false 处理', () => {
     expect(() => validateMetaFields({ mobileScreen: 'yes' }, where, 'page', node)).toThrow(/布尔字段/)
-    expect(() => validateMetaFields({ mobileFooter: 'yes' }, where, 'page', node)).toThrow(/布尔字段/)
   })
 
   it('整数字段写小数或文字：报整数字段', () => {
@@ -90,7 +89,6 @@ describe('校验：登记过的按类型判，未登记的透传', () => {
 
   it('作用域不匹配：把页面字段写在按钮上报错，并说清楚它只对谁有意义', () => {
     expect(() => validateMetaFields({ mobileScreen: 'true' }, where, 'action', node)).toThrow(/只对 page 有意义/)
-    expect(() => validateMetaFields({ mobileFooter: 'false' }, where, 'action', node)).toThrow(/只对 page 有意义/)
   })
 
   it('未登记字段完全透传：扩展可能自己解释它，采集器不越权判定', () => {
@@ -101,8 +99,6 @@ describe('校验：登记过的按类型判，未登记的透传', () => {
     expect(metaBoolean({ mobileScreen: 'true' }, 'mobileScreen')).toBe(true)
     expect(metaBoolean({ mobileScreen: 'false' }, 'mobileScreen')).toBe(false)
     expect(metaBoolean({}, 'mobileScreen')).toBeUndefined()
-    expect(metaBoolean({ mobileFooter: 'false' }, 'mobileFooter')).toBe(false)
-    expect(metaBoolean({}, 'mobileFooter')).toBeUndefined()
     // 字符串字段即使值是 'true' 也不能当布尔读：那会让 `path: 'true'` 变成开关。
     expect(metaBoolean({ path: 'true' }, 'path')).toBeUndefined()
     expect(metaBoolean({ mobileScreen: 'true' }, 'unknown')).toBeUndefined()
@@ -149,15 +145,13 @@ describe('mobileScreen：源码声明 → 菜单声明', () => {
   })
 })
 
-describe('mobileFooter：源码声明 → 菜单声明', () => {
-  it('false 透传到页面声明；未声明保持默认关闭', () => {
+describe('移除移动底栏元数据', () => {
+  it('不再把 mobileFooter 采集到菜单声明', () => {
     const catalog = host({
-      'Mobile/me/index.vue': page(meta("parentName: '移动端', parent: '/m', mobileScreen: true, mobileFooter: false", '我的')),
-      'Mobile/home/index.vue': page(meta("parentName: '移动端', mobileScreen: true", '主页')),
+      'Mobile/home/index.vue': page(meta("parentName: '移动端', parent: '/m', layout: 'mobile', mobileFooter: true", '主页')),
     })
-    const pageOf = (name: string) => catalog.menus.find((menu) => menu.name === name)
-    expect(pageOf('我的')?.mobileFooter).toBe(false)
-    expect(pageOf('主页')?.mobileFooter).toBeUndefined()
+    const home = catalog.menus.find((menu) => menu.name === '主页')
+    expect(home).not.toHaveProperty('mobileFooter')
   })
 })
 
@@ -249,17 +243,16 @@ describe('页面形状：正式位置是 defineOptions，v-meta 只是兼容别�
   const pageWith = (options: string, metaText: string) =>
     `<script setup lang="ts">\ndefineOptions({ ${options} })\n</script>\n${page(metaText)}`
 
-  it('defineOptions 提供 layout / mobileFooter / keepAlive，三个字段都落到声明上', () => {
+  it('defineOptions 提供 layout / keepAlive 两个字段都落到声明上', () => {
     const catalog = host({
       'Mobile/home/index.vue': pageWith(
-        "name: 'MobileHome', layout: 'mobile', mobileFooter: true, keepAlive: false",
+        "name: 'MobileHome', layout: 'mobile', keepAlive: false",
         meta("parentName: '移动端', parent: '/m', name: '移动首页'"),
       ),
     })
     expect(pageOf(catalog, '移动首页')).toMatchObject({
       layout: 'mobile',
       mobileScreen: true,
-      mobileFooter: true,
       keepAlive: false,
     })
   })
@@ -267,13 +260,12 @@ describe('页面形状：正式位置是 defineOptions，v-meta 只是兼容别�
   it('只写 v-meta 仍被采集（存量不打断），但形状字段的值与 defineOptions 等价', () => {
     const catalog = host({
       'Mobile/legacy/index.vue': page(
-        meta("parentName: '移动端', parent: '/m', mobileScreen: true, mobileFooter: true, keepAlive: false", '旧页'),
+        meta("parentName: '移动端', parent: '/m', mobileScreen: true, keepAlive: false", '旧页'),
       ),
     })
     expect(pageOf(catalog, '旧页')).toMatchObject({
       layout: 'mobile',
       mobileScreen: true,
-      mobileFooter: true,
       keepAlive: false,
     })
   })

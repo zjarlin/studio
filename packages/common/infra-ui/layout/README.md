@@ -19,7 +19,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `useAppShell.ts` | 选壳 + 会话装配：`shellOf` 决定这一页挂 `AdminLayout` / `MobileLayout` / 不挂壳；宿主 `ui/src/App.vue` 只写这三个分支 |
-| `shell/MobileLayout.vue` | 独立移动业务壳：正文 + 可选顶栏 / 导航区 / 底栏（底栏需页面声明 `mobileFooter: true`）；不挂后台侧栏、页签或设置抽屉，不遍历导航树 |
+| `shell/MobileLayout.vue` | 移动业务壳：只渲染默认插槽；页面自行组合内容，不挂后台侧栏、页签或设置抽屉 |
 | `AdminLayout.vue` | 装配：导航数据、页签状态、缓存 key、`openSettings` 注入、KeepAlive、把四块拼起来 |
 | `ShellSidebar.vue` | 单列侧栏：Logo + `NavigationMenu`，只渲染，跳转 / 排序 / 右键都可由上层 emit |
 | `ShellColumnsSidebar.vue` | 双栏侧栏：左栏一级菜单 + 右栏当前一级的子项；`collapsed` 只留左栏 |
@@ -236,49 +236,9 @@ defineOptions({ name: 'FieldTask', layout: 'mobile' })
 布局包只认 `query.mode === 'run'` 这一个参数名，不 import `scada-ui` 的
 `runtime-presentation.mjs`（那是契约的本体，反向引用会造出 `layout ← 业务包` 的上行边）。
 
-在上面的 `@Single(MarketPluginStarter)` 类的 `apply(ctx)` 内直接贡献移动壳专用的 token。两端共用同一个 Cordis 容器，但不混用 token；`visible` 不匹配时连组件都不创建：
+### 移动业务壳
 
-```ts
-class FieldActionsContribution extends MobileFooterContribution {
-  readonly id = 'example/field-actions'
-  readonly component = FieldActions
-  override readonly order = 10
-  readonly visible = (route: RouteLocationNormalizedLoaded) => route.name === 'ExampleFieldTask'
-}
-
-ctx.di.contribute(MobileFooterContribution, new FieldActionsContribution())
-```
-
-`MobileHeaderContribution` / `MobileNavContribution` / `MobileFooterContribution` 从
-`@zjarlin/layout` 导入。三个是**三个独立 token**而不是「一个 token + 字段区分」：注册时的类型就
-决定了它落在哪个区域，不存在「注册到导航区却渲染在底栏」的错位。`useAll` 已按 `order` 升序，
-卸载 starter 自动回收。空区域不占高度。自建宿主直接组合 `MobileLayout` 时可用 Vue 的 `#header`、`#nav`、默认槽、`#footer` 替换对应区域；路由模式下默认槽就是 `RouterView`。未附移动端实机截图：业务内容由页面与插件提供，真实浏览器截图需在 182 验收。
-
-#### 移动端没有第二套菜单，也没有第二套显隐
-
-这是本包最容易做错的一处，所以写成硬约定：
-
-- **移动壳默认不挂菜单。** `MobileLayout` 只有四个位置：可选顶栏 `MobileHeaderContribution`、可选导航区 `MobileNavContribution`、正文、可选底栏 `MobileFooterContribution`。现场页多数只有一个任务，多一条菜单就是多一层「点错」的机会。
-- **底栏默认关闭。** 页面在自己的 `defineOptions` 显式声明 `mobileFooter: true` 才显示底栏；没有注册型贡献时，若宿主已注册 `van-tabbar`，则渲染“主页 / 我的”两个固定项（`/m/home`、`/m/me`）。它只有两个固定入口、不读导航树，因此不是“第二套菜单”；有注册型底栏贡献时以注册的为准，两者不会同时出现。
-- `mobileFooter` 未声明与 `false` 都隐藏该页的默认 Tabbar 和注册型底栏；需要底栏的页面必须显式写 `true`。
-- **要菜单就读同一份。** `useAppShell` 把导航树 → 菜单项算**一次**，经 `MENU_ITEMS` 注入。后台侧栏（`AdminLayout` → `ShellSidebar`）与移动端任何导航条读的都是这同一个 `ComputedRef<NavigationItem[]>`；插件里 `useService(MENU_ITEMS, { optional: true })` 即可，不需要、也不允许自己再遍历一次菜单树。
-- **显隐只有一个判据：后端菜单行的 `visible`（源码 `v-meta` 的 `hidden`）。** 不存在 `mobileHidden` / `hideOnMobile` / `desktopOnly` 这类字段：同一行在两端有两种含义时，源码里看着「手机不显示」、库里却是 `visible = true`，管理员改它没有效果，排查必然误判成采集器漏字段。守卫在 `feature-package-check` 第十四条（`checkSingleMenuVisibility`）。
-- 移动端想少一个入口：不贡献 `MobileNavContribution`，或贡献的组件里不渲染那一条。**不要**给菜单行加字段，也**不要**在菜单渲染处按屏宽过滤 —— 屏宽决定「这个壳长什么样」，不决定「这条菜单存不存在」。
-
-```ts
-// 现场导航条：贡献一条 MobileNavContribution，菜单数据读 MENU_ITEMS（与后台侧栏同一份）
-class FieldNavContribution extends MobileNavContribution {
-  readonly id = 'field/nav'
-  readonly component = FieldNav
-}
-ctx.di.contribute(MobileNavContribution, new FieldNavContribution())
-```
-
-```ts
-// FieldNav.vue 里
-import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-const items = useService(MENU_ITEMS, { optional: true })   // 就是后台侧栏读的那一份
-```
+`MobileLayout` 只渲染默认插槽，不提供顶栏、导航区、底栏、Tabbar 或路由视图。移动页面应在自己的组件中组合所需的导航与内容。`layout: 'mobile'` 只决定使用哪种外壳，不控制菜单显隐；菜单显隐仍由统一的 `hidden` / `visible` 规则决定。
 
 ## 统一 Page
 
