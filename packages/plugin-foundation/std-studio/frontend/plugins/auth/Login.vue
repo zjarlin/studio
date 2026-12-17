@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue'
 import { service } from '../../kernel/registry'
 import type { Session } from './index'
@@ -10,6 +10,7 @@ import AppMark from '../../AppMark.vue'
 const props = defineProps<{ embedded?: boolean }>()
 const auth = service<Session>('std:auth')
 const route = useRoute()
+const router = useRouter()
 const settings = service<Settings>('std:settings')
 const title = computed(() => appTitle(settings))
 watchEffect(() => {
@@ -22,6 +23,15 @@ const user = ref('admin')
 const password = ref('')
 const busy = ref(false)
 const error = ref('')
+const anonymousAvailable = computed(() => auth.principal.value?.anonymous === true)
+function redirectTarget(): string {
+  const raw = route.query.redirect
+  const redirect = Array.isArray(raw) ? raw[0] : raw
+  return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && !/[\\\u0000-\u0020]/.test(redirect) ? redirect : '/'
+}
+function continueAnonymous() {
+  void router.replace(redirectTarget())
+}
 async function submit() {
   if (busy.value) {
     return
@@ -35,9 +45,7 @@ async function submit() {
   try {
     await auth.login(user.value.trim(), tenant.value.trim(), password.value)
     // 生产 DevTools 钩子只能在 Vue 首次求值前安装；管理员登录后整页重载一次。
-    const raw = route.query.redirect
-    const redirect = Array.isArray(raw) ? raw[0] : raw
-    const target = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && !/[\\\u0000-\u0020]/.test(redirect) ? redirect : '/'
+    const target = redirectTarget()
     const url = new URL(location.href)
     url.hash = `#${target}`
     if (url.href !== location.href) location.replace(url.href)
@@ -83,6 +91,9 @@ async function submit() {
         </ElFormItem>
         <ElAlert v-if="error" :title="error" type="error" :closable="false" />
         <ElButton native-type="submit" class="w-full mt-2" type="primary" :loading="busy">登录</ElButton>
+        <ElButton v-if="!embedded && anonymousAvailable" text class="w-full mt-2" @click="continueAnonymous">
+          暂不登录，继续使用
+        </ElButton>
       </div>
     </ElForm>
   </main>
