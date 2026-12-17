@@ -1,0 +1,749 @@
+{
+  "post": {
+    "code": "system_post",
+    "option": {
+      "title": "岗位管理",
+      "rowKey": "id",
+      "defaultSort": {
+        "prop": "sort",
+        "order": "asc"
+      },
+      "column": [
+        {
+          "prop": "id",
+          "label": "编号",
+          "type": "input",
+          "width": 170,
+          "addDisplay": false,
+          "editDisabled": true
+        },
+        {
+          "prop": "code",
+          "label": "岗位编码",
+          "type": "input",
+          "width": 160,
+          "search": true,
+          "searchOperator": "like",
+          "rules": [
+            {
+              "required": true,
+              "message": "岗位编码不能为空",
+              "trigger": "blur"
+            }
+          ]
+        },
+        {
+          "prop": "name",
+          "label": "岗位名称",
+          "type": "input",
+          "width": 160,
+          "search": true,
+          "searchOperator": "like"
+        },
+        {
+          "prop": "sort",
+          "label": "显示排序",
+          "type": "number",
+          "width": 100
+        },
+        {
+          "prop": "status",
+          "label": "状态",
+          "type": "select",
+          "width": 100,
+          "search": true,
+          "searchOperator": "eq",
+          "dicData": [
+            {
+              "label": "开启",
+              "value": 1
+            },
+            {
+              "label": "关闭",
+              "value": 0
+            }
+          ],
+          "value": 0,
+          "rules": [
+            {
+              "required": true,
+              "message": "状态不能为空",
+              "trigger": "change"
+            }
+          ]
+        },
+        {
+          "prop": "remark",
+          "label": "备注",
+          "type": "textarea",
+          "span": 24
+        },
+        {
+          "prop": "createTime",
+          "label": "创建时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        },
+        {
+          "prop": "updateTime",
+          "label": "更新时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        }
+      ],
+      "writePath": {
+        "create": "/system/post/create",
+        "update": "/system/post/update",
+        "remove": "/system/post/delete?id={id}"
+      }
+    }
+  },
+  "role": {
+    "code": "system_role",
+    "option": {
+      "title": "角色管理",
+      "rowKey": "id",
+      "defaultSort": {
+        "prop": "sort",
+        "order": "asc"
+      },
+      "column": [
+        {
+          "prop": "id",
+          "label": "编号",
+          "type": "input",
+          "width": 170,
+          "addDisplay": false,
+          "editDisabled": true
+        },
+        {
+          "prop": "code",
+          "label": "角色标识",
+          "type": "input",
+          "width": 160,
+          "search": true,
+          "searchOperator": "like",
+          "rules": [
+            {
+              "required": true,
+              "message": "角色标识不能为空",
+              "trigger": "blur"
+            }
+          ],
+          "editDisabled": true
+        },
+        {
+          "prop": "name",
+          "label": "角色名称",
+          "type": "input",
+          "width": 160,
+          "search": true,
+          "searchOperator": "like"
+        },
+        {
+          "prop": "sort",
+          "label": "显示排序",
+          "type": "number",
+          "width": 100
+        },
+        {
+          "prop": "type",
+          "label": "角色类型",
+          "type": "select",
+          "width": 110,
+          "dicData": [
+            {
+              "label": "内置角色",
+              "value": 1
+            },
+            {
+              "label": "自定义角色",
+              "value": 2
+            }
+          ],
+          "editDisabled": true
+        },
+        {
+          "prop": "dataScope",
+          "label": "数据范围",
+          "type": "select",
+          "width": 130,
+          "dicData": [
+            {
+              "label": "全部数据",
+              "value": 1
+            },
+            {
+              "label": "指定部门",
+              "value": 2
+            },
+            {
+              "label": "本部门",
+              "value": 3
+            },
+            {
+              "label": "本部门及以下",
+              "value": 4
+            },
+            {
+              "label": "仅本人",
+              "value": 5
+            }
+          ],
+          "editDisabled": true
+        },
+        {
+          "prop": "status",
+          "label": "状态",
+          "type": "select",
+          "width": 100,
+          "search": true,
+          "searchOperator": "eq",
+          "dicData": [
+            {
+              "label": "开启",
+              "value": 1
+            },
+            {
+              "label": "关闭",
+              "value": 0
+            }
+          ],
+          "value": 0,
+          "rules": [
+            {
+              "required": true,
+              "message": "状态不能为空",
+              "trigger": "change"
+            }
+          ]
+        },
+        {
+          "prop": "remark",
+          "label": "备注",
+          "type": "textarea",
+          "span": 24
+        },
+        {
+          "prop": "createTime",
+          "label": "创建时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        },
+        {
+          "prop": "updateTime",
+          "label": "更新时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        }
+      ],
+      "writePath": {
+        "create": "/system/role/create",
+        "update": "/system/role/update",
+        "remove": "/system/role/delete?id={id}"
+      }
+    }
+  },
+  "dept": {
+    "code": "system_dept",
+    "option": {
+      "title": "部门管理",
+      "rowKey": "id",
+      "defaultSort": {
+        "prop": "sort",
+        "order": "asc"
+      },
+      "column": [
+        {
+          "prop": "id",
+          "label": "编号",
+          "type": "input",
+          "width": 170,
+          "addDisplay": false,
+          "editDisabled": true
+        },
+        {
+          "prop": "name",
+          "label": "部门名称",
+          "type": "input",
+          "width": 180,
+          "search": true,
+          "searchOperator": "like"
+        },
+        {
+          "prop": "parentId",
+          "label": "上级部门",
+          "type": "input",
+          "width": 170
+        },
+        {
+          "prop": "sort",
+          "label": "显示排序",
+          "type": "number",
+          "width": 100
+        },
+        {
+          "prop": "leaderUserId",
+          "label": "负责人",
+          "type": "input",
+          "width": 170
+        },
+        {
+          "prop": "phone",
+          "label": "联系电话",
+          "type": "input",
+          "width": 140
+        },
+        {
+          "prop": "email",
+          "label": "邮箱",
+          "type": "input",
+          "width": 180
+        },
+        {
+          "prop": "status",
+          "label": "状态",
+          "type": "select",
+          "width": 100,
+          "search": true,
+          "searchOperator": "eq",
+          "dicData": [
+            {
+              "label": "开启",
+              "value": 1
+            },
+            {
+              "label": "关闭",
+              "value": 0
+            }
+          ],
+          "value": 0,
+          "rules": [
+            {
+              "required": true,
+              "message": "状态不能为空",
+              "trigger": "change"
+            }
+          ]
+        },
+        {
+          "prop": "leafFlag",
+          "label": "叶子节点",
+          "type": "switch",
+          "width": 100,
+          "addDisplay": false,
+          "editDisplay": false
+        },
+        {
+          "prop": "createTime",
+          "label": "创建时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        },
+        {
+          "prop": "updateTime",
+          "label": "更新时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        }
+      ],
+      "writePath": {
+        "create": "/system/dept/create",
+        "update": "/system/dept/update",
+        "remove": "/system/dept/delete?id={id}"
+      }
+    }
+  },
+  "tenant": {
+    "code": "system_tenant",
+    "option": {
+      "title": "租户管理",
+      "rowKey": "id",
+      "column": [
+        {
+          "prop": "id",
+          "label": "编号",
+          "type": "input",
+          "width": 170,
+          "addDisplay": false,
+          "editDisabled": true
+        },
+        {
+          "prop": "name",
+          "label": "租户名称",
+          "type": "input",
+          "width": 180,
+          "search": true,
+          "searchOperator": "like",
+          "rules": [
+            {
+              "required": true,
+              "message": "租户名称不能为空",
+              "trigger": "blur"
+            }
+          ]
+        },
+        {
+          "prop": "contactName",
+          "label": "联系人",
+          "type": "input",
+          "width": 120
+        },
+        {
+          "prop": "contactMobile",
+          "label": "联系电话",
+          "type": "input",
+          "width": 140
+        },
+        {
+          "prop": "packageId",
+          "label": "租户套餐",
+          "type": "input",
+          "width": 170
+        },
+        {
+          "prop": "accountCount",
+          "label": "账号额度",
+          "type": "number",
+          "width": 110
+        },
+        {
+          "prop": "expireTime",
+          "label": "过期时间",
+          "type": "datetime",
+          "width": 180
+        },
+        {
+          "prop": "status",
+          "label": "状态",
+          "type": "select",
+          "width": 100,
+          "search": true,
+          "searchOperator": "eq",
+          "dicData": [
+            {
+              "label": "开启",
+              "value": 1
+            },
+            {
+              "label": "关闭",
+              "value": 0
+            }
+          ],
+          "value": 0,
+          "rules": [
+            {
+              "required": true,
+              "message": "状态不能为空",
+              "trigger": "change"
+            }
+          ]
+        },
+        {
+          "prop": "createTime",
+          "label": "创建时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        },
+        {
+          "prop": "updateTime",
+          "label": "更新时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        }
+      ],
+      "writePath": {
+        "create": "/system/tenant/create",
+        "update": "/system/tenant/update",
+        "remove": "/system/tenant/delete?id={id}"
+      }
+    }
+  },
+  "tenant_package": {
+    "code": "system_tenant_package",
+    "option": {
+      "title": "租户套餐",
+      "rowKey": "id",
+      "column": [
+        {
+          "prop": "id",
+          "label": "编号",
+          "type": "input",
+          "width": 170,
+          "addDisplay": false,
+          "editDisabled": true
+        },
+        {
+          "prop": "name",
+          "label": "套餐名称",
+          "type": "input",
+          "width": 180,
+          "search": true,
+          "searchOperator": "like",
+          "rules": [
+            {
+              "required": true,
+              "message": "套餐名称不能为空",
+              "trigger": "blur"
+            }
+          ]
+        },
+        {
+          "prop": "status",
+          "label": "状态",
+          "type": "select",
+          "width": 100,
+          "search": true,
+          "searchOperator": "eq",
+          "dicData": [
+            {
+              "label": "开启",
+              "value": 1
+            },
+            {
+              "label": "关闭",
+              "value": 0
+            }
+          ],
+          "value": 0,
+          "rules": [
+            {
+              "required": true,
+              "message": "状态不能为空",
+              "trigger": "change"
+            }
+          ]
+        },
+        {
+          "prop": "remark",
+          "label": "备注",
+          "type": "textarea",
+          "span": 24
+        },
+        {
+          "prop": "createTime",
+          "label": "创建时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        },
+        {
+          "prop": "updateTime",
+          "label": "更新时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        }
+      ],
+      "writePath": {
+        "create": "/system/tenant-package/create",
+        "update": "/system/tenant-package/update",
+        "remove": "/system/tenant-package/delete?id={id}"
+      }
+    }
+  },
+  "login_log": {
+    "code": "system_login_log",
+    "option": {
+      "title": "登录日志",
+      "rowKey": "id",
+      "defaultSort": {
+        "prop": "id",
+        "order": "desc"
+      },
+      "column": [
+        {
+          "prop": "id",
+          "label": "编号",
+          "type": "input",
+          "width": 170,
+          "editDisabled": true
+        },
+        {
+          "prop": "username",
+          "label": "用户名",
+          "type": "input",
+          "width": 140,
+          "search": true,
+          "searchOperator": "like"
+        },
+        {
+          "prop": "userIp",
+          "label": "登录地址",
+          "type": "input",
+          "width": 150
+        },
+        {
+          "prop": "logType",
+          "label": "日志类型",
+          "type": "select",
+          "width": 110,
+          "dicData": [
+            {
+              "label": "登录",
+              "value": 1
+            },
+            {
+              "label": "登出",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "prop": "result",
+          "label": "登录结果",
+          "type": "select",
+          "width": 110,
+          "dicData": [
+            {
+              "label": "成功",
+              "value": 0
+            },
+            {
+              "label": "失败",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "prop": "requestMethod",
+          "label": "请求方法",
+          "type": "input",
+          "width": 110
+        },
+        {
+          "prop": "requestUrl",
+          "label": "请求地址",
+          "type": "input",
+          "width": 240
+        },
+        {
+          "prop": "userAgent",
+          "label": "User-Agent",
+          "type": "input",
+          "width": 240
+        },
+        {
+          "prop": "traceId",
+          "label": "链路追踪",
+          "type": "input",
+          "width": 200
+        },
+        {
+          "prop": "createTime",
+          "label": "登录时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        }
+      ]
+    }
+  },
+  "operate_log": {
+    "code": "system_operate_log",
+    "option": {
+      "title": "操作日志",
+      "rowKey": "id",
+      "defaultSort": {
+        "prop": "id",
+        "order": "desc"
+      },
+      "column": [
+        {
+          "prop": "id",
+          "label": "编号",
+          "type": "input",
+          "width": 170,
+          "editDisabled": true
+        },
+        {
+          "prop": "type",
+          "label": "模块",
+          "type": "input",
+          "width": 140
+        },
+        {
+          "prop": "subType",
+          "label": "操作类型",
+          "type": "input",
+          "width": 140
+        },
+        {
+          "prop": "action",
+          "label": "操作内容",
+          "type": "input",
+          "width": 200
+        },
+        {
+          "prop": "bizId",
+          "label": "业务编号",
+          "type": "input",
+          "width": 170
+        },
+        {
+          "prop": "userId",
+          "label": "用户编号",
+          "type": "input",
+          "width": 170
+        },
+        {
+          "prop": "requestMethod",
+          "label": "请求方法",
+          "type": "input",
+          "width": 110
+        },
+        {
+          "prop": "requestUrl",
+          "label": "请求地址",
+          "type": "input",
+          "width": 240
+        },
+        {
+          "prop": "userIp",
+          "label": "操作地址",
+          "type": "input",
+          "width": 150
+        },
+        {
+          "prop": "userAgent",
+          "label": "User-Agent",
+          "type": "input",
+          "width": 240
+        },
+        {
+          "prop": "traceId",
+          "label": "链路追踪",
+          "type": "input",
+          "width": 200
+        },
+        {
+          "prop": "createTime",
+          "label": "操作时间",
+          "type": "datetime",
+          "width": 180,
+          "addDisplay": false,
+          "editDisplay": false
+        }
+      ]
+    }
+  }
+}

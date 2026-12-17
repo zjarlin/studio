@@ -1,0 +1,109 @@
+<script setup lang="ts">
+import { inject, ref } from 'vue'
+import { Setting } from '@element-plus/icons-vue'
+import LayoutSettingsFields from '@zjarlin/layout/LayoutSettingsFields.vue'
+import { contextKey, service } from '../../kernel/registry'
+import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
+import type { Settings } from './model'
+import { defaultSettings } from './model'
+import { DEFAULT_THEME_COLOR } from './brand'
+import LogoPicker from './LogoPicker.vue'
+
+const settings = service<Settings>('std:settings')
+const root = inject(contextKey)
+const devtools = root?.get('std:devtools')
+const open = ref(false)
+const colors = ['#2876ef', '#409eff', '#3b82f6', '#6366f1', '#8b5cf6', '#14b8a6', '#f59e0b', '#ef4444']
+const layoutLabels = {
+  section: '布局',
+  menuMode: '菜单形态',
+  menuModes: {
+    side: '侧栏树',
+    columns: '双栏',
+    top: '顶部菜单',
+  },
+  showLogo: '显示应用标识',
+  showBreadcrumb: '显示面包屑',
+  showTagsIcon: '显示页签图标',
+  uniqueOpened: '菜单手风琴',
+  collapsed: '折叠菜单',
+  showTagsView: '显示多页签',
+  compact: '紧凑间距',
+}
+const updateThemeColor = (color: string | null) => {
+  settings.themeColor = color || DEFAULT_THEME_COLOR
+}
+const reset = () => {
+  Object.assign(settings, defaultSettings())
+}
+</script>
+
+<template>
+  <button class="icon-button" aria-label="设置中心" title="设置中心" @click="open = true">
+    <ElIcon><Setting /></ElIcon>
+  </button>
+  <ElDrawer v-model="open" title="设置中心" size="min(440px, 95vw)" append-to-body>
+    <section class="settings-section">
+      <h3>应用标识</h3>
+      <ElForm label-position="top">
+        <ElFormItem label="应用名称">
+          <ElInput v-model="settings.title" placeholder="Std Studio" maxlength="40" clearable />
+        </ElFormItem>
+        <ElFormItem label="应用图标">
+          <LogoPicker />
+        </ElFormItem>
+      </ElForm>
+    </section>
+    <ElDivider />
+    <section class="settings-section">
+      <h3>外观</h3>
+      <div class="settings-row">
+        <span>主题颜色</span>
+        <ElColorPicker
+          :model-value="settings.themeColor"
+          :predefine="colors"
+          aria-label="主题颜色"
+          @update:model-value="updateThemeColor"
+        />
+      </div>
+      <div class="settings-row">
+        <span>深色模式</span>
+        <ElSwitch v-model="settings.dark" aria-label="深色模式" />
+      </div>
+    </section>
+    <ElDivider />
+    <LayoutSettingsFields
+      v-model:menu-mode="settings.menuMode"
+      v-model:show-logo="settings.showLogo"
+      v-model:show-breadcrumb="settings.showBreadcrumb"
+      v-model:show-tags-icon="settings.showTagsIcon"
+      v-model:unique-opened="settings.uniqueOpened"
+      v-model:collapsed="settings.collapsed"
+      v-model:show-tags-view="settings.showTagsView"
+      v-model:compact="settings.compact"
+      :labels="layoutLabels"
+    />
+    <template v-if="devtools">
+      <DevToolsSection :installed="devtools.installed()" />
+    </template>
+    <p class="settings-hint">修改会自动保存到当前浏览器。</p>
+    <template #footer>
+      <ElButton @click="reset">恢复默认</ElButton>
+      <ElButton type="primary" @click="open = false">完成</ElButton>
+    </template>
+  </ElDrawer>
+</template>
+
+<style scoped>
+.settings-section h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.settings-hint {
+  margin: 16px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+</style>

@@ -1,0 +1,97 @@
+# Std Studio
+
+独立 Bun + Cordis 插件宿主。只接受可信代码：前后端入口与宿主同权限，SHA-256 检查完整性，不验证发布者身份。管理端仅适用于可信内网；对外提供前配置 HTTPS 和访问控制。
+
+旧系统部门和岗位迁移见 [组织数据迁移](scripts/legacy/README.md)。这是一条离线命令，部署、插件安装和自动更新都不会触发迁移。
+
+旧账号的组织关系仅供审核，不自动授权。管理员在「账号管理 → 部门」维护直属部门，保存后原会话失效。插件可通过只读服务 `std:departments` 查询本租户启用部门和账号的有效直属部门，不继承上级部门。停用部门时保留名单但暂停授权，重新启用后恢复；删除部门会清除对应成员关系。
+
+切换旧系统前运行 `STD_STUDIO_URL=... STD_STUDIO_PASSWORD=... bun run check:parity`：只读检查健康、四个插件版本、租户目录、字典数量、画面发布数与 `beibo` 的设备/遥测数量；任一项不满足即以非零状态退出。
+
+采集接管使用 `bun run cutover`，默认只做检查。执行模式必须明确列出所有旧采集容器，例如：
+
+```bash
+CUTOVER_OLD_CONTAINERS=water-treatment,water-treatment-prod \
+STD_STUDIO_URL=http://127.0.0.1:48120 STD_STUDIO_PASSWORD='******' \
+bun run cutover --yes
+```
+
+脚本会先检查容器外是否还有启用 `IOT_WORKER_ENABLED` 的 `src/worker.ts`，发现旧 worker 会用中文报告 PID 并中止，避免旧进程继续持有选主锁造成双写；同时会对每台设备试连，试连失败不会停旧容器。只有旧容器、旧 worker 和外部 MQTT/PLC 采集源都已完成迁移，且设备网络可达时，才允许执行 `--yes`。
+
+SQLite 现场库用 `bun run db:backup` 生成一致性快照（`VACUUM INTO`，校验完整性与外键，输出 SHA-256，默认保留 10 份）；`bun run db:restore <快照> [--to 路径] [--force]` 恢复或演练到新路径，执行前必须停止底座。容器以非 root 运行时，恢复时设置 `STD_DB_OWNER=1000:1000` 把库交还运行用户。切换、迁移和回滚前都先取一份快照。
+
+## 插件源码调试
+
+默认打开 `<壳地址>/#/<页面>` 时，壳从数据库加载已安装的 `.stdplug` 前端和后端。管理员可以把 URL 改成 `<壳地址>/?pluginDev=<本地开发来源>#/<页面>`，例如 `http://192.168.31.252:48120/?pluginDev=http://192.168.31.252:5176#/scada`：壳向该来源的 `/__std-plugin-dev` 读取插件清单和声明的后端路径，只加载该插件及其必需的、已激活的可选依赖（递归展开依赖），用本地 Vite 源码模块替换对应插件，并把该插件的 `/api/plugins/**` 请求转到同一个本地开发服务；其他已激活插件的前端不加载。开发来源必须与壳同主机或位于回环地址；非管理员、无效来源或读取失败时不启用。
+
+## 页面助手与 Pi Agent
+
+顶栏的页面助手默认走 Pi Agent，通过 `POST /api/agent/pi/chat` 建立 SSE，浏览器白名单工具经 `POST /api/agent/pi/tool-result` 回传。页面提示词按租户和路由保存到 `studio_agent_page_prompt`，在面板的「设置」里编辑；读取走 `GET /api/agent/page-prompt`，保存走 `PUT /api/agent/page-prompt`。管理员（含未登录的匿名超管）可修改，普通账号只能读取和使用。
+
+模型凭据只在后端读取，部署时设置 `STD_PI_BASE_URL`、`STD_PI_API_KEY` 与 `STD_PI_MODEL`；页面可填写模型覆盖默认值。未配置时助手入口仍可见，发送请求会返回明确的配置错误，不会把密钥交给浏览器。Pi 的内置文件与命令工具始终关闭，只能执行页面注册的浏览器工具和插件后端通过 `std:agent-tools` 注册的领域工具。
+
+二进制插件的 `registerPage` 可声明 `menu` 与 `actions`：壳按显式路径生成路由和导航，按 `parentName` 组装目录，并保留页面/按钮权限声明；`registerPageAgent` 与 `registerAgentTool` 分别接入当前页面助手和服务端领域工具注册表。
+
+## 部署
+
+开发时执行 `bun install --frozen-lockfile`、`bun run start`。Vite 将 `frontend/` 中的 Vue 单文件组件、TypeScript、Element Plus 和 UnoCSS 构建到 `dist/`，由 `backend/server.ts` 同源提供。修改前端后执行 `bun run build` 并刷新。浏览器通过 import map 与远程插件共享 Vue 和 Cordis。
+
+壳位于 `studio/packages/plugin-foundation/std-studio`，与 Studio 底座包同处一个 monorepo，通过 workspace 直接依赖 `studio/packages/**`。`bun run build` 同时生成共享的 `dist/vue.js` 与 `dist/devtools/`：前者保留生产 DevTools 探针，后者提供页内 Vue DevTools 客户端。部署必须把 `/devtools/**` 作为静态目录返回，不能回落到 SPA 页面，也不要对它加禁止同源 iframe 的响应头。DevTools 仅管理员（含未登录的匿名超管）放行，默认不显示底部胶囊，从「设置中心 → 开发者工具」打开。
+
+认证、路由、布局、设置、主题和市场均为 `frontend/plugins/` 中的 Cordis 插件。工作台根据 `std:layout` 注册的页面生成菜单和页签，页面 ID、市场搜索与视图状态保留在 hash 中。市场索引的可选 `icon` 键见 `frontend/plugins/layout/menuIcons.ts`。提交前执行 `bun run typecheck` 和 `bun run test`。
+
+本地构建镜像时，在 `std-studio` 目录把 Studio 的 workspace 包作为命名上下文传入：`docker build --build-context studio-packages=../.. -t std-studio:local .`。镜像不再依赖发布到 npm 的插件 SDK 包。
+
+每次 main 提交经 GitHub Actions 单测和无网络启动验证后发布 Linux amd64 镜像。Compose 部署目录下放 `docker-compose.yml`、权限 0600 的 `.env`，建立 `data/`（归 UID 1000）。在 `.env` 设置 `STUDIO_IMAGE=ghcr.io/<owner>/std-studio:<完整提交 SHA>`。使用有包读取权限的账户登录 GHCR 后执行 `docker compose pull`、`docker compose up -d --wait`。离线部署可从同一次工作流取得 `std-studio-linux-amd64`，解压后执行 `docker load -i std-studio.tar.gz` 和 `docker compose up -d --pull never --wait`。备份使用 SQLite 在线备份或停机后备份整个 data 目录。
+
+配置 BIND_IP、PORT、ADMIN_PASSWORD（至少 8 字符），STD_DATABASE_URL 选择 sqlite:data/studio.sqlite（默认）或 postgresql://user:password@host:5432/database。切换连接不会跨库搬运数据。原 SQLite 首次启动在事务中校验并转换 Base64 归档，升级前备份并预留临时空间；回退旧镜像须同时还原旧库。只读容器须允许写入 /tmp。SAFE_MODE=1 禁止执行、安装和上传，允许卸载。
+
+### PostgreSQL 三插件异库恢复演练
+
+在底座源码根使用可信的本地开发 PostgreSQL 容器（单个 IPv4 端口映射，容器内 `postgres` 可通过本地套接字建库和创建角色），提供 IoT、SCADA、移动端三份可信制品，按以下顺序执行：
+
+```bash
+STD_TEST_PG_CONTAINER=pg bun run test:plugin-roles "$IOT_FILE" "$SCADA_FILE" "$MOBILE_FILE"
+```
+
+请预留测试端口 43169。脚本生成临时普通账号及两个随机库，不接受现有业务库名。源库安装插件、保存画面、写入采样、确认告警并配置单项授权后停服，通过 `pg_dump -Fc` 在内存备份，用 `pg_restore --single-transaction` 恢复到另一个空库。核对制品摘要，再从恢复库启动底座，验证三插件联动、账号隔离及角色撤销。完成后按库名、所有者和 OID 校验并清理临时库与账号。仅限小规模测试数据（归档上限 256 MiB），不替代生产备份或集群级角色、权限恢复。省略 `STD_TEST_PG_CONTAINER` 则使用临时 SQLite 库做重启测试。
+
+### SQLite 三插件离线恢复演练
+
+升级前记录 `docker inspect std-studio --format '{{.Image}}'` 返回的完整本地镜像 ID，保留对应镜像和受保护的部署配置。在部署目录中为默认数据库建立一致性快照，快照路径须为新的文件名：
+
+```bash
+SNAPSHOT="data/pre-upgrade-$(date +%s).sqlite"
+bun -e 'import {Database} from "bun:sqlite"; process.umask(0o077); const db=new Database("data/studio.sqlite",{readonly:true}); db.run("VACUUM INTO ?",[process.argv[1]]); db.close()' "$SNAPSHOT"
+sha256sum "$SNAPSHOT"
+```
+
+将摘要与完整镜像 ID 单独记录在受保护的发布记录中。备份含业务数据和账号信息，不得作为客户安装包。在底座源码根运行以下命令，参数依次为记录的 `sha256:…` 镜像 ID、快照绝对路径、记录的 64 位十六进制摘要：
+
+```bash
+bash tests/integration/restore.sh "$IMAGE_ID" "$SNAPSHOT_PATH" "$SNAPSHOT_SHA256"
+```
+
+发布前可追加已启用插件的新版制品及预期摘要，演练自动升级。仅将这一个文件只读挂入断网容器，容器用户需有读取权限：
+
+```bash
+bash tests/integration/restore.sh "$IMAGE_ID" "$SNAPSHOT_PATH" "$SNAPSHOT_SHA256" "$PLUGIN_FILE" "$PLUGIN_SHA256"
+```
+
+先核验恢复后的旧版本，再通过副本的上传接口升级，不调用安装接口。升级后和重启后均核对激活版本、制品摘要、前端模块，并比较遥测首页、画面状态和移动概览响应的摘要。该检查适合保持响应不变的升级，字段或排序变化时需另行核对；不覆盖全量历史和外部设备连接。
+
+仅用于可信快照和本地镜像。容器断网、只读，不挂载数据目录；标准输入流入 1 GiB 临时文件系统，须为快照、日志和临时文件留足空间。检查数据库完整性、外键、所有二进制制品摘要、安装及激活版本，临时管理员登录后读取前端模块、遥测、画面及移动工作台。要求三插件均启用，不适用于 PostgreSQL 或早期 Base64 库。演练不会切换线上实例。
+
+实际回退前先停写、保留当前库及其 WAL/SHM 和当前镜像，逐项核对快照之后的写入，确认补录方案及允许的数据损失窗口。停服后将已验收快照放入新目录，恢复容器用户权限，切勿复用旧 WAL/SHM。切换到成对的旧镜像和恢复目录再启动，核对业务数据、权限及采集时间线后才恢复写入。保留原目录以便撤销切换。
+
+## 账号与租户
+
+默认租户 `default` 的 `admin` 使用 `ADMIN_PASSWORD`，仍支持 SDK 原有密码登录。管理员从头像菜单进入「账号管理」，新建账号时填写租户标识。账号按租户区分，密码以 Argon2id 哈希保存。编辑角色、重置密码或停用后旧会话失效。切换租户前退出登录，再输入目标租户和对应账号；同一浏览器的标签页共享会话，不要同时编辑不同租户。
+
+操作员可以读写租户内的插件业务，不能管理账号或制品。只读用户仅允许 GET/HEAD 插件请求，使用 POST 的查询也会被拒绝。可读范围由插件进一步限制：SCADA 和移动端从 0.2.4 开始只向只读账号展示获授权的发布页，不提供草稿。页面授权不限制 IoT 独立接口。插件需始终从会话取租户，不能用请求参数覆盖；可信插件共用进程和数据库，底座不隔离恶意代码。
+
+## 实例市场
+
+插件仓库执行 bun make 后 bun run deploy，或者在本机市场上传同一 .stdplug。底座通过 plugin-sdk/host 和私有 tgm-ext 运行包连接目标库，runtime_plugin_artifact 保存清单、版本、SHA-256 和 ZIP 二进制，runtime_plugin_installation 指向生效摘要。无需外部索引或 Git 凭据。仅接收可信制品，不接受 SQL 迁移文件。
+
+首次手动安装，强依赖从本库选最新正式版，可选依赖不安装。已安装的插件在上传后自动更新；停用仍更新但不启动，卸载保留制品和数据。激活失败恢复旧版，不回滚业务副作用。检查更新只读取本库。离线桌面交付需预置干净的数据库或随附全部所需制品，不要分发生产数据。

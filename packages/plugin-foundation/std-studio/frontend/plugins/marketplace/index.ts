@@ -1,0 +1,76 @@
+import { ref, shallowRef, watch } from 'vue'
+import type { Context } from '@deepseek-ai/cordis'
+import { ElMessage } from 'element-plus'
+import type { Registry } from '../../kernel/registry'
+import { createLoader, listing, type Listing } from '../../kernel/loader'
+import type { Session } from '../auth'
+import Market from './Market.vue'
+
+function createMarket(ctx: Context) {
+  const session: Session = ctx.get('std:auth')
+  const loader = createLoader(ctx, () => session.isAdmin.value)
+  const data = shallowRef<Listing>()
+  const busy = ref(false)
+  const error = ref('')
+  async function refresh(path?: string, body: BodyInit = '') {
+    if (busy.value || !session.ready.value) {
+      return
+    }
+    busy.value = true
+    try {
+      if (path) {
+        await session.request(path, body)
+      }
+      const result = listing.parse(await session.request('market'))
+      data.value = result
+      error.value = ''
+      await loader.update(result.plugins)
+      if (path === 'check' && !result.error) {
+        ElMessage.success('已检查更新')
+      }
+      if (path === 'upload') {
+        ElMessage.success('制品已上传')
+      }
+    } catch (e) {
+      if (path) {
+        ElMessage.error(String(e))
+      } else {
+        error.value = String(e)
+      }
+    } finally {
+      busy.value = false
+    }
+  }
+  ctx.effect(() => {
+    const stop = watch(
+      session.ready,
+      (ready) => {
+        if (ready) {
+          void refresh()
+        }
+      },
+      { immediate: true },
+    )
+    const timer = setInterval(() => void refresh(), 15000)
+    return () => {
+      stop()
+      clearInterval(timer)
+    }
+  })
+  return { data, busy, error, refresh, loader }
+}
+export type MarketService = ReturnType<typeof createMarket>
+export default {
+  name: 'marketplace',
+  inject: ['std:auth', 'std:layout'],
+  apply(ctx: Context) {
+    ctx.provide('std:market', createMarket(ctx))
+    const session: Session = ctx.get('std:auth')
+    const registry: Registry = ctx.get('std:layout')
+    ctx.effect(() => watch(session.isAdmin, (admin, _, onCleanup) => {
+      if (admin) {
+        onCleanup(registry.register('page', { id: '', title: '插件市场', icon: 'market', component: Market }))
+      }
+    }, { immediate: true }))
+  },
+}

@@ -1,0 +1,267 @@
+import { openDatabase } from '@zjarlin/plugin-sdk/host'
+import * as runtime from './tgm-runtime.mjs'
+import { Context } from '@deepseek-ai/cordis'
+import { existsSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Accounts, type Login } from './service/accounts.ts'
+import { systemServices } from './system/index.ts'
+import { z } from 'zod'
+import { ArtifactRepository } from './service/artifact-repository.ts'
+import { ExternalMarket } from './service/external-market.ts'
+import { PluginRoutes, pluginMethodStatus, scopedPrincipal } from './service/routes.ts'
+import { AgentController } from './agent/controller.ts'
+import { PagePromptStore } from './agent/page-prompts.ts'
+import { PiConfigStore } from './agent/pi-config.ts'
+import { ShellPiRuntime } from './agent/pi-runtime.ts'
+import { AgentToolStore, PiAgentChatEngine } from '@zjarlin/system-agent-ui/backend/pi-agent-core'
+
+const env = z.object({
+  ADMIN_PASSWORD: z.preprocess(value => value === '' ? undefined : value, z.string().min(8).optional()),
+  STD_DATABASE_URL: z.string().default('sqlite:data/studio.sqlite'),
+  SAFE_MODE: z.enum(['0','1']).optional(),
+  STD_ANONYMOUS_TENANT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('default'),
+}).parse(process.env)
+const root = new Context()
+const db = await openDatabase(env.STD_DATABASE_URL, runtime)
+const repository = new ArtifactRepository(db)
+const system = systemServices(db)
+const accounts = new Accounts(db,env.ADMIN_PASSWORD,system)
+const routes = new PluginRoutes()
+const pagePrompts = new PagePromptStore(db)
+await pagePrompts.init()
+const agentTools = new AgentToolStore()
+const piConfig = new PiConfigStore(db)
+await piConfig.init()
+const piChat = new PiAgentChatEngine(
+  new ShellPiRuntime(tenant => piConfig.load(tenant)),
+  () => agentTools.list(),
+  (pageKey, context) => pagePrompts.get(context.tenantId ?? '', pageKey),
+)
+const agentController = new AgentController(pagePrompts, piConfig, piChat)
+await root.plugin({ name: 'agent-tools', apply(ctx) {
+  ctx.provide('std:agent-tools', agentTools)
+} })
+await root.plugin({ name: 'database', apply(ctx) {
+  ctx.provide('std:db', { query: db.query })
+} })
+await root.plugin({ name: 'http', apply(ctx) {
+  ctx.provide('std:http', { register: (path:string,handler:Parameters<PluginRoutes['register']>[1]) => routes.register(path,handler) })
+} })
+const market = new ExternalMarket(root, repository, env.SAFE_MODE === '1',routes)
+await market.start()
+const management = await root.plugin(system.plugin)
+if (management.state !== 2) { throw Error('系统管理服务启动失败，请检查数据表权限及插件路由冲突') }
+const sessions = new Map<string, Login & {expiry:number;visitTenant?:string}>()
+const anonymousPrincipal: Login['principal'] = Object.freeze({
+  tenant: env.STD_ANONYMOUS_TENANT,
+  user: 'anonymous',
+  role: 'admin',
+})
+const attempts = new Map<string, number>()
+setInterval(() => {
+  attempts.clear()
+  for (const [key, {expiry}] of sessions) {
+    if (expiry <= Date.now()) sessions.delete(key)
+  }
+}, 60000)
+const js = (body: BodyInit, cors = false) => new Response(body, { headers: {
+  'Content-Type':'text/javascript', 'Cache-Control':'no-store',
+  ...(cors ? { 'Access-Control-Allow-Origin': '*' } : {}),
+} })
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: {'Cache-Control':'no-store'} })
+const sessionPayload = (principal: Login['principal'], homeTenant = principal.tenant, anonymous = false) => ({
+  ...principal,
+  homeTenant,
+  anonymous,
+})
+const require = createRequire(import.meta.url)
+const vueRoot = path.dirname(require.resolve('vue/package.json'))
+// 已构建的生产运行期带 __VUE_PROD_DEVTOOLS__ 探针；未构建的开发环境回落到官方包。
+const builtVue = path.resolve('dist/vue.js')
+const vueRuntime = existsSync(builtVue) ? builtVue : path.join(vueRoot, 'dist/vue.runtime.esm-browser.prod.js')
+// 包管理器可能把依赖放在隔离目录；浏览器模块必须按实际解析结果定位，不能硬编码顶层 node_modules。
+const files = new Map([
+  ['/cordis.js', fileURLToPath(import.meta.resolve('@deepseek-ai/cordis'))],
+  ['/cosmokit.js', fileURLToPath(import.meta.resolve('@deepseek-ai/cosmokit'))],
+  ['/vue.js', vueRuntime],
+])
+
+import { archiveLimit } from './model/artifact.ts'
+const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxRequestBodySize: archiveLimit, idleTimeout: 120,
+  async fetch(req, socket): Promise<Response> {
+    const url = new URL(req.url)
+    const path = url.pathname
+    const post = req.method === 'POST'
+    const status = pluginMethodStatus(req.method, path, req.headers.get('origin'), url.origin)
+    if (status) return json(status===405?'方法不支持':'来源错误',status)
+    if (path === '/health') return json({ok:true})
+    if (path === '/') return new Response(Bun.file('dist/index.html'), {headers:{'X-Frame-Options':'DENY','Cache-Control':'no-cache'}})
+    if (/^\/assets\/[\w.-]+\.(js|css|woff2|svg)$/.test(path)) {
+      const asset = Bun.file('dist'+path)
+      if (!await asset.exists()) { return json('资源不存在',404) }
+      return new Response(asset,{headers:{'Cache-Control':'public, max-age=31536000, immutable'}})
+    }
+    if (/^\/devtools\/(?:[\w.-]+\/)*[\w.-]+$/.test(path)) {
+      const asset = Bun.file('dist'+path)
+      if (!await asset.exists()) { return json('资源不存在',404) }
+      // 这里不能加 X-Frame-Options：DevTools 面板是宿主页内的同源 iframe。
+      return new Response(asset,{headers:{'Cache-Control':'private, no-cache'}})
+    }
+    const file = files.get(path)
+    if (file) return js(Bun.file(file), true)
+    const sid = new Bun.CookieMap(req.headers.get('cookie') ?? '').get('studio') ?? ''
+    const ip = socket.requestIP(req)?.address ?? 'unknown'
+    async function record(kind:'login'|'logout'|'operation', principal:Login['principal']|undefined, status:number) {
+      try {
+        await system.audit.record(kind,req,ip,principal,status)
+      } catch {
+        console.error('审计日志写入失败，请检查数据库状态和磁盘空间')
+      }
+    }
+    if (post && path === '/api/login') {
+      const count = attempts.get(ip) ?? 0
+      if (count >= 10) return json('请稍后重试',429)
+      attempts.set(ip,count+1)
+      const login = await accounts.authenticate(req)
+      await record('login',login?.principal,login ? 200 : 401)
+      if (!login) return json('租户、账号或密码错误',401)
+      attempts.delete(ip)
+      sessions.delete(sid)
+      const token = randomBytes(32).toString('hex')
+      sessions.set(token,{...login,expiry:Date.now()+8*3600000})
+      const response = json(sessionPayload(login.principal))
+      response.headers.set('Set-Cookie',`studio=${token}; HttpOnly; SameSite=Strict; Path=/${url.protocol==='https:'?'; Secure':''}`)
+      return response
+    }
+    let session = sessions.get(sid)
+    // 校验已有会话：过期或账号失效时丢弃该会话。
+    if (session && (session.expiry <= Date.now() || !await accounts.valid(session))) {
+      sessions.delete(sid)
+      session = undefined
+    }
+    // 未登录（或会话失效）回退匿名 admin，可完整使用 SCADA，也可随时补登录切换为真实身份。
+    const base = session?.principal ?? anonymousPrincipal
+    const principal = session?.visitTenant ? {...base,tenant:session.visitTenant} : base
+    const admin = principal.role === 'admin'
+    if (path === '/api/session/tenants') {
+      if (!admin) return json('仅管理员可切换租户',403)
+      if (req.method !== 'GET') return json('方法不支持',405)
+      const rows = await db.query<{id:string;name:string}>('SELECT id,name FROM studio_tenant WHERE status=1 ORDER BY id')
+      return json(rows.map(row=>({id:row.id,name:row.name})))
+    }
+    if (post && path === '/api/session/tenant') {
+      if (!admin) return json('仅管理员可切换租户',403)
+      if (!session) return json('请登录',401)
+      const parsed = z.object({tenant:z.string().trim().max(64)}).safeParse(await req.json().catch(()=>null))
+      if (!parsed.success) return json('请指定租户',400)
+      const tenant = parsed.data.tenant
+      if (tenant === '') {
+        delete session.visitTenant
+      } else if (!/^[A-Za-z0-9_-]{1,64}$/.test(tenant)) {
+        return json('租户标识无效',400)
+      } else if (!await system.tenants.allowed(tenant)) {
+        return json('租户不存在或已停用',404)
+      } else {
+        session.visitTenant = tenant
+      }
+      const effective = session.visitTenant ? {...base,tenant:session.visitTenant} : base
+      await record('operation',effective,200)
+      return json(sessionPayload(effective,base.tenant))
+    }
+    if (post && path === '/api/logout') {
+      sessions.delete(sid)
+      await record('logout',principal,200)
+      const response = json(true)
+      response.headers.set('Set-Cookie','studio=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/')
+      return response
+    }
+    const write = !['GET','HEAD'].includes(req.method)
+    try {
+      const result = await dispatch()
+      if (write) { await record('operation',principal,result.status) }
+      return result
+    } catch (error) {
+      if (write) { await record('operation',principal,500) }
+      throw error
+    }
+    async function dispatch() {
+    if (req.method === 'GET' && path === '/api/session') return json(sessionPayload(principal,base.tenant,!session))
+    if (path.startsWith('/api/agent/')) {
+      const response = await agentController.handle(req,path,{...principal,anonymous:!session})
+      if (response) return response
+    }
+    if (path === '/api/accounts') return admin ? accounts.manage(req) : json({code:403,msg:'仅管理员可管理账号'},403)
+    if (path === '/api/department-memberships') {
+      return admin ? system.departments.manage(req) : json({code:403,msg:'仅管理员可管理直属部门'},403)
+    }
+    if (path === '/api/plugin-roles') {
+      return admin ? system.pluginRoles.manage(req,market.operatorTargets()) : json({code:403,msg:'仅管理员可管理插件角色'},403)
+    }
+    if (path.startsWith('/api/plugins/')) {
+      const relative = path.slice('/api/plugins'.length)
+      const route = routes.match(relative)
+      let effective = principal
+      if (route?.owner && principal.role==='viewer' && await system.roles.enabled('operator')) {
+        const grants = await system.pluginRoles.operators(principal.tenant,principal.user)
+        effective = scopedPrincipal(principal,route,grants,`${req.method} ${relative}`)
+      }
+      if (effective.role === 'viewer' && write) { return json('当前账号只读',403) }
+      if (route) {
+        const response = await route.handler(req,effective)
+        const headers = new Headers(response.headers)
+        headers.set('Cache-Control','private, no-store')
+        return new Response(response.body,{status:response.status,headers})
+      }
+      return json('资源不存在',404)
+    }
+    if (!admin && post) return json('仅管理员可管理插件',403)
+    if (!post && path === '/api/market') {
+      const status = market.status()
+      return json({ ...(admin ? status : {safe:status.safe,online:status.online}), plugins:market.list(admin) })
+    }
+    const module = /^\/modules\/([a-z0-9-]+)\/([a-f0-9]{64})(?:\.mjs|\/index\.mjs)$/.exec(path)
+    const asset = /^\/modules\/([a-z0-9-]+)\/([a-f0-9]{64})\/assets\/([\w-]+\.\w+)$/.exec(path)
+    const action = /^\/api\/market\/([a-z0-9-]+)\/(install|uninstall|disable)$/.exec(path)
+    try {
+      if (!post && module) return js(market.frontend(module[1]!,module[2]!))
+      if (!post && asset) {
+        const bytes = market.asset(asset[1]!,asset[2]!,asset[3]!)
+        return new Response(bytes,{headers:{
+          'Content-Type': Bun.file(asset[3]!).type || 'application/octet-stream',
+          'Content-Security-Policy': asset[3]!.endsWith('.js')
+            ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data:"
+            : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          'X-Content-Type-Options':'nosniff', 'Cache-Control':'private, no-store',
+        }})
+      }
+      if (!post) return json('资源不存在',404)
+      if (action) await market.change(action[1]!,action[2] as 'install'|'uninstall'|'disable')
+      else if (path === '/api/check') await market.check()
+      else if (path === '/api/upload') {
+        const bytes = Buffer.from(await req.arrayBuffer())
+        const expected = req.headers.get('x-artifact-sha256')
+        if (expected && createHash('sha256').update(bytes).digest('hex') !== expected) return json('摘要不匹配',422)
+        return json(await market.upload(bytes))
+      }
+      else return json('资源不存在',404)
+      return json(true)
+    } catch (error) {
+      return json(String(error),409)
+    }
+    }
+  },
+  error(error) {
+    console.error(error.message)
+    return json('服务异常',500)
+  },
+})
+process.once('SIGTERM',async () => {
+  await server.stop(true)
+  await market.stop()
+  await management.dispose()
+  await db.close()
+  process.exit(0)
+})
