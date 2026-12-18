@@ -140,16 +140,12 @@ Feature: SCADA 组态按功能拆包
       And 闭包里相对 import 解析不到真实文件时记入 `unresolved` 取证清单——既不算命中，也不静默当成「没有依赖」
       And 旁证：`node --test studio/scripts/feature-package-check/host-scripts.test.mjs` 9/9
 
-  Rule: 图元库扩充必须两侧同源、无族要留痕
-    Scenario: R10.1 新增图元同时落 fixture、3D 映射与词条
+  Rule: 新增图元必须只进入数据库事实源
+    Scenario: R10.1 图元定义不再回写应用源码
       Given 图元既是画布素材也是一份「语义声明」（设备族、端口介质与方向）
-      When 向 fixture `migrations/fixtures/scada-symbols/industrial-symbols.json` 追加 12 个图元（242 → 254）
-        # 2026-11-17 起图元定义不再写进 `catalog.mjs`：几何随 iot-scada 迁移种入 `iot_scada_asset`（`kind='SYMBOL'`），
-        # 代码里只剩协议。改图元 = 改 fixture + 重跑生成器，两份 SQL 不得手改。
-      Then 三条事实源必须同步：fixture 的 `equipmentType`、`bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES`、`messages.ts` 的中英文词条
-      And 两者不一致时 `bridge.test.mjs` 的「逐条一致」用例报红并点名图元 code，而不是静默走另一条分支
-      And 词条缺失不得靠回退到 code 掩盖：254/254 中英文全覆盖
-      And 种子迁移与 fixture 同源可复算：`node studio/scripts/scada-symbols/build-seed-migrations.mjs --check` EXIT=0
+      When 作者在界面里新增或修改图元
+      Then 源码、名称、设备族、端口与信号只保存在数据库资产中
+      And 应用源码不新增图元夹具、SVG 源文件、种子生成器或按图元标识硬编码的名称词典
 
     Scenario: R10.2 借族表达必须进近似集，语义正确的族不许借
       Given 3D DSL 的设备族是固定 12 类，新增族要同时写几何构造器

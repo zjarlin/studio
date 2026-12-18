@@ -12,6 +12,7 @@
         "@vue/devtools-kit": "8.2.1",
         "@vue/devtools-shared": "8.2.1",
         "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/database-transfer": "workspace:*",
         "@zjarlin/devtools": "workspace:*",
         "@zjarlin/element-picker": "workspace:*",
         "@zjarlin/i18n": "workspace:*",
@@ -537,6 +538,14 @@
         "cropperjs": "^2.3.1",
         "element-plus": "catalog:peer",
         "vue": "catalog:peer",
+      },
+    },
+    "../../common/infra-backend/database-transfer": {
+      "name": "@zjarlin/database-transfer",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "typescript": "catalog:tooling",
       },
     },
     "../../common/infra-backend/device-client-ts": {
@@ -2580,6 +2589,8 @@
     "@zjarlin/config-center": ["@zjarlin/config-center@workspace:../../common/infra/config-center"],
 
     "@zjarlin/cordis-ext": ["@zjarlin/cordis-ext@workspace:../../common/infra/cordis-ext"],
+
+    "@zjarlin/database-transfer": ["@zjarlin/database-transfer@workspace:../../common/infra-backend/database-transfer"],
 
     "@zjarlin/date-kit": ["@zjarlin/date-kit@workspace:../../common/infra/date-kit"],
 

@@ -21,6 +21,7 @@ export declare class SvgSymbolError extends Error {
 }
 
 export declare function svgSymbolParts(source: string, size?: { width?: number; height?: number }): SvgSymbolResult
+export declare function svgSourceFromParts(parts: SymbolPart[], size?: { width?: number; height?: number }): string
 export declare function normalizeSource(source: string): string
 export declare function stripFence(source: string): string
 export declare function mapColor(value: string | undefined | null): string | undefined

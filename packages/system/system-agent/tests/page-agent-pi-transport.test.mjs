@@ -75,6 +75,23 @@ test('工具错误与 SSE error 事件分别回传/抛出', async () => {
   assert.deepEqual(posted, [{ runId: 'r', callId: 'c1', error: '工具不可用' }])
 })
 
+test('页面提示词为空时不提交可选字段，避免后端把空字符串判为校验失败', async () => {
+  let requestBody
+  const fetchImpl = async (url, init) => {
+    if (String(url).endsWith('/agent/pi/chat')) {
+      requestBody = JSON.parse(init.body)
+      return new Response(streamOf([{ event: 'done', data: { text: 'OK' } }]), { status: 200 })
+    }
+    return Response.json({ ok: true })
+  }
+  await runPiAgent({
+    apiBase: '', runId: 'r', pageKey: 'p', prompt: '   ',
+    messages: [{ role: 'user', content: 'hi' }], tools: [],
+    onToolCall: () => {}, fetchImpl,
+  })
+  assert.equal(Object.hasOwn(requestBody, 'prompt'), false)
+})
+
 test('没有 done 就断开视为失败，HTTP 错误读取响应文案', async () => {
   const fetchImpl = async (url) => {
     if (String(url).endsWith('/agent/pi/chat')) {

@@ -122,7 +122,11 @@ function decodeTaggedValue(
             try {
                 return BigInt(value.value)
             } catch (cause) {
-                throw invalidValue(path, '包含无效 bigint')
+                throw new DatabaseTransferError(
+                    'unsupported-value',
+                    `${path} 包含无效 bigint`,
+                    { cause }
+                )
             }
         case 'bytes':
             if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value.value)) {
@@ -174,12 +178,26 @@ export function isDatabaseTransferValue(value: unknown): value is DatabaseTransf
     }
     const record = value as Record<string, unknown>
     const type = record[TAG]
-    if (type === 'json') {
-        return Object.keys(record).length === 2 && 'value' in record
+    if (Object.keys(record).length !== 2 || !('value' in record)) {
+        return false
     }
-    return (
-        (type === 'bigint' || type === 'bytes' || type === 'date' || type === 'number') &&
-        Object.keys(record).length === 2 &&
-        typeof record.value === 'string'
-    )
+    if (type === 'json') {
+        return record.value !== undefined
+    }
+    if (typeof record.value !== 'string') {
+        return false
+    }
+    if (type === 'bigint') {
+        return /^-?\d+$/.test(record.value)
+    }
+    if (type === 'number') {
+        return ['NaN', 'Infinity', '-Infinity'].includes(record.value)
+    }
+    if (type === 'bytes') {
+        return /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(record.value)
+    }
+    if (type === 'date') {
+        return !Number.isNaN(Date.parse(record.value))
+    }
+    return false
 }

@@ -21,6 +21,9 @@ test('标准宿主把 system_role 运行期页面映射到 domain Roles 服务',
     audit: { async page() { return Response.json({ list: [], total: 0 }) } },
     organization: { async page() { return Response.json({ list: [], total: 0 }) }, async write() { return Response.json(true) } },
   })
+  expect(runtime.has('system_role')).toBe(true)
+  expect(runtime.has('system_operate_log')).toBe(true)
+  expect(runtime.has('unknown')).toBe(false)
   expect(await runtime.page('system_role', context, { pageNo: '1', pageSize: '20' })).toEqual({
     list: [{ id: 2, code: 'operator', name: '操作员' }], total: 1,
   })

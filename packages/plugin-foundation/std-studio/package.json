@@ -25,6 +25,7 @@
     "@vue/devtools-kit": "8.2.1",
     "@vue/devtools-shared": "8.2.1",
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/database-transfer": "workspace:*",
     "@zjarlin/devtools": "workspace:*",
     "@zjarlin/element-picker": "workspace:*",
     "@zjarlin/i18n": "workspace:*",

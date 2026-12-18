@@ -18,6 +18,8 @@ bun run cutover --yes
 
 脚本会先检查容器外是否还有启用 `IOT_WORKER_ENABLED` 的 `src/worker.ts`，发现旧 worker 会用中文报告 PID 并中止，避免旧进程继续持有选主锁造成双写；同时会对每台设备试连，试连失败不会停旧容器。只有旧容器、旧 worker 和外部 MQTT/PLC 采集源都已完成迁移，且设备网络可达时，才允许执行 `--yes`。
 
+工程管理器的「DB导出/导入」使用 `@zjarlin/database-transfer` 的逻辑快照：宿主把 `DatabaseTransfer` 作为 `std:db.transfer` 提供给插件，插件再经现有 `/scada-database/export` 与 `/scada-database/import` 路由暴露，操作者须为管理员；单份上限 32 MiB，恢复前必须确认覆盖。它只适用于已迁移且表结构一致的同方言 PostgreSQL 或 SQLite 数据库，不替代停服后的 `pg_dump`/`VACUUM INTO` 原生备份。
+
 SQLite 现场库用 `bun run db:backup` 生成一致性快照（`VACUUM INTO`，校验完整性与外键，输出 SHA-256，默认保留 10 份）；`bun run db:restore <快照> [--to 路径] [--force]` 恢复或演练到新路径，执行前必须停止底座。容器以非 root 运行时，恢复时设置 `STD_DB_OWNER=1000:1000` 把库交还运行用户。切换、迁移和回滚前都先取一份快照。
 
 ## 插件源码调试

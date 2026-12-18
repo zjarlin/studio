@@ -19,6 +19,7 @@ import { ShellPiRuntime } from './agent/pi-runtime.ts'
 import { createCodexAgentConfigLoader } from './agent/codex-config.ts'
 import { AgentToolStore, PiAgentChatEngine } from '@zjarlin/system-agent-ui/backend/pi-agent-core'
 import { UserSettingsStore } from './service/user-settings.ts'
+import { createDatabaseTransfer } from '@zjarlin/database-transfer'
 
 const env = z.object({
   ADMIN_PASSWORD: z.preprocess(value => value === '' ? undefined : value, z.string().min(8).optional()),
@@ -49,6 +50,7 @@ const baseAbout = {
 }
 const root = new Context()
 const db = await openDatabase(env.STD_DATABASE_URL, runtime)
+const databaseTransfer = createDatabaseTransfer(db)
 const repository = new ArtifactRepository(db)
 const system = systemServices(db)
 const accounts = new Accounts(db,env.ADMIN_PASSWORD,system)
@@ -79,7 +81,7 @@ await root.plugin({ name: 'agent-tools', apply(ctx) {
   ctx.provide('std:agent-tools', agentTools)
 } })
 await root.plugin({ name: 'database', apply(ctx) {
-  ctx.provide('std:db', { query: db.query })
+  ctx.provide('std:db', { query: db.query, transfer: databaseTransfer })
 } })
 await root.plugin({ name: 'http', apply(ctx) {
   ctx.provide('std:http', { register: (path:string,handler:Parameters<PluginRoutes['register']>[1]) => routes.register(path,handler) })

@@ -27,10 +27,6 @@ export function tableKey(schema: string, name: string): string {
     return `${schema}\u0000${name}`
 }
 
-export function displayTable(table: { schema: string; name: string }): string {
-    return `${table.schema}.${table.name}`
-}
-
 export function quoteIdentifier(value: string): string {
     if (!value.includes('\u0000')) {
         return `"${value.replaceAll('"', '""')}"`
@@ -156,11 +152,11 @@ function toPostgresValue(value: DecodedDatabaseValue, columnType: string): Query
         return value ? 'true' : 'false'
     }
     const normalizedType = columnType.toLowerCase()
-    if (Array.isArray(value) || normalizedType.endsWith('[]')) {
-        return postgresArrayLiteral(value, columnType)
-    }
     if (normalizedType === 'json' || normalizedType === 'jsonb') {
         return JSON.stringify(value)
+    }
+    if (Array.isArray(value) || normalizedType.endsWith('[]')) {
+        return postgresArrayLiteral(value, columnType)
     }
     throw new DatabaseTransferError(
         'unsupported-value',

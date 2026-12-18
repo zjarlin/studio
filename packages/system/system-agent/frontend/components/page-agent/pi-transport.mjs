@@ -76,7 +76,7 @@ export async function runPiAgent(options) {
       pageKey: options.pageKey,
       ...(options.model ? { model: options.model } : {}),
       ...(options.agentCode ? { agentCode: options.agentCode } : {}),
-      prompt: options.prompt ?? '',
+      ...(options.prompt?.trim() ? { prompt: options.prompt } : {}),
       ...(options.context === undefined ? {} : { context: options.context }),
       messages: options.messages,
       tools: toolDescriptors,

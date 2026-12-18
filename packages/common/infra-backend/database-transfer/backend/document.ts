@@ -150,7 +150,7 @@ export function parseDatabaseTransfer(
     try {
         parsed = JSON.parse(new TextDecoder().decode(bytes))
     } catch (cause) {
-        throw invalid('数据库快照不是有效 JSON')
+        throw new DatabaseTransferError('invalid-document', '数据库快照不是有效 JSON', { cause })
     }
     assertDatabaseTransferDocument(parsed, limits)
     return parsed

@@ -117,7 +117,7 @@ export async function createPiAgentSession(
           api: 'openai-completions',
           // 真实 Key 不进文件：ModelRuntime 用 setRuntimeApiKey 注入。
           apiKey: 'runtime',
-          models: [{ id: modelId }],
+          models: [{ id: modelId, input: ['text', 'image'] }],
         },
       },
     }),
@@ -289,12 +289,65 @@ function piToolOf(tool: PiAgentTool, currentTurn: () => TurnControl | undefined)
       } finally {
         combined.dispose()
       }
-      return {
-        content: [{ type: 'text', text: formatToolResult(result) }],
-        details: {},
-      }
+      return { content: normalizeToolContent(result), details: {} }
     },
   }
+}
+
+interface PiToolText {
+  type: 'text'
+  text: string
+}
+
+interface PiToolImage {
+  type: 'image'
+  data: string
+  mimeType: string
+}
+
+interface PageAgentContentResult {
+  __pageAgentContent: true
+  content: Array<PiToolText | PiToolImage>
+}
+
+const MAX_TOOL_IMAGE_CHARS = 8 * 1024 * 1024
+const TOOL_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+function isPageAgentContentResult(value: unknown): value is PageAgentContentResult {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    && (value as { __pageAgentContent?: unknown }).__pageAgentContent === true
+    && Array.isArray((value as { content?: unknown }).content)
+}
+
+function normalizeToolContent(result: unknown): Array<PiToolText | PiToolImage> {
+  if (!isPageAgentContentResult(result)) return [{ type: 'text', text: formatToolResult(result) }]
+  if (result.content.length === 0 || result.content.length > 8) {
+    throw new Error('页面助手工具返回的内容块数量无效')
+  }
+  let images = 0
+  return result.content.map((item) => {
+    if (item === null || typeof item !== 'object') throw new Error('页面助手工具返回的内容块无效')
+    if (item.type === 'text') {
+      if (typeof item.text !== 'string' || item.text.length > 32_000) {
+        throw new Error('页面助手工具返回的文本内容无效')
+      }
+      return { type: 'text', text: item.text }
+    }
+    if (item.type !== 'image') throw new Error('页面助手工具返回了不支持的内容类型')
+    images += 1
+    if (
+      images > 4
+      || typeof item.mimeType !== 'string'
+      || !TOOL_IMAGE_TYPES.has(item.mimeType)
+      || typeof item.data !== 'string'
+      || item.data.length === 0
+      || item.data.length > MAX_TOOL_IMAGE_CHARS
+      || !/^[A-Za-z0-9+/]+={0,2}$/.test(item.data)
+    ) {
+      throw new Error('页面助手工具返回的图片内容无效')
+    }
+    return { type: 'image', data: item.data, mimeType: item.mimeType }
+  })
 }
 
 function formatToolResult(result: unknown): string {

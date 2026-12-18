@@ -35,6 +35,8 @@ const props = defineProps<{
     x: number
     y: number
     scale: number
+    scaleX?: number
+    scaleY?: number
     rotation: number
     width: number
     height: number
@@ -320,7 +322,7 @@ defineExpose({ confirmSourceRoute })
       :style="{
         width: item.width + 'px',
         height: item.height + 'px',
-        transform: `translate(${item.x}px, ${item.y}px) rotate(${item.rotation}deg) scale(${item.scale})`,
+        transform: `translate(${item.x}px, ${item.y}px) rotate(${item.rotation}deg) scale(${item.scaleX ?? item.scale}, ${item.scaleY ?? item.scale})`,
         // 设计态把指针让给画布：否则点图元只是点进 iframe，选不中也拖不动。
         pointerEvents: editing ? 'none' : 'auto'
       }"

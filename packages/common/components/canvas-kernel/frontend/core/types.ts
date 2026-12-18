@@ -52,6 +52,9 @@ export interface ComponentNode {
   x: number
   y: number
   scale: number
+  /** 容器布局按轴拉伸时的独立缩放；省略时继承 scale。 */
+  scaleX?: number
+  scaleY?: number
   rotation: number
   width: number
   height: number

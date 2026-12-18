@@ -28,6 +28,8 @@ export interface DrawableItem {
   x: number
   y: number
   scale: number
+  scaleX?: number
+  scaleY?: number
   rotation: number
   width: number
   height: number
@@ -63,7 +65,7 @@ export function paintDrawableItems(
       context.scale(viewport.scale, viewport.scale)
       context.translate(item.x, item.y)
       context.rotate((item.rotation * Math.PI) / 180)
-      context.scale(item.scale, item.scale)
+      context.scale(item.scaleX ?? item.scale, item.scaleY ?? item.scale)
       const transform = context.drawElementImage!(item.element, 0, 0, item.width, item.height)
       // 154–156 返回矩阵并需要显式更新；新版本返回 void 并自动同步。
       if (transform) {

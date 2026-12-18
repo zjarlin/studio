@@ -1,4 +1,4 @@
-// 标准 SVG → 图元部件（parts）。
+// 标准 SVG ⇄ 图元部件（parts）。
 //
 // 这是「让 AI 画图元」的标准入口：任何模型都只会写标准 SVG，不需要学本项目的模板方言。
 // 纯函数，不碰 DOM：XML 解析、变换烘焙、取色映射都在这里，Node 里可直接测试。
@@ -12,6 +12,7 @@
 //
 // 颜色一律映射到图元调色板（none/body/outline/muted/accent/accentDim/warm），
 // 因为落库协议只接受 token；映射规则见 mapColor。
+// 反向的 parts → SVG 只用于把旧静态图元还原成可编辑源码，不进入运行时渲染链。
 
 import { mapColor } from './svg-color.mjs'
 
@@ -93,6 +94,46 @@ export function svgSymbolParts(source, { width = 128, height = 128 } = {}) {
     throw new SvgSymbolError(`图形太复杂（${parts.length} 个部件，上限 ${SVG_SYMBOL_MAX_PARTS}）：请让 AI 合并同色路径`)
   }
   return { parts, warnings, viewBox, scale }
+}
+
+function escapeXml(value) {
+  return String(value ?? '').replace(
+    /[&<>"']/g,
+    (char) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&apos;'
+    })[char]
+  )
+}
+
+/**
+ * 图元部件 → 标准 SVG 源码。
+ *
+ * 只用于把旧静态图元还原成可编辑源码；画布和运行态仍消费 parts，不解析这里生成的文本。
+ * 调色板 token 原样写入，因此源码再次编译不会改变语义色。
+ *
+ * @param {object[]} parts 图元部件
+ * @param {{ width?: number, height?: number }} size 图元尺寸，默认 128×128
+ * @returns {string}
+ */
+export function svgSourceFromParts(parts, { width = 128, height = 128 } = {}) {
+  if (!Array.isArray(parts) || parts.length === 0) {
+    throw new SvgSymbolError('没有可导出为 SVG 的图元部件')
+  }
+  const elements = parts.map((part) => {
+    const id = part?.id ? ` id="${escapeXml(part.id)}"` : ''
+    if (part?.image !== undefined) {
+      return `<image${id} href="${escapeXml(part.image)}" x="${part.x}" y="${part.y}" width="${part.width}" height="${part.height}" preserveAspectRatio="xMidYMid meet"/>`
+    }
+    if (part?.text !== undefined) {
+      return `<text${id} x="${part.x}" y="${part.y}" text-anchor="middle" font-size="${part.fontSize}" fill="${escapeXml(part.fill)}">${escapeXml(part.text)}</text>`
+    }
+    return `<path${id} d="${escapeXml(part?.d)}" fill="${escapeXml(part?.fill ?? 'none')}" stroke="${escapeXml(part?.stroke ?? 'none')}" stroke-width="${part?.strokeWidth ?? 0}" stroke-linecap="round" stroke-linejoin="round"/>`
+  })
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n  ${elements.join('\n  ')}\n</svg>`
 }
 
 /** 给 AI 的固定提示词：说清输出格式与限制，模型换哪个都能照着画。 */

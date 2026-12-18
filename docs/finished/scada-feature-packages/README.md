@@ -38,14 +38,7 @@
 | `@zjarlin/scada-runtime` | `biz/scada-runtime` | 图纸运行器、发布页与变量运行能力 |
 | `@zjarlin/scada-ui` | `biz/scada-ui` | 装配壳：工作台、发布对话框、模块入口、页面符号适配 |
 
-图元口径：**254 个内置图元的定义已从代码迁到数据库**（2026-11-17）。几何的事实源是
-`migrations/fixtures/scada-symbols/industrial-symbols.json`，由 `scripts/scada-symbols/build-seed-migrations.mjs`
-生成 iot-scada 的 PostgreSQL + SQLite 两份迁移 `V20261117_010000__seed_industrial_symbols.sql`，
-种入 `iot_scada_asset`（`kind='SYMBOL'`，tenant 0），运行时由宿主读库后按 `catalog` 注入；
-`catalog.mjs` 只剩协议（分类/状态常量、`validateSymbolDefinition`、`findSymbol`），不含任何几何。
-254 个图元仍是 6 类（machines 34 / valves 38 / vessels 26 / treatment 64 / instruments 48 / pipes 44），
-`validateSymbolDefinition` 对种子里四批共 578 条（批 1 254 / 批 2 108 / 批 3 108 / 批 4 108）全通过、code 唯一。
-`scada-3d/frontend/graphics/three-bridge/bridge.mjs` 的 `SYMBOL_EQUIPMENT_TYPES` 有 **165 条**映射（159 条与目录同名 + 6 条族名别名），逐个都能在目录里找到同名图元。
+图元口径：工业图元以数据库为唯一事实源，名称、源码与编译后的几何都从 `iot_scada_asset` 读取。运行时不携带图元夹具、SVG 源文件、名称词典或内置目录回退；旧的内置图元夹具与种子生成脚本已经移除，已经执行的种子迁移只作为不可变迁移账本保留。
 
 第十六轮把图元库从 242 扩到 254（+12，无删除、无改名、无 code 复用）：7 条声明了 3D 设备族
 （`steam-boiler` / `hypochlorite-generator` → `tank`，`plate-heat-exchanger` → `heat-exchanger`，

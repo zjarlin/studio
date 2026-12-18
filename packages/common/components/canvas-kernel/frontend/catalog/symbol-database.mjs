@@ -16,7 +16,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-/** 四批工业图元的资产 id 起点（与 `scripts/scada-symbols/seed-format.mjs` 的 `SEED_BATCHES` 同源）。 */
+/** 既有数据库账本中四批工业图元的资产 id 范围，只用于测试读取历史种子。 */
 export const SYMBOL_BATCH_RANGES = Object.freeze({
   1: Object.freeze({ from: 681511170000000001n, to: 681511170000001001n }),
   2: Object.freeze({ from: 681511170000001001n, to: 681511170000002001n }),

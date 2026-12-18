@@ -14,12 +14,16 @@
 
 props 为 scopeKey、identityKey?、pageTitle、title?、placeholder?、context?、prompt?、locale?（zh/en）、placement?（`bottom` 默认 / `header` 内联进宿主顶栏，须排在头像左侧；无论哪种落位，面板都从视口底部居中呼出）、icon?（顶栏形态的图标组件，由使用方注入，本组件不引图标库；不传回退 ✦）。`placement="header"` 是纯图标按钮：宽度取 `tokens.css` 的 `--top-icon-button-width`（与 `.icon-button` 同源），与壳里主题/全屏/设置同尺寸，文字只进 aria-label 与 title，顶栏不出现可见文案。identityKey 必须随用户、租户变化；scopeKey 随页面变化（identityKey 不传时回退 scopeKey）；context 不可带认证凭据。配置/密钥/消息禁止持久化。库使用 h 创建 deep-chat，不要求宿主 isCustomElement 编译规则。
 
+面板视觉参考 OpenSky 的紧凑指令条：上方只在有会话时展示 deep-chat 历史与流式气泡，下方是可见的 `.page-agent-command-input`、设置/停止/语音按钮和模型状态行。视觉参考本身不代表具备系统能力；桌面截屏与鼠标键盘控制只由下述桌面壳桥提供。deep-chat 的原生输入区必须保持隐藏，可见输入统一通过 `submitUserMessage({ text })` 进入原有协议与工具续轮；不得另写第二套请求或消息状态实现。
+
+桌面实时操控只在预加载了 `window.stdDesktopControl` 的桌面 Electron 壳中出现。系统截屏、输入驱动、动作校验与取消必须复用桌面安装器内置的 OpenSky MIT 运行期，不在浏览器或本组件里另写 OS 控制逻辑。UI 默认关闭 AI 操控与自动确认，开启会话必须显式同意；`effect` 非 `none` 的动作每次都必须由用户确认。截图只存在内存，通过 `__pageAgentContent` 信封送回 Pi 工具链，必须经后端校验内容块和 Base64 后才进入模型。虚拟鼠标必须由桥接层的真实动作事件驱动，不能伪造；关面板、切页、切身份、窗口销毁或卸载时都要停止会话并取消当前批次。
+
 页面 setup 调用 usePageAgent；id getter 必须反映当前编辑实体标识。工具参数为未知值，执行函数必须验证参数、业务权限与 AbortSignal。不得提供 eval、任意脚本执行或泄漏认证 store 的工具。工具失败返回模型可见错误；网络/协议/轮次上限错误显示到页面。
 
 注册使用真实栈，不允许 previous 快照回退；更改 runtime.mjs 同步 runtime.d.mts。onActivated / onDeactivated / onScopeDispose 与 id watcher 不可省略。切页/目标变化时取消并清空，迟到网络结果不得再触发工具。
 
 语音输入：新增内部模块 `voice.ts`（浏览器 Web Speech API 的 `SpeechRecognition` / `webkitSpeechRecognition` 薄封装，状态机 `idle | listening | stopping | error | unsupported`），**不从 `index.ts` 导出**，宿主不要 import；**不启用** deep-chat 内置 `speechToText`。独立语音工具条放在 `Chat` 之外（不得在 `Chat` 渲染函数里读取语音状态，见面板约束第 4 条），识别完成后用 deep-chat `submitUserMessage({ text })` 复用现有发送/工具续轮路径。能力检测必须同时满足安全上下文、`SpeechRecognition` 与 `navigator.mediaDevices.getUserMedia`；明文页面与仅暴露构造器的情况必须禁用并明确提示 HTTPS。用户点击后先由 `getUserMedia` 申请权限并立即停止音轨，再启动识别；权限拒绝/无语音/麦克风不可用/网络错误分别映射到可读文案。语音内容、中间结果与配置**禁止持久化**。`scopeKey` / `revision` / `generation` / `voiceSubmitVersion` 守卫必须保留：换页、目标/身份切换、取消、清空、卸载时停止并丢弃迟到结果。改动 `voice.ts` 同步单测。
 
-在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs`（2026-11-26 本地实测 17 条全绿）与 `node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs`（2026-12-16 本地实测 16 条全绿，覆盖 locale 映射、能力检测、interim/final 聚合、`stop()` 去重、错误映射与 session 隔离）。浏览器验收由消费宿主负责，两种协议、真实工具交互与麦克风权限均需证据。测试入口 `tests/page-agent-runtime.test.mjs`、`tests/page-agent-voice.test.mjs`，不伪造通过结果。
+在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs`（2026-11-26 本地实测 17 条全绿）、`node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs`（2026-12-16 本地实测 16 条全绿，覆盖 locale 映射、能力检测、interim/final 聚合、`stop()` 去重、错误映射与 session 隔离）与 `node --test studio/packages/system/system-agent/tests/page-agent-pi-transport.test.mjs`（覆盖 Pi 请求、工具回传与可选页面提示词）。浏览器验收由消费宿主负责，两种协议、真实工具交互与麦克风权限均需证据。测试入口 `tests/page-agent-runtime.test.mjs`、`tests/page-agent-voice.test.mjs`、`tests/page-agent-pi-transport.test.mjs`，不伪造通过结果。
 
 注意 `node --test` 对单文件的汇总行会显示 `# tests 1`（把整个文件算一个子测试），真实条数是 17 —— 直接 `node <file>` 才逐条列出。别把 `1` 当成「只剩一条测试」。

@@ -80,6 +80,7 @@ export function createSystemRuntimeCrud(services: Services) {
   }
 
   return {
+    has: (code: string) => resources.has(code),
     page,
     create: (code: string, context: PageContext, input: Readonly<Record<string, unknown>>) => write('create', code, context, input),
     update: (code: string, context: PageContext, input: Readonly<Record<string, unknown>>) => write('update', code, context, input),

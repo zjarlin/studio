@@ -99,7 +99,7 @@ function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNo
                     pointerEvents: editing && item.interactive !== true ? 'none' : 'auto',
                     transform: native
                         ? undefined
-                        : `translate(${viewport.x + item.x * viewport.scale}px, ${viewport.y + item.y * viewport.scale}px) rotate(${item.rotation}deg) scale(${item.scale * viewport.scale})`
+                        : `translate(${viewport.x + item.x * viewport.scale}px, ${viewport.y + item.y * viewport.scale}px) rotate(${item.rotation}deg) scale(${(item.scaleX ?? item.scale) * viewport.scale}, ${(item.scaleY ?? item.scale) * viewport.scale})`
                 }" @click="dispatch({ type: 'CLICK' }, item)" @dblclick="dispatch({ type: 'DOUBLE_CLICK' }, item)"
                 @pointerdown="dispatch({ type: 'POINTER_DOWN' }, item)"
                 @pointerup="dispatch({ type: 'POINTER_UP' }, item)" @pointerenter="dispatch({ type: 'ENTER' }, item)"

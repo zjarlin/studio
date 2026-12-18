@@ -4,6 +4,7 @@ import {
   mapColor,
   readTransform,
   stripFence,
+  svgSourceFromParts,
   svgSymbolParts,
   transformPath
 } from '../frontend/template/svg-symbol.mjs'
@@ -23,6 +24,29 @@ test('标准 SVG 按 viewBox 等比缩放到图元尺寸', () => {
   assert.match(parts[0].d, /^M16 64A48 48 0 1 0 112 64/)
   assert.equal(parts[0].fill, 'none')
   assert.equal(parts[0].stroke, 'outline')
+})
+
+test('旧静态 parts 可以还原成 SVG 源码并再次编译', () => {
+  const parts = [
+    { id: 'tank', d: 'M 8 16 H 120 V 112 H 8 Z', fill: 'body', stroke: 'outline', strokeWidth: 2 },
+    { id: 'label', text: '示例 & 池', x: 64, y: 104, fontSize: 12, fill: 'outline' },
+    { id: 'icon', image: 'data:image/png;base64,AA==', x: 4, y: 4, width: 16, height: 16 }
+  ]
+  const source = svgSourceFromParts(parts, { width: 128, height: 128 })
+  assert.match(source, /<path id="tank"/)
+  assert.match(source, />示例 &amp; 池<\/text>/)
+  assert.match(source, /<image id="icon"/)
+
+  const compiled = svgSymbolParts(source, { width: 128, height: 128 }).parts
+  assert.equal(compiled[0].d, 'M8 16L120 16L120 112L8 112Z')
+  assert.equal(compiled[0].fill, 'body')
+  assert.equal(compiled[0].stroke, 'outline')
+  assert.equal(compiled[1].text, '示例 & 池')
+  assert.equal(compiled[2].image, 'data:image/png;base64,AA==')
+})
+
+test('没有部件时不伪造 SVG 源码', () => {
+  assert.throws(() => svgSourceFromParts([]), /没有可导出/)
 })
 
 test('颜色映射到调色板：语义色与十六进制都能归位', () => {

@@ -13,7 +13,7 @@
 
 它负责三件事：
 
-1. **通用页面对话 UI**（底部胶囊 / 顶栏按钮 + 页内面板，非模态，不遮断页面操作）；
+1. **通用页面对话 UI**（底部胶囊 / 顶栏按钮 + 紧凑指令条面板，非模态，不遮断页面操作）；
 2. **OpenAI 两种协议的 SSE 流式与工具续轮**（Chat Completions / Responses）；
 3. **页面能力的注册与生命周期**（进入页面注册、离开页面撤销、目标切换即中断清空）。
 
@@ -26,8 +26,10 @@
 
 两种落位由 `placement` 选择：`bottom`（默认）是页面底部居中的悬浮胶囊，避开底部 48px 的
 DevTools；`header` 把入口排进宿主顶栏（管理后台壳里紧贴头像左侧），面板统一从视口底部居中呼出
-（底部抽屉形态，不再贴着被点击的图标展开）。两者共用同一面板，
-非模态、不遮断页面操作；Deep Chat 仅在首次展开时懒加载。支持 Chat Completions / Responses、
+（底部抽屉形态，不再贴着被点击的图标展开）。两者共用同一面板，非模态、不遮断页面操作；Deep Chat
+仅在首次展开时懒加载。面板采用 OpenSky 风格的紧凑指令条视觉；普通 Web 壳没有系统控制权限，
+只有 `std-plugin-desktop-installer` 生成的 Electron 壳通过显式同意的本地桥接入 OpenSky MIT 桌面内核，
+提供实时主屏画面、鼠标键盘控制与虚拟指针。支持 Chat Completions / Responses、
 当前页面提示词、最新上下文与白名单工具多轮调用（最多 8 轮）。
 
 ## 公开入口（导出清单）
@@ -143,7 +145,7 @@ usePageAgent({
 注册使用真实栈，不允许 previous 快照回退。共享页面未安装 provider 时，`usePageAgent` 安全跳过注册。
 
 设置包含 base URL、API key、model、protocol（Responses / Chat Completions / `Pi Agent（底座）`）和页面额外 prompt。Pi 模式不需要浏览器填 Key/Base URL：打开面板时读取该页 `scopeKey` 的后台提示词，设置区可编辑并「保存页面提示词」（`/agent/page-prompt`）；模型可留空走 `agentCode` 定义。**面板打开/切页/切身份时设置区一律收起**，
-只留聊天输入框；改配置点标题栏「设置」。发送时缺字段只报缺的那几项（如「请先填写 模型」），
+只留指令输入条；改配置点指令条里的设置按钮。发送时缺字段只报缺的那几项（如「请先填写 模型」），
 错误行同时给出「去设置」按钮 —— 笼统列出全部字段会让「只差模型」的用户以为已经填全（实测报障）。
 
 ## 工具白名单
@@ -194,21 +196,21 @@ usePageAgent({
 
 面板布局有四条硬约束（都踩过坑，改动前先读）：
 
-1. **`.page-agent` 必须自带宽度**。胶囊是 `position:fixed` + `left:50%/translateX(-50%)`；不写 `width` 时宽度按 shrink-to-fit 算，flex 子项 `min-width:auto` 取 min-content，deep-chat 的 `:host{width:320px}` 会把面板顶到比视口更宽，「API 密钥」和「收起」被裁掉。现为 `width: min(560px, calc(100vw - 24px))`，面板自己 `width:100%`。
-2. **deep-chat 只能由 scoped CSS 覆盖 `display`/`flex`/`height`**。它的 shadow root 自带 `:host{all:initial;display:table-cell;width:320px}`，不改成 `display:block` 就按 min-content 收缩成约 295px（输入框被压成两行）；`:host{overflow:hidden}` 又让它被 flex 压到自动最小尺寸 0，设置区一展开输入框就超出面板底边。
-3. **设置区默认收起（`settings = ref(false)`），身份切换也不再自动展开**。打开面板先看到的是输入框，不是一整屏配置；需要配置时由标题栏或错误行的「去设置」进入。
-4. **`Chat` 渲染函数里不许读响应式布局状态**。`history` 是普通数组、每次渲染都新建，一旦渲染函数依赖 `started`/`settings` 之类的 ref，状态一变就 re-render 并把新数组重新赋给 deep-chat，正在流式的消息被清空（实测气泡永远不出现）。高度切换改用根节点 class：`.is-started`（有过对话）+ `.is-settings`（设置区展开），由 CSS 决定 `height: auto | min(26vh,200px) | min(44vh,360px)`；没有对话时 `auto` 只留输入框，消掉空 messages 区域的白块。
+1. **`.page-agent` 必须自带宽度**。胶囊是 `position:fixed` + `left:50%/translateX(-50%)`；不写 `width` 时宽度按 shrink-to-fit 算，flex 子项 `min-width:auto` 取 min-content，deep-chat 的 `:host{width:320px}` 会把面板顶到比视口更宽，「API 密钥」和「收起」被裁掉。现为 `width: min(520px, calc(100vw - 24px))`，面板自己 `width:100%`。
+2. **deep-chat 只负责历史与流式气泡，原生输入区隐藏**。`inputAreaStyle: { display: 'none' }` 与 `textInput: { disabled: true }` 收起 shadow root 自带的输入框；可见输入由 `Chat` 之外的 `.page-agent-command-input` 提供，提交时仍调用 `submitUserMessage({ text })` 复用原发送链路。scoped CSS 仍必须覆盖 `display`/`flex`/`height`，否则 `:host{width:320px}` 会把历史区挤窄。
+3. **设置区默认收起（`settings = ref(false)`），身份切换也不再自动展开**。打开面板先看到的是指令输入条，不是一整屏配置；需要配置时由指令条旁的设置按钮或错误行的「去设置」进入。
+4. **`Chat` 渲染函数里不许读响应式布局状态**。`history` 是普通数组、每次渲染都新建，一旦渲染函数依赖 `started`/`settings` 之类的 ref，状态一变就 re-render 并把新数组重新赋给 deep-chat，正在流式的消息被清空（实测气泡永远不出现）。高度切换改用根节点 class：`.is-started`（有过对话）+ `.is-settings`（设置区展开），由 CSS 决定历史区高度；没有对话时只保留设置、指令条与状态行，不渲染空白的 deep-chat 区域。
 
 面板运行期硬约束（同样踩过，接在第 4 条后）：
 
 5. **没有任何文本送达前失败，绝不能调用 `onResponse({error})`**。deep-chat 的 `streamError` 会先 `finaliseStreamedMessage()`，shadow root 里没有可定稿的流式气泡时它直接抛 `No valid stream events were sent.`（`deep-chat@2.5.1` 常量 `Wo`）。这个异常从 `connect.handler` 的 Promise 冒出去就是 **Uncaught (in promise)**，而且它抛在 `addNewErrorMessage()` 之前 —— 加载气泡（三个点）永远不消失、面板也不显示错误。所以 `submit` 用 `streamed` 记「是否已送过非空文本」：没送过就只 `error.value = message` + `signals.onClose()` 收尾（`report()`），送过才把 error 交给 deep-chat 画错误气泡。回归断言见 `ui/scripts/verify-web.mjs` 的 `failure before any streamed text reports in panel instead of throwing`。
 6. **取消（AbortError）走同一条零文本通道，但必须留一句提示**：`abort.signal.aborted` 且仍停在当前页时写 `error.value = t.cancelled`（不送给 deep-chat），否则用户点了「取消请求」什么反馈都没有。断言：`verify-web.mjs` 的 `cancel reports in panel without a stuck loading bubble`。
 
-Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse` 返回 `Promise<void>`，消息按序等待；`stopClicked.listener` 接取消；`stream: true` 有效。shadow DOM 内通过 `chatStyle`、`inputAreaStyle`、`textInput.styles` 和 `messageStyles` 引用宿主 Element Plus 主题变量。库用 `h` 创建 deep-chat，不要求宿主配 `isCustomElement` 编译规则。
+Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse` 返回 `Promise<void>`，消息按序等待；`stopClicked.listener` 接取消；`stream: true` 有效。shadow DOM 内通过 `chatStyle`、`inputAreaStyle`、`textInput` 和 `messageStyles` 引用宿主 Element Plus 主题变量。库用 `h` 创建 deep-chat，不要求宿主配 `isCustomElement` 编译规则。
 
 ## 语音输入
 
-面板内置一枚独立的语音输入按钮（与 Deep Chat 自带输入框并排，位于面板底部工具条），
+面板在自定义指令条右侧提供一枚独立的语音输入按钮（Deep Chat 自带输入区已隐藏），
 **不启用** deep-chat 内置的 `speechToText`（它会接管输入框并另发请求）。识别层是浏览器原生
 Web Speech API 的薄封装（`SpeechRecognition` / `webkitSpeechRecognition`），见内部模块 `voice.ts`：
 
@@ -239,6 +241,32 @@ node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs
 interim/final 聚合与中英文拼接、`stop()` 状态流转与 `onFinish` 去重、错误映射、`aborted` 静默回退、
 不支持环境、异常保护，以及 `abort()`/`reset()` 丢弃迟到事件（session 隔离）。
 
+## 桌面实时操控（桌面壳）
+
+普通浏览器没有操作系统级截屏、鼠标和键盘权限，因此桌面能力只在由 `std-plugin-desktop-installer` 生成的
+Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面通过窄 IPC 调用；预加载不暴露原始
+`ipcRenderer`，主进程只信任本地壳主帧。桌面内核来自上游 OpenSky 的 MIT 运行期模块：动作批量校验、
+主屏截屏、输入执行、取消与指针事件都直接复用上游实现，页面层不另写一套控制驱动。
+
+- **实时画面**：桌面壳通过 `getDisplayMedia` 选择唯一主屏，优先显示实时视频；不可用时回退到抓帧刷新。
+  会话期间助手窗口开启内容保护，尽量从截屏中排除，避免递归画面。无法确认内容保护或输入穿透时面板直接告警。
+- **虚拟鼠标**：桥接层在真实鼠标移动/点击时发出 0–1000 归一化指针事件，页面按同一坐标系叠加 OpenSky
+  风格虚拟指针与点击脉冲。指针来自实际动作事件，不是模型自己描出来的动画。
+- **手动接管**：点击、双击、右键、滚轮会映射成 OpenSky 动作并穿透助手窗口落到底层窗口；目标窗口获得
+  焦点后可以直接键入。助手窗口仍持有键盘焦点时桥接层拒绝键盘注入，避免把按键打进页面助手自己。
+- **AI 操控**：只有在 Pi Agent 协议且用户另外打开「允许 AI 操作桌面」后才注册 `desktop_observe` 与
+  `desktop_act`。`desktop_observe` 通过受控内容信封把 JPEG/PNG 作为图片工具结果交给 Pi；后端
+  `pi-agent-session` 校验 MIME、Base64 与大小后再转换为模型图片块。直接 OpenAI 协议不暴露桌面工具。
+- **确认与停机**：默认每批动作都要在面板确认；用户可以显式打开「普通操作免逐批确认」，但 `effect` 为
+  `pay` / `delete` / `run` / `send` / `move` / `agree` 的动作仍必须逐次确认。停止、关闭面板、切换路由/身份、
+  退页面或窗口重载都会使会话立即失效并中止当前批次，动作不自动重试。
+- **数据边界**：截图只保存在本次内存与桥接调用中，不写存储、不写日志；但截图会作为工具结果发给当前已选择的
+  模型，因此开启前必须明确提示用户关闭敏感窗口。
+
+需要把图片作为工具结果交给模型时，浏览器工具返回受控信封：
+`{ __pageAgentContent: true, content: [{ type: 'text', text: '...' }, { type: 'image', data: '<base64>', mimeType: 'image/jpeg' }] }`。
+普通工具仍返回任意 JSON，后端会序列化成文本；图片信封只接受 `image/jpeg`、`image/png`、`image/webp`，最多 4 张。
+
 ## 与宿主的关系 / 边界
 
 | 归本包                                  | 归宿主                                                   |
@@ -268,3 +296,6 @@ node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mj
 
 另需宿主类型检查、构建及真实浏览器验证（`ui/scripts/verify-web.mjs` 已含胶囊展开、
 两协议问答、工具效果、取消、切页/KeepAlive 和用户租户隔离），不能用纯协议测试替代。
+桌面能力另需桌面安装器构建与真实桌面会话验收；浏览器可用 `stdDesktopControl` 假桥验证实时预览、工具图片
+回传、手动点击与虚拟指针，但不能替代 Windows/macOS 的实际权限、输入穿透与截屏排除验证。
+桌面桥状态与工具信封单测：`bun test studio/packages/system/system-agent/tests/page-agent-desktop.test.ts`。

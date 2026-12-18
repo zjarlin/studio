@@ -87,6 +87,7 @@ test('Pi 会话禁用内置工具，只有白名单工具可执行', async () =>
   assert.equal(models.providers.studio.baseUrl, 'http://127.0.0.1:1234/v1')
   assert.equal(models.providers.studio.apiKey, 'runtime')
   assert.equal(models.providers.studio.models[0].id, 'demo-model')
+  assert.deepEqual(models.providers.studio.models[0].input, ['text', 'image'])
 
   const chunks = []
   const text = await handle.prompt('查看公告', { onText: (delta) => chunks.push(delta) })
@@ -97,6 +98,68 @@ test('Pi 会话禁用内置工具，只有白名单工具可执行', async () =>
 
   await handle.dispose()
   assert.equal(state.disposed, 1)
+})
+
+test('浏览器工具可通过受控内容信封把桌面截图交给 Pi 模型', async () => {
+  const { sdk, state } = fakeSdk()
+  const handle = await createPiAgentSession(sdk, {
+    baseUrl: 'http://127.0.0.1:1234',
+    apiKey: 'k',
+    model: 'vision-model',
+    prompt: '桌面助手',
+    tools: [{
+      name: 'desktop_observe',
+      description: '观察桌面',
+      parameters: { type: 'object', properties: {} },
+      execute: () => ({
+        __pageAgentContent: true,
+        content: [
+          { type: 'text', text: '当前桌面' },
+          { type: 'image', data: 'QUJD', mimeType: 'image/jpeg' },
+        ],
+      }),
+    }],
+  })
+  const tool = state.created.customTools[0]
+  let result
+  state.promptHook = async () => {
+    result = await tool.execute('call-1', {}, undefined)
+  }
+  await handle.prompt('看看屏幕')
+  assert.deepEqual(result, {
+    content: [
+      { type: 'text', text: '当前桌面' },
+      { type: 'image', data: 'QUJD', mimeType: 'image/jpeg' },
+    ],
+    details: {},
+  })
+  await handle.dispose()
+})
+
+test('图片工具结果拒绝非图片 MIME 和不合法 Base64', async () => {
+  const { sdk, state } = fakeSdk()
+  const handle = await createPiAgentSession(sdk, {
+    baseUrl: 'http://127.0.0.1:1234', apiKey: 'k', model: 'vision-model', prompt: '桌面助手',
+    tools: [{
+      name: 'bad_image', description: 'bad', parameters: { type: 'object', properties: {} },
+      execute: () => ({
+        __pageAgentContent: true,
+        content: [{ type: 'image', data: 'not base64!', mimeType: 'text/html' }],
+      }),
+    }],
+  })
+  const tool = state.created.customTools[0]
+  let failure
+  state.promptHook = async () => {
+    try {
+      await tool.execute('call-1', {}, undefined)
+    } catch (error) {
+      failure = error
+    }
+  }
+  await handle.prompt('检查图片')
+  assert.match(failure?.message ?? '', /图片内容无效/)
+  await handle.dispose()
 })
 
 test('取消信号会中止 Pi 会话，重复 dispose 幂等', async () => {
