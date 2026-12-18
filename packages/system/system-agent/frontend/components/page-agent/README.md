@@ -28,7 +28,7 @@
 DevTools；`header` 把入口排进宿主顶栏（管理后台壳里紧贴头像左侧），面板统一从视口底部居中呼出
 （底部抽屉形态，不再贴着被点击的图标展开）。两者共用同一面板，非模态、不遮断页面操作；Deep Chat
 仅在首次展开时懒加载。面板采用 OpenSky 风格的紧凑指令条视觉；普通 Web 壳没有系统控制权限，
-只有 `std-plugin-desktop-installer` 生成的 Electron 壳通过显式同意的本地桥接入 OpenSky MIT 桌面内核，
+只有 `std-plugin-desktop-installer` 生成的 Electron 壳通过显式同意的本地桥接入 `@zjarlin/opensky` 的 MIT 桌面内核，
 提供实时主屏画面、鼠标键盘控制与虚拟指针。支持 Chat Completions / Responses、
 当前页面提示词、最新上下文与白名单工具多轮调用（最多 8 轮）。
 
@@ -89,6 +89,7 @@ ctx.di.contribute(LayoutHeaderAgentContribution, new PageAgentHeaderContribution
 | `modelOptional`         | 否   | Pi 模式后端已有默认模型时允许页面模型留空                                   |
 | `locale`                | 否   | `zh`（默认）/ `en`                                                          |
 | `placement`             | 否   | `bottom`（默认）/ `header`                                                  |
+| `panelPosition`         | 否   | 顶栏形态面板位置：`top`（默认）/ `bottom`；设置中心可按用户偏好切换          |
 | `icon`                  | 否   | 顶栏形态的图标组件，由宿主注入；不传回退 ✦ 字形（本包不带图标库依赖）       |
 
 依赖由宿主提供：Vue 3、`deep-chat@2.5.1`。不安装第二套 Vue。使用与维护约束见 [AGENTS.md](./AGENTS.md)。
@@ -186,8 +187,9 @@ usePageAgent({
   图标由使用方用 `icon` prop 注入（管理后台壳的顶栏入口由本包 `./layout-plugin` 传 Element Plus 的
   `ChatDotRound` 对话气泡 —— 图标归「往槽里放什么」的那一侧，壳不引图标库），本组件本身不依赖任何图标库，
   不传时回退到内置的 ✦ 字形；可读名称只走 `aria-label` + `title` 提示，顶栏里不出现文字。
-  面板 `position: fixed`、`left: 50%/translateX(-50%)`、`bottom: 12px`（加安全区），
-  从视口底部居中呼出，进入时有一段 180ms 上滑（`prefers-reduced-motion` 下关闭）。
+  面板 `position: fixed`、`left: 50%/translateX(-50%)`，默认 `panelPosition="top"` 从视口顶部居中呼出；
+  宿主可用 `--page-agent-panel-top` 避开自己的顶栏和页签，切换 `bottom` 时仍从底部呼出。进入动画随位置
+  从上方或下方滑入（`prefers-reduced-motion` 下关闭）。
   - **顶栏不放文字**：同一排全是图标位，混进一个带文字按钮会让工具条高度与左缘参差；
     窄视口因此不需要「收起文字」，只靠定宽保持几何恒定。
   - 面板**不能**贴着入口按钮展开：入口在右上角，以它为锚就是「从光标位置呼出」；
@@ -221,7 +223,8 @@ Web Speech API 的薄封装（`SpeechRecognition` / `webkitSpeechRecognition`）
   中文不加分隔符、英文补空格；`stop()` 先在 `stopping` 等 `onend` 再交 `onFinish`（只触发一次），
   `abort()` 静默回 `idle` 并清空文本。
 - **环境前提**：能力检测同时要求安全上下文、`SpeechRecognition` 和 `navigator.mediaDevices.getUserMedia`。
-  仅暴露识别构造器的明文 HTTP 页面不得显示为可点击，而是禁用并提示使用 HTTPS 或 `localhost`。用户点击后先由
+  仅暴露识别构造器的明文 HTTP 页面不得显示为可点击，而是禁用；原因放在麦克风按钮的 `title` / `aria-label`，
+  不再在指令条下方常驻说明小字。用户点击后先由
   `getUserMedia` 触发浏览器麦克风授权并立即释放音轨，再启动识别；权限被拒、无语音、麦克风不可用、
   网络错误分别映射为可读错误行。
 - **复用现有提交流程**：识别完成后调用 deep-chat 的 `submitUserMessage({ text })`，与手动输入走同一条
@@ -245,7 +248,7 @@ interim/final 聚合与中英文拼接、`stop()` 状态流转与 `onFinish` 去
 
 普通浏览器没有操作系统级截屏、鼠标和键盘权限，因此桌面能力只在由 `std-plugin-desktop-installer` 生成的
 Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面通过窄 IPC 调用；预加载不暴露原始
-`ipcRenderer`，主进程只信任本地壳主帧。桌面内核来自上游 OpenSky 的 MIT 运行期模块：动作批量校验、
+`ipcRenderer`，主进程只信任本地壳主帧。桌面内核来自 `@zjarlin/opensky` 包内固定的上游 OpenSky MIT 运行期：动作批量校验、
 主屏截屏、输入执行、取消与指针事件都直接复用上游实现，页面层不另写一套控制驱动。
 
 - **实时画面**：桌面壳通过 `getDisplayMedia` 选择唯一主屏，优先显示实时视频；不可用时回退到抓帧刷新。
@@ -266,6 +269,22 @@ Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面�
 需要把图片作为工具结果交给模型时，浏览器工具返回受控信封：
 `{ __pageAgentContent: true, content: [{ type: 'text', text: '...' }, { type: 'image', data: '<base64>', mimeType: 'image/jpeg' }] }`。
 普通工具仍返回任意 JSON，后端会序列化成文本；图片信封只接受 `image/jpeg`、`image/png`、`image/webp`，最多 4 张。
+
+## 浏览器操控（Browser Use）
+
+桌面壳还会预加载 `window.stdBrowserControl`，在独立隔离的 Electron 浏览器窗口中运行 Browser Use。
+它和 Computer Use 并列，但不移动系统鼠标：
+
+![Browser Use 预览层与虚拟指针（桌面桥 mock 验收）](./browser-control.png)
+
+- `browser_observe` 通过 CDP 返回当前网页截图、URL、标题以及可见可交互元素的临时 `ref`；
+- `browser_act` 一次执行一个 `navigate / click / type / press / scroll / back / forward / reload / wait`，
+  `click` 与 `type` 必须使用最近一次观察的 `ref`，只允许 http/https 网址，不接受任意脚本执行；
+- 预览里的虚拟鼠标由真实元素中心和点击事件驱动，只是页面预览层的可视化指示，不做系统鼠标注入；
+- 默认逐次确认，AI 开关与自动确认默认关闭；高风险 `effect` 仍单独确认；关面板、切页、身份变化或窗口关闭会停止会话。
+
+普通浏览器没有 `window.stdBrowserControl`，不会出现浏览器操控按钮。这条链路只负责浏览器内的 DOM 操作，
+页面视觉和 DOM 文本仍会作为工具结果发送给当前模型，因此开启前必须提示用户不要在受控浏览器里登录敏感账号。
 
 ## 与宿主的关系 / 边界
 

@@ -60,6 +60,8 @@ export interface ComponentNode {
   height: number
   /** 宿主注入的页面数据；设计态同样可读，便于所见即所得。 */
   data?: Record<string, unknown>
+  /** 由宿主按图元 props 契约与运行绑定解析出的组件参数。 */
+  props?: Record<string, unknown>
   /** 鼠标事件是否交给组件：设计态为 false，组件内部仍可渲染只读预览。 */
   interactive?: boolean
 }

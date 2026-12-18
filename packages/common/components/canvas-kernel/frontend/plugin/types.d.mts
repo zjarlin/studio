@@ -78,6 +78,14 @@ export interface PropertyContribution {
   options?: Array<{ label: string; value: string | number }>
   group?: string
   apply?: (value: unknown, node: SymbolNodeView) => Record<string, unknown>
+  /** 该字段允许由运行数据覆盖，供数据绑定目标选择。 */
+  bindable?: boolean
+  /** 数值输入的上下界与步长，供组件 props 契约生成面板控件。 */
+  min?: number
+  max?: number
+  step?: number
+  /** 数值单位，只用于面板显示，不参与配置存储。 */
+  unit?: string
   /** 列表项的字段定义；仅 kind === 'list' 生效，可逐层嵌套。 */
   itemSchema?: PropertyContribution[]
   /**
@@ -163,6 +171,8 @@ export interface SymbolPlugin {
   template?: SymbolDefinition['template']
   render?: (context: SymbolRenderContext) => void | (() => void)
   properties?: PropertyContribution[]
+  /** 组件以 properties 声明的标量配置作为 props，并接收宿主解析后的运行值。 */
+  propsFromConfig?: boolean
   events?: EventContribution[]
 }
 

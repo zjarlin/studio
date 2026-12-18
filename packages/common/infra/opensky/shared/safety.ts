@@ -131,7 +131,7 @@ function rmCommands(text: string): Array<{ recursive: boolean; force: boolean; o
     let recursive = false
     let force = false
     const operands: string[] = []
-    for (const token of match[1].split(/\s+/u)) {
+    for (const token of (match[1] ?? "").split(/\s+/u)) {
       const normalized = token.toLowerCase()
       if (normalized === "--") continue
       if (normalized.startsWith("--")) {

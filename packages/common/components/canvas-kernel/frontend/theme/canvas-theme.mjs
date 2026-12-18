@@ -20,6 +20,26 @@ const SYMBOL_ACCENTS = {
   light: { idle: '#0284c7', running: '#047857', alarm: '#e11d48', offline: '#64748b' }
 }
 
+/**
+ * 状态色混入比例：idle 保持主题表面色；运行/告警/离线把状态强调色按比例混进
+ * body / outline / muted，让不画 accent 细节的图元（任何图元）也能看出状态差异。
+ * offline 比例更高，用来压掉原有色调、呈现「失联」的灰化效果。
+ */
+const SYMBOL_STATE_MIX = {
+  running: { body: 0.22, outline: 0.45, muted: 0.3 },
+  alarm: { body: 0.22, outline: 0.45, muted: 0.3 },
+  offline: { body: 0.4, outline: 0.62, muted: 0.45 }
+}
+
+function mixHex(base, accent, weight) {
+  const channel = (hex, offset) => Number.parseInt(hex.slice(offset, offset + 2), 16)
+  const blend = (offset) => {
+    const value = Math.round(channel(base, offset) * (1 - weight) + channel(accent, offset) * weight)
+    return Math.max(0, Math.min(255, value)).toString(16).padStart(2, '0')
+  }
+  return '#' + blend(1) + blend(3) + blend(5)
+}
+
 // 画布底色、40px 网格、图元标签、量程刻度槽：与图元取色分开，切主题时一起换。
 const CANVAS_CHROME = {
   dark: {
@@ -61,11 +81,13 @@ export function symbolPalette(state = 'idle', theme = 'dark') {
     throw new Error('Unknown symbol state: ' + state)
   }
   const surface = SYMBOL_SURFACES[key]
+  const mix = SYMBOL_STATE_MIX[state]
+  const tint = (name) => mix ? mixHex(surface[name], accent, mix[name]) : surface[name]
   return {
     none: 'none',
-    body: surface.body,
-    outline: surface.outline,
-    muted: surface.muted,
+    body: tint('body'),
+    outline: tint('outline'),
+    muted: tint('muted'),
     accent,
     accentDim: accent + '40',
     warm: surface.warm

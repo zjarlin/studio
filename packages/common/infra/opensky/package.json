@@ -1,0 +1,39 @@
+{
+  "name": "@zjarlin/opensky",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenSky 桌面操控基础包：动作契约、安全分类、兼容网关、MIT 桌面运行期与 Electron 桥接文本。",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts",
+    "./shared/actions": "./shared/actions.ts",
+    "./shared/coordinates": "./shared/coordinates.ts",
+    "./shared/grounding": "./shared/grounding.ts",
+    "./shared/safety": "./shared/safety.ts",
+    "./gateway/openai-compat": "./shared/gateway/openai-compat.ts",
+    "./desktop-runtime": {
+      "types": "./desktop/runtime-files.d.ts",
+      "default": "./desktop/runtime-files.ts"
+    }
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "shared",
+    "desktop",
+    "vendor",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
+  }
+}

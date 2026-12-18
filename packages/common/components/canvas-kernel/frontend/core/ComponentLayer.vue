@@ -105,7 +105,7 @@ function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNo
                 @pointerup="dispatch({ type: 'POINTER_UP' }, item)" @pointerenter="dispatch({ type: 'ENTER' }, item)"
                 @pointerleave="dispatch({ type: 'LEAVE' }, item)">
                 <component :is="item.component" :node="item.node" :config="item.node.config" :data="item.data"
-                    :editing="editing" v-bind="listeners(item)" />
+                    v-bind="{ ...item.props, ...listeners(item) }" :editing="editing" />
             </div>
         </Teleport>
     </div>

@@ -1,10 +1,13 @@
-/** OpenAI-compatible visual-agent gateway.
+/** OpenAI-compatible OpenSky gateway.
  *
  * The module deliberately only uses Web APIs. Hosts provide screenshots,
  * action execution, and grounding through the small interfaces below.
  */
 
 export type JsonObject = Record<string, unknown>
+
+/** 网关只依赖可调用的 fetch 函数，不要求宿主运行时提供 Bun 的 fetch.preconnect 静态成员。 */
+export type GatewayFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
 export interface Action {
   type: string
@@ -102,7 +105,7 @@ export interface OpenAICompatOptions {
   baseUrl: string
   model: string
   apiKey?: string
-  fetch?: typeof globalThis.fetch
+  fetch?: GatewayFetch
   format?: "json" | "compact"
   stateful?: boolean
   latestFrame?: boolean
@@ -503,7 +506,7 @@ function appendAssistantState(
 
 export class OpenAICompatGateway {
   private readonly options: OpenAICompatOptions
-  private readonly requestFetch: typeof globalThis.fetch
+  private readonly requestFetch: GatewayFetch
   private history: ChatHistoryMessage[] = []
   private latest?: FrameSnapshot
 

@@ -972,6 +972,14 @@
         "typescript": "catalog:tooling",
       },
     },
+    "packages/common/infra/opensky": {
+      "name": "@zjarlin/opensky",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "typescript": "catalog:tooling",
+      },
+    },
     "packages/common/infra/platform-bus": {
       "name": "@zjarlin/platform-bus",
       "version": "0.1.0",
@@ -2581,6 +2589,8 @@
     "@zjarlin/opcua-ts": ["@zjarlin/opcua-ts@workspace:packages/common/infra-backend/opcua-ts"],
 
     "@zjarlin/openapi-workbench": ["@zjarlin/openapi-workbench@workspace:packages/common/infra-backend/openapi-workbench"],
+
+    "@zjarlin/opensky": ["@zjarlin/opensky@workspace:packages/common/infra/opensky"],
 
     "@zjarlin/permission-meta": ["@zjarlin/permission-meta@workspace:packages/common/infra-ui/permission-meta"],
 

@@ -118,6 +118,7 @@ export function parseNorm1000Point(content: string): GroundingPoint | null {
   const matches = [...content.trim().matchAll(POINT_PATTERN)]
   if (matches.length !== 1) return null
   const match = matches[0]
+  if (!match) return null
   const x = Number(match[1] ?? match[3] ?? match[5] ?? match[7])
   const y = Number(match[2] ?? match[4] ?? match[6] ?? match[8])
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 1000 || y < 0 || y > 1000) {
@@ -218,7 +219,7 @@ export function findExactGroundingCandidate(
     normalizeTargetName(candidateLabel(candidate)) === needle
     && candidateUsable(candidate, options.allowDisabled ?? false),
   )
-  return matches.length === 1 ? matches[0] : null
+  return matches.length === 1 ? matches[0] ?? null : null
 }
 
 /** 返回唯一精确候选的中心点；多个相同标签会安全失败。 */

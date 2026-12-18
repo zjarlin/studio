@@ -94,6 +94,11 @@ const pageAgentContext = computed(() => ({
 }))
 // 壳使用 HttpOnly Cookie；同源请求不需要额外的认证头。
 const pageAgentHeaders = () => ({})
+const pageAgentPanelStyle = computed(() => ({
+  '--page-agent-panel-top': settings.showTagsView
+    ? 'calc(var(--top-tool-height, 56px) + var(--tags-view-height, 40px) + 12px + env(safe-area-inset-top, 0px))'
+    : 'calc(var(--top-tool-height, 56px) + 12px + env(safe-area-inset-top, 0px))',
+}))
 const fullscreen = ref(false)
 const canFullscreen = document.fullscreenEnabled
 const sync = () => {
@@ -137,7 +142,9 @@ async function toggleFullscreen() {
       </button>
       <PageAgent
         placement="header"
+        :panel-position="settings.pageAgentPanelPosition"
         :icon="ChatDotRound"
+        :style="pageAgentPanelStyle"
         :scope-key="route.path"
         :identity-key="pageAgentIdentity"
         :page-title="currentPageTitle"

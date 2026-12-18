@@ -84,6 +84,20 @@ const reset = () => {
       v-model:compact="settings.compact"
       :labels="layoutLabels"
     />
+    <ElDivider />
+    <section class="settings-section">
+      <h3>页面助手</h3>
+      <div class="settings-row">
+        <span>面板位置</span>
+        <ElRadioGroup
+          v-model="settings.pageAgentPanelPosition"
+          aria-label="页面助手面板位置"
+        >
+          <ElRadioButton value="top">顶部</ElRadioButton>
+          <ElRadioButton value="bottom">底部</ElRadioButton>
+        </ElRadioGroup>
+      </div>
+    </section>
     <template v-if="devtools">
       <DevToolsSection :installed="devtools.installed()" />
     </template>

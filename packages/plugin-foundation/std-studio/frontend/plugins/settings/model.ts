@@ -1,6 +1,8 @@
 import { MENU_MODES, type MenuMode } from '../layout/menuMode'
 import { DEFAULT_LOGO, DEFAULT_THEME_COLOR, DEFAULT_TITLE } from './brand'
 
+export type PageAgentPanelPosition = 'top' | 'bottom'
+
 export interface Settings {
   dark: boolean
   showTagsView: boolean
@@ -11,6 +13,7 @@ export interface Settings {
   menuMode: MenuMode
   collapsed: boolean
   compact: boolean
+  pageAgentPanelPosition: PageAgentPanelPosition
   title: string
   logo: string
   themeColor: string
@@ -27,6 +30,12 @@ const menuMode = (value: unknown, fallback: MenuMode): MenuMode =>
     ? value as MenuMode
     : fallback
 
+const pageAgentPanelPosition = (
+  value: unknown,
+  fallback: PageAgentPanelPosition,
+): PageAgentPanelPosition =>
+  value === 'bottom' || value === 'top' ? value : fallback
+
 export const defaultSettings = (): Settings => ({
   dark: false,
   showTagsView: true,
@@ -38,6 +47,7 @@ export const defaultSettings = (): Settings => ({
   menuMode: 'top',
   collapsed: false,
   compact: false,
+  pageAgentPanelPosition: 'top',
   title: DEFAULT_TITLE,
   logo: DEFAULT_LOGO,
   themeColor: DEFAULT_THEME_COLOR,
@@ -57,6 +67,10 @@ export const normalizeSettings = (raw: unknown, fallback: Settings): Settings =>
     menuMode: menuMode(stored.menuMode, fallback.menuMode),
     collapsed: boolean(stored.collapsed, fallback.collapsed),
     compact: boolean(stored.compact, fallback.compact),
+    pageAgentPanelPosition: pageAgentPanelPosition(
+      stored.pageAgentPanelPosition,
+      fallback.pageAgentPanelPosition,
+    ),
     title: typeof stored.title === 'string' ? stored.title.slice(0, 40) : fallback.title,
     logo:
       typeof stored.logo === 'string' &&

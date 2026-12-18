@@ -70,7 +70,7 @@ NODE_OPTIONS=--max-old-space-size=8192 bun x vite build --mode development
 ## 数据注入与请求上抛
 
 - `SymbolPlugin.component` 默认只在运行态挂载；声明 `previewComponent: true` 后设计态也挂载，用于页面级控件的所见即所得预览（设计态不接指针事件，节点选择与拖拽仍归 Leafer 编辑器）。
-- 宿主通过 `DrawingCanvas`/`IndustrialLibrary` 的 `pageData` 属性按节点 ID 注入数据；`ComponentLayer` 把数据挂到子组件的 `data` 属性上，并给出 `data-component-node`、`data-component-symbol` 定位钩子。
+- 宿主通过 `DrawingCanvas`/`IndustrialLibrary` 的 `pageData` 属性按节点 ID 注入数据；`ComponentLayer` 把数据挂到子组件的 `data` 属性上，并给出 `data-component-node`、`data-component-symbol` 定位钩子。声明 `propsFromConfig` 的组件还会收到按属性契约与运行绑定解析后的 `props`，组件只通过 `defineProps` 消费，不自行取数。
 - 控件子组件抛出 `request` 事件（`NodeDataRequest`：`{ nodeId, kind, params }`）后，`ComponentLayer` → `DrawingCanvas` → `IndustrialLibrary` 逐层上抛给宿主；内核只转发，不访问网络、不执行动作。鉴权、取数、错误提示与变更动作均由宿主负责。
 
 ## 宿主消费与第三方组件

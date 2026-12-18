@@ -79,7 +79,6 @@
         "@zjarlin/platform-http-contract": "workspace:*",
         "@zjarlin/platform-logger": "workspace:*",
         "@zjarlin/platform-wire": "workspace:*",
-        "@zjarlin/scada-asset": "workspace:*",
         "@zjarlin/scalar-kit": "workspace:*",
         "@zjarlin/system-api": "workspace:*",
         "@zjarlin/tgm-ext": "workspace:*",
@@ -98,6 +97,7 @@
         "@zjarlin/json-kit": "workspace:*",
         "@zjarlin/layout": "workspace:*",
         "@zjarlin/runtime-crud-ui": "workspace:*",
+        "@zjarlin/scada-asset": "workspace:*",
         "@zjarlin/system-auth": "workspace:*",
         "@zjarlin/system-dict-ui": "workspace:*",
         "@zjarlin/system-message-ui": "workspace:*",
@@ -112,6 +112,7 @@
         "vue-router": "catalog:peer",
       },
       "optionalPeers": [
+        "@zjarlin/scada-asset",
         "@zjarlin/system-message-ui",
         "@zjarlin/system-sms-ui",
       ],
@@ -335,6 +336,9 @@
         "vue": "catalog:peer",
         "vue-i18n": "catalog:peer",
       },
+      "optionalPeers": [
+        "@zjarlin/scada-runtime",
+      ],
     },
     "../../biz/tunnel": {
       "name": "@zjarlin/tunnel-ui",
@@ -948,6 +952,7 @@
         "@zjarlin/cordis-ext": "workspace:*",
         "@zjarlin/flyway-ts": "workspace:*",
         "@zjarlin/tgm-ext": "workspace:*",
+        "lru-cache": "11.6.0",
         "zod": "catalog:backend",
       },
       "peerDependencies": {
@@ -990,6 +995,14 @@
     },
     "../../common/infra/json-kit": {
       "name": "@zjarlin/json-kit",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "typescript": "catalog:tooling",
+      },
+    },
+    "../../common/infra/opensky": {
+      "name": "@zjarlin/opensky",
       "version": "0.1.0",
       "devDependencies": {
         "@types/bun": "catalog:tooling",

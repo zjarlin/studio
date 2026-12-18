@@ -7,6 +7,7 @@ import {
   buildOpenAIRequest,
   collectGatewayEvents,
   type FrameSnapshot,
+  type GatewayFetch,
 } from "../shared/gateway/openai-compat.ts"
 
 function response(body: string, contentType = "text/event-stream"): Response {
@@ -70,8 +71,8 @@ describe("streaming gateway", () => {
   test("passes AbortSignal and parses tool-call argument deltas", async () => {
     const controller = new AbortController()
     let receivedSignal: AbortSignal | undefined
-    const fetcher: typeof fetch = async (_url, init) => {
-      receivedSignal = init.signal as AbortSignal
+    const fetcher: GatewayFetch = async (_url, init) => {
+      receivedSignal = init?.signal as AbortSignal
       return response(sse(
         { choices: [{ delta: { tool_calls: [{
           index: 0,
@@ -93,7 +94,7 @@ describe("streaming gateway", () => {
   })
 
   test("parses incremental JSON content and stops after a terminal action", async () => {
-    const fetcher: typeof fetch = async () => response(sse(
+    const fetcher: GatewayFetch = async () => response(sse(
       { choices: [{ delta: { content: '{"thought":"ready","steps":[{"type":"done","text":"ok"}]}' } }] },
       { choices: [{ delta: { content: '{"steps":[{"type":"click","x":1,"y":2}]}' } }] },
     ))
@@ -105,7 +106,7 @@ describe("streaming gateway", () => {
   })
 
   test("parses complete compact lines and terminal commands", async () => {
-    const fetcher: typeof fetch = async () => response(sse(
+    const fetcher: GatewayFetch = async () => response(sse(
       { choices: [{ delta: { content: "click 10 20 Save\n" } }] },
       { choices: [{ delta: { content: "done Saved\n" } }] },
     ))
@@ -116,7 +117,7 @@ describe("streaming gateway", () => {
   })
 
   test("supports JSON responses and provider errors", async () => {
-    const fetcher: typeof fetch = async () => response(JSON.stringify({ choices: [{ message: { content: "finished" } }] }), "application/json")
+    const fetcher: GatewayFetch = async () => response(JSON.stringify({ choices: [{ message: { content: "finished" } }] }), "application/json")
     const gateway = new OpenAICompatGateway({ baseUrl: "https://example.test", model: "v", fetch: fetcher })
     const events = await collectGatewayEvents(gateway, { task: "x" })
     expect(events.some((event) => event.type === "message" && event.text === "finished")).toBe(true)
@@ -131,8 +132,8 @@ describe("streaming gateway", () => {
 describe("stateful history and latest frame", () => {
   test("reuses history, reset clears it, and latest-frame wins", async () => {
     const bodies: JsonRecord[] = []
-    const fetcher: typeof fetch = async (_url, init) => {
-      bodies.push(JSON.parse(String(init.body)) as JsonRecord)
+    const fetcher: GatewayFetch = async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)) as JsonRecord)
       return response(sse({ choices: [{ delta: { content: "{\"steps\":[{\"type\":\"click\",\"x\":1,\"y\":2}]}" } }] }))
     }
     const gateway = new OpenAICompatGateway({ baseUrl: "https://example.test", model: "v", latestFrame: true, fetch: fetcher })

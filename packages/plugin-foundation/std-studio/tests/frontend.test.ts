@@ -146,6 +146,7 @@ test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
     menuMode: 'top',
     collapsed: false,
     compact: false,
+    pageAgentPanelPosition: 'top',
     title: 'Std Studio',
     logo: '',
     themeColor: '#2876ef',
@@ -166,6 +167,9 @@ test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
   )
   expect(current).toMatchObject({ showTagsView: false, showTagsIcon: false })
   expect(normalizeSettings({ menuMode: 'columns' }, fallback).menuMode).toBe('columns')
+  expect(normalizeSettings({}, fallback).pageAgentPanelPosition).toBe('top')
+  expect(normalizeSettings({ pageAgentPanelPosition: 'bottom' }, fallback).pageAgentPanelPosition).toBe('bottom')
+  expect(normalizeSettings({ pageAgentPanelPosition: 'side' }, fallback).pageAgentPanelPosition).toBe('top')
 })
 
 test('主题投影始终显式写入 light 或 dark，供插件与画布共享识别', () => {
