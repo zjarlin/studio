@@ -243,6 +243,33 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       const response = await agentController.handle(req,path,{...principal,anonymous:!session})
       if (response) return response
     }
+    if (path === '/api/views') {
+      if (req.method === 'GET') return json(await system.views.list())
+      if (!admin) return json('仅管理员可管理视图',403)
+      if (req.method === 'PUT') {
+        try { return json(await system.views.save(await req.json().catch(() => null))) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+      }
+      if (req.method === 'DELETE') {
+        try { return json(await system.views.remove(url.searchParams.get('viewId') ?? '')) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+      }
+      return json('方法不支持',405)
+    }
+    if (path === '/api/role-views') {
+      if (req.method === 'GET') {
+        const role = url.searchParams.get('role') ?? principal.role
+        if (!admin && role !== principal.role) return json('仅管理员可查看其他角色的视图权限',403)
+        try { return json({role, views: await system.views.roleViews(role)}) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+      }
+      if (!admin) return json('仅管理员可配置角色视图权限',403)
+      if (req.method === 'PUT') {
+        try { return json(await system.views.saveRoleViews(await req.json().catch(() => null))) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+      }
+      return json('方法不支持',405)
+    }
     if (path === '/api/accounts') return admin ? accounts.manage(req) : json({code:403,msg:'仅管理员可管理账号'},403)
     if (path === '/api/department-memberships') {
       return admin ? system.departments.manage(req) : json({code:403,msg:'仅管理员可管理直属部门'},403)

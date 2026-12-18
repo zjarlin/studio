@@ -17,6 +17,8 @@ import { usePageTabs } from './usePageTabs.ts'
 import Contribution from './Contribution.vue'
 import { buildShellMenu, shellMenuPages, shellNavigationItems } from './menu'
 import { iconFor, t } from './menuIcons'
+import { applyViewOverrides, filterViewPermissions } from '../views/model'
+import type { ViewsService } from '../views'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,17 +29,22 @@ const { loader, data, error, refresh } = service<MarketService>('std:market')
 const isMobile = useIsMobile()
 const mobileMenuOpen = ref(false)
 const pending = computed(() => loader.loading.value || !data.value)
+const views = service<ViewsService>('std:views')
+const effectivePages = computed(() => filterViewPermissions(
+  applyViewOverrides(Array.from(pages.values()), views.overrides.value),
+  views.permissions.value,
+))
 const allPages = computed(() =>
-  Array.from(pages.values())
+  effectivePages.value
     .filter((page) => page.slot === undefined)
     .map((page) => ({ page, path: resolvePagePath(page), title: page.title, icon: page.icon || 'page' })),
 )
-const menu = computed(() => shellMenuPages(Array.from(pages.values())).map((page) => ({
+const menu = computed(() => shellMenuPages(effectivePages.value).map((page) => ({
   path: page.path,
   title: page.title,
   icon: page.icon || 'page',
 })))
-const navigation = computed(() => buildShellMenu(Array.from(pages.values())))
+const navigation = computed(() => buildShellMenu(effectivePages.value))
 const menuItems = computed(() => shellNavigationItems(navigation.value))
 const menuMode = computed(() => menuModeForViewport(settings.menuMode, isMobile.value))
 const collapsed = computed(() => settings.collapsed && !isMobile.value)

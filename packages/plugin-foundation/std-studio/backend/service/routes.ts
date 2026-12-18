@@ -27,7 +27,9 @@ export function pluginMethodStatus(
   } else if (method !== 'POST' && !(path === '/api/accounts' && method === 'PATCH')
     && !(path === '/api/agent/page-prompt' && method === 'PUT')
     && !(path === '/api/agent/pi-config' && method === 'PUT')
-    && !(path === '/api/settings' && method === 'PUT')) return 405
+    && !(path === '/api/settings' && method === 'PUT')
+    && !(path === '/api/role-views' && method === 'PUT')
+    && !(path === '/api/views' && (method === 'PUT' || method === 'DELETE'))) return 405
   const allowed = typeof expected === 'string' ? [expected] : expected
   if (origin === null || !allowed.includes(origin)) return 403
 }
