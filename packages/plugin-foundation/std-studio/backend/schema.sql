@@ -46,3 +46,22 @@ CREATE TABLE IF NOT EXISTS studio_agent_pi_config (
     updated_by TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- 运行期配置中心表：插件通过 std:db 以幂等方式登记配置项。
+CREATE TABLE IF NOT EXISTS infra_config (
+    id BIGINT NOT NULL,
+    create_time TIMESTAMP NOT NULL,
+    update_time TIMESTAMP,
+    updater BIGINT,
+    creator BIGINT,
+    category TEXT NOT NULL,
+    config_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    remark TEXT,
+    type INTEGER NOT NULL DEFAULT 2,
+    visible BOOLEAN NOT NULL DEFAULT TRUE,
+    value TEXT NOT NULL,
+    deletable BOOLEAN NOT NULL DEFAULT TRUE,
+    PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_infra_config_config_key ON infra_config(config_key);
