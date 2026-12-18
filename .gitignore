@@ -15,6 +15,10 @@ scripts/scada-resource/.cache/
 # Blender 无头建模的 Python 字节码缓存（tools/blender/models/__pycache__）
 __pycache__/
 
+# 本地运行产生的环境与数据库文件，不进版本库
+.env
+/data/
+
 # 一次性排障探针（`.spike/` 是现写现跑的落脚点，不进版本库）
 .spike/
 

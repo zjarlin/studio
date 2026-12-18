@@ -28,7 +28,7 @@ const buildCommit = process.env.STD_BUILD_COMMIT || gitOut('rev-parse --short HE
 const buildTime = process.env.STD_BUILD_TIME || gitOut('log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S') || new Date().toISOString()
 const elementPickerRoot = fileURLToPath(new URL('../../common/infra-ui/element-picker/frontend/', import.meta.url))
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root: 'frontend',
   define: {
     __STD_BUILD_VERSION__: JSON.stringify(buildVersion),
@@ -56,6 +56,7 @@ export default defineConfig({
       '@zjarlin/element-picker/location': `${elementPickerRoot}location.ts`,
       '@zjarlin/element-picker/editor-bridge': `${elementPickerRoot}editor-bridge.ts`,
       '@zjarlin/element-picker/vite': `${elementPickerRoot}vite.ts`,
+      ...(command === 'serve' ? { '@zjarlin/cordis-ext/resolver': '/cordis-ext-resolver.js' } : {}),
     },
     dedupe: [
       'vue',
@@ -77,6 +78,6 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
-    rollupOptions: { external: ['vue', '@deepseek-ai/cordis'] },
+    rollupOptions: { external: ['vue', '@deepseek-ai/cordis', '@zjarlin/cordis-ext/resolver'] },
   },
-})
+}))

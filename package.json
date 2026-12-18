@@ -127,6 +127,7 @@
       "@inversifyjs/binding-decorators": "3.0.2",
       "@ts-grm/core": "0.0.14",
       "@ts-grm/sql": "0.0.14",
+      "@zjarlin/plc4x-ts": "0.1.0",
       "ajv": "8.20.0",
       "better-sqlite3": "13.2.0",
       "elysia": "1.4.32",
@@ -156,7 +157,7 @@
       "vue-tsc": "3.4.0"
     },
     "sdk": {
-      "@zjarlin/plugin-sdk": "0.1.5"
+      "@zjarlin/plugin-sdk": "0.1.6"
     }
   }
 }
