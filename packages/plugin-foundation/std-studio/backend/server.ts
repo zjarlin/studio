@@ -123,6 +123,7 @@ const files = new Map([
   ['/cordis.js', fileURLToPath(import.meta.resolve('@deepseek-ai/cordis'))],
   ['/cosmokit.js', fileURLToPath(import.meta.resolve('@deepseek-ai/cosmokit'))],
   ['/vue.js', vueRuntime],
+  ['/cordis-ext-resolver.js', path.resolve('dist/cordis-ext-resolver.js')],
 ])
 
 import { archiveLimit } from './model/artifact.ts'
