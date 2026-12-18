@@ -270,6 +270,10 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       const status = market.status()
       return json({ ...(admin ? status : {safe:status.safe,online:status.online}), plugins:market.list(admin) })
     }
+    const versions = /^\/api\/market\/([a-z0-9-]+)\/versions$/.exec(path)
+    if (!post && versions) {
+      return admin ? json(await market.versions(versions[1]!)) : json('仅管理员可查看插件版本',403)
+    }
     const module = /^\/modules\/([a-z0-9-]+)\/([a-f0-9]{64})(?:\.mjs|\/index\.mjs)$/.exec(path)
     const asset = /^\/modules\/([a-z0-9-]+)\/([a-f0-9]{64})\/assets\/([\w-]+\.\w+)$/.exec(path)
     const action = /^\/api\/market\/([a-z0-9-]+)\/(install|uninstall|disable)$/.exec(path)
@@ -286,7 +290,25 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
         }})
       }
       if (!post) return json('资源不存在',404)
-      if (action) await market.change(action[1]!,action[2] as 'install'|'uninstall'|'disable')
+      let options: { version?: string; sha256?: string } | undefined
+      if (action?.[2] === 'install') {
+        const raw = await req.text()
+        if (raw.trim()) {
+          try {
+            const body = JSON.parse(raw) as { version?: unknown; sha256?: unknown }
+            const version = body.version === undefined ? undefined : typeof body.version === 'string' ? body.version.trim() : null
+            const sha256 = body.sha256 === undefined ? undefined : typeof body.sha256 === 'string' ? body.sha256.trim() : null
+            if (version === null || sha256 === null || (version !== undefined && (!version || version.length > 80))
+              || (sha256 !== undefined && !/^[a-f0-9]{64}$/.test(sha256))) {
+              return json('版本参数格式不正确',400)
+            }
+            options = { version, sha256 }
+          } catch {
+            return json('版本参数必须是 JSON',400)
+          }
+        }
+      }
+      if (action) await market.change(action[1]!,action[2] as 'install'|'uninstall'|'disable',options)
       else if (path === '/api/check') await market.check()
       else if (path === '/api/upload') {
         const bytes = Buffer.from(await req.arrayBuffer())

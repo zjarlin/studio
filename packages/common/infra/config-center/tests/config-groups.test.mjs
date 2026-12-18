@@ -54,6 +54,8 @@ test('没有前缀的宿主键按完整键名归组', () => {
   assert.equal(configCenterGroupIdOf('APP_TITLE'), 'application')
   assert.equal(configCenterGroupIdOf('OPENAPI_DOCS_ENABLED'), 'application')
   assert.equal(groupLabelOf('HOST'), '监听与访问')
+  assert.equal(configCenterGroupIdOf('DESKTOP_INSTALLER_KEEP_JOBS'), 'desktop')
+  assert.equal(groupLabelOf('DESKTOP_INSTALLER_KEEP_JOBS'), '桌面端安装包')
 })
 
 test('搜索同时匹配键名与描述，匹配为空时不返回空分组', () => {

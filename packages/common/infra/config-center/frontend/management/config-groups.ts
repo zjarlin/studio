@@ -75,6 +75,11 @@ const GROUP_DEFINITIONS: readonly (ConfigCenterGroupDefinition & { readonly id: 
     prefixes: ['PI_'],
   },
   {
+    id: 'desktop',
+    label: '桌面端安装包',
+    prefixes: ['DESKTOP_INSTALLER_'],
+  },
+  {
     id: 'tunnel',
     label: '隧道接入',
     prefixes: ['TUNNEL_'],

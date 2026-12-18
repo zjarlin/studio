@@ -7,6 +7,17 @@ import type { Session } from '../auth'
 import Market from './Market.vue'
 import MarketLauncher from './MarketLauncher.vue'
 
+export interface PluginVersion {
+  version: string
+  sha256: string
+  source: string
+  installed: boolean
+  active: boolean
+  autoUpdate: boolean
+  name: string
+  description: string
+}
+
 function createMarket(ctx: Context) {
   const session = ctx.get('std:auth')! as unknown as Session
   const loader = createLoader(ctx, () => session.isAdmin.value)
@@ -60,7 +71,13 @@ function createMarket(ctx: Context) {
       clearInterval(timer)
     }
   })
-  return { data, busy, error, refresh, loader, initialized }
+  async function versions(id: string) {
+    return await session.request(`market/${id}/versions`) as PluginVersion[]
+  }
+  async function activateVersion(id: string, version: string, sha256: string) {
+    await refresh(`market/${id}/install`, JSON.stringify({ version, sha256 }))
+  }
+  return { data, busy, error, refresh, versions, activateVersion, loader, initialized }
 }
 export type MarketService = ReturnType<typeof createMarket>
 export default {

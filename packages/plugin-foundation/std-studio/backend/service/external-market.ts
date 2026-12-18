@@ -8,6 +8,7 @@ import type { PluginRoutes } from './routes.ts'
 export class ExternalMarket {
   private readonly local = new Map<string, Release>()
   private readonly selected = new Map<string, Artifact>()
+  private readonly autoUpdate = new Map<string, boolean>()
   private readonly active = new Map<string, PluginEntry | null>()
   private readonly disabled = new Set<string>()
   private readonly errors = new Map<string, string>()
@@ -37,6 +38,7 @@ export class ExternalMarket {
           throw new Error('本地制品缺失')
         }
         this.selected.set(row.id, artifact)
+        this.autoUpdate.set(row.id, row.autoUpdate)
         if (!row.enabled) {
           this.disabled.add(row.id)
         }
@@ -56,7 +58,7 @@ export class ExternalMarket {
     if (this.safe) return
     for (const [id, release] of this.local) {
       const current = this.selected.get(id)
-      if (current && compareStable(release.version, current.manifest.version) > 0) {
+      if (current && this.autoUpdate.get(id) !== false && compareStable(release.version, current.manifest.version) > 0) {
         await this.attempt(id)
       }
     }
@@ -116,19 +118,17 @@ export class ExternalMarket {
     }
   }
 
-  change(id: string, action: 'install' | 'disable' | 'uninstall') {
+  change(id: string, action: 'install' | 'disable' | 'uninstall', options: { version?: string; sha256?: string } = {}) {
     return this.enqueue(async () => {
       if (action === 'install') {
         if (this.safe) {
           throw new Error('安全模式禁止安装')
         }
-        await this.install(id, true)
+        await this.install(id, true, options)
         return
       }
       const current = this.selected.get(id)
-      if (!current) {
-        throw new Error(`插件未安装：${id}`)
-      }
+      if (!current) return
       for (const [key, item] of this.selected) {
         if (!this.disabled.has(key) && item.manifest.requires.includes(id)) {
           throw new Error(`请先停用依赖方：${key}`)
@@ -140,6 +140,7 @@ export class ExternalMarket {
       } else {
         await this.db.remove(id)
         this.selected.delete(id)
+        this.autoUpdate.delete(id)
         this.disabled.delete(id)
       }
       await this.active.get(id)?.dispose()
@@ -148,13 +149,20 @@ export class ExternalMarket {
     })
   }
 
-  private async candidate(id: string) {
+  private async candidate(id: string, requested: { version?: string; sha256?: string } = {}) {
+    if (requested.version) {
+      const ref = await this.db.find(id, requested.version, requested.sha256)
+      if (!ref) throw new Error(`找不到指定版本：${id}@${requested.version}`)
+      const saved = await this.db.read(ref.id, ref.version, ref.sha256)
+      if (saved) return saved
+      throw new Error(`本地制品缺失：${id}@${requested.version}`)
+    }
     const current = this.selected.get(id)
     const target = this.local.get(id)
     if (current && target && current.sha256 === target.sha256 && current.manifest.version !== target.version) {
       throw new Error(`索引版本与制品摘要不匹配：${id}`)
     }
-    if (current && (!target || compareStable(current.manifest.version, target.version) > 0 || current.sha256 === target.sha256)) {
+    if (current && (this.autoUpdate.get(id) === false || !target || compareStable(current.manifest.version, target.version) > 0 || current.sha256 === target.sha256)) {
       return current
     }
     if (!target) {
@@ -167,31 +175,42 @@ export class ExternalMarket {
     throw new Error(`本地制品缺失：${id}`)
   }
 
-  private async install(id: string, enabled: boolean) {
-    const plan = new Map<string, Artifact>()
+  private async install(
+    id: string,
+    enabled: boolean,
+    requested: { version?: string; sha256?: string } = {},
+  ) {
+    const current = this.selected.get(id)
+    const primaryAutoUpdate = requested.version !== undefined
+      ? false
+      : current ? (this.autoUpdate.get(id) ?? true) : true
+    const plan = new Map<string, { artifact: Artifact; autoUpdate: boolean }>()
     const needed = new Set([id])
     for (const key of needed) {
       if (key !== id && this.disabled.has(key)) {
         throw new Error(`依赖已停用：${key}`)
       }
-      const candidate = await this.candidate(key)
-      plan.set(key, candidate)
+      const artifact = await this.candidate(key, key === id ? requested : {})
+      plan.set(key, {
+        artifact,
+        autoUpdate: key === id ? primaryAutoUpdate : (this.autoUpdate.get(key) ?? true),
+      })
       if (enabled) {
-        candidate.manifest.requires.forEach(dep => needed.add(dep))
+        artifact.manifest.requires.forEach(dep => needed.add(dep))
       }
     }
     if (!enabled) {
-      const candidate = plan.get(id)!
-      if (candidate !== this.selected.get(id)) {
-        await this.db.select(candidate, false)
-        this.selected.set(id, candidate)
-      }
+      const item = plan.get(id)!
+      await this.db.select(item.artifact, false, item.autoUpdate)
+      this.selected.set(id, item.artifact)
+      this.autoUpdate.set(id, item.autoUpdate)
       this.errors.delete(id)
       return
     }
-    const manifests = new Map([...plan].map(([key, item]) => [key, item.manifest]))
+    const manifests = new Map([...plan].map(([key, item]) => [key, item.artifact.manifest]))
     for (const key of installationOrder(id, manifests)) {
-      await this.activate(plan.get(key)!)
+      const item = plan.get(key)!
+      await this.activate(item.artifact, item.autoUpdate)
       this.errors.delete(key)
     }
   }
@@ -222,11 +241,21 @@ export class ExternalMarket {
     return runtime
   }
 
-  private async activate(candidate: Artifact) {
+  private sameArtifact(left: Artifact | undefined, right: Artifact | undefined): boolean {
+    return !!left && !!right && left.sha256 === right.sha256 && left.manifest.version === right.manifest.version
+  }
+
+  private async activate(candidate: Artifact, autoUpdate: boolean) {
     const { id } = candidate.manifest
     const old = this.selected.get(id)
+    const oldAutoUpdate = this.autoUpdate.get(id) ?? true
     const running = this.active.has(id)
-    if (old === candidate && running && (this.active.get(id)?.phase ?? 'active') === 'active') {
+    const same = this.sameArtifact(old, candidate)
+    if (same && running && !this.disabled.has(id) && (this.active.get(id)?.phase ?? 'active') === 'active') {
+      if (oldAutoUpdate !== autoUpdate) {
+        await this.db.select(candidate, true, autoUpdate)
+        this.autoUpdate.set(id, autoUpdate)
+      }
       return
     }
     await this.active.get(id)?.dispose()
@@ -234,11 +263,12 @@ export class ExternalMarket {
     let next: PluginEntry | null = null
     try {
       next = await this.mount(candidate)
-      if (old !== candidate || this.disabled.has(id)) {
-        await this.db.select(candidate, true)
+      if (!same || oldAutoUpdate !== autoUpdate || this.disabled.has(id) || running === false) {
+        await this.db.select(candidate, true, autoUpdate)
       }
       this.active.set(id, next)
       this.selected.set(id, candidate)
+      this.autoUpdate.set(id, autoUpdate)
       this.disabled.delete(id)
     } catch (error) {
       await next?.dispose()
@@ -247,6 +277,23 @@ export class ExternalMarket {
       }
       throw error
     }
+  }
+
+  async versions(id: string) {
+    const rows = await this.db.versions(id)
+    return rows.map(row => {
+      const manifest = JSON.parse(row.manifest) as Artifact['manifest']
+      return {
+        version: row.version,
+        sha256: row.sha256,
+        source: row.source,
+        installed: row.installed,
+        active: row.installed && this.selected.get(id)?.sha256 === row.sha256 && this.active.has(id),
+        autoUpdate: row.installed && row.autoUpdate,
+        name: manifest.name ?? id,
+        description: manifest.description ?? '',
+      }
+    }).sort((left, right) => compareStable(right.version, left.version))
   }
 
   operatorTargets() {

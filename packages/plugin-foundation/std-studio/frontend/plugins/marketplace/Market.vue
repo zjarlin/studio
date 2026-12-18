@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { Refresh, Upload, Search, Grid, List, Connection, Lock, Delete, CircleCheck } from '@element-plus/icons-vue'
 import type { Item } from '../../kernel/loader'
 import { service } from '../../kernel/registry'
-import type { MarketService } from './index'
+import type { MarketService, PluginVersion } from './index'
 import { iconFor } from '../layout/menuIcons'
 import MarketGraph from './MarketGraph.vue'
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
-const { data, busy, refresh, loader } = service<MarketService>('std:market')
+const { data, busy, refresh, versions, activateVersion, loader } = service<MarketService>('std:market')
 const route = useRoute()
 const router = useRouter()
 const localTerm = ref('')
@@ -42,6 +42,29 @@ const results = computed(() => matches.value.filter(filter.value.match))
 const file = ref<HTMLInputElement>()
 const focused = ref('')
 const detail = computed(() => items.value.find((p) => p.id === focused.value))
+const history = ref<PluginVersion[]>([])
+const historyBusy = ref(false)
+const historyError = ref('')
+let historyRequest = 0
+async function loadHistory(id: string) {
+  const request = ++historyRequest
+  historyBusy.value = true
+  historyError.value = ''
+  try {
+    const result = await versions(id)
+    if (request === historyRequest) history.value = result
+  } catch (error) {
+    if (request === historyRequest) historyError.value = String(error)
+  } finally {
+    if (request === historyRequest) historyBusy.value = false
+  }
+}
+watch(focused, (id) => {
+  history.value = []
+  historyError.value = ''
+  historyRequest += 1
+  if (id) void loadHistory(id)
+})
 const dependents = (item: Item) => items.value.filter((p) => p.enabled && p.requires.includes(item.id))
 const groups = computed(() => {
   const item = detail.value
@@ -104,6 +127,12 @@ async function action(item: Item, op: string) {
     return
   }
   await refresh(`market/${item.id}/${op}`)
+}
+async function switchVersion(item: Item, version: PluginVersion) {
+  if (version.active || busy.value) return
+  if (!(await confirm(`确认将「${item.name}」切换到 v${version.version}？`, '切换插件版本'))) return
+  await activateVersion(item.id, version.version, version.sha256)
+  await loadHistory(item.id)
 }
 async function upload() {
   const archive = file.value?.files?.[0]
@@ -257,6 +286,37 @@ async function upload() {
             items.find((row) => row.id === id)?.name || id
           }}</RouterLink>
         </div>
+      </section>
+      <section class="mt-5">
+        <div class="flex items-center justify-between mb-2">
+          <h4 class="m-0">历史版本</h4>
+          <small v-if="historyBusy" class="text-[var(--el-text-color-secondary)]">加载中…</small>
+        </div>
+        <ElAlert v-if="historyError" :title="historyError" type="error" :closable="false" />
+        <div
+          v-for="version in history"
+          :key="version.sha256"
+          class="flex items-center gap-3 rounded border border-solid border-[var(--el-border-color-lighter)] px-3 py-2 mb-2"
+        >
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <strong>v{{ version.version }}</strong>
+              <ElTag v-if="version.active" size="small" type="success">当前运行</ElTag>
+              <ElTag v-else-if="version.installed" size="small" type="info">当前版本</ElTag>
+              <ElTag size="small" effect="plain">{{ version.source }}</ElTag>
+            </div>
+            <small class="block mt-1 text-[var(--el-text-color-secondary)]">
+              {{ version.sha256.slice(0, 12) }} · {{ version.autoUpdate ? '自动更新' : '固定版本' }}
+            </small>
+          </div>
+          <ElButton
+            size="small"
+            :type="version.active ? '' : 'primary'"
+            :disabled="busy || data?.safe || version.active"
+            @click="switchVersion(detail, version)"
+          >{{ version.active ? '当前运行' : version.installed ? '启用此版本' : '切换到此版本' }}</ElButton>
+        </div>
+        <ElEmpty v-if="!historyBusy && !history.length && !historyError" description="暂无历史版本" />
       </section>
     </template>
   </ElDialog>

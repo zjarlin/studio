@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS runtime_plugin_artifact (
 CREATE TABLE IF NOT EXISTS runtime_plugin_installation (
     id TEXT PRIMARY KEY,
     sha256 TEXT NOT NULL REFERENCES runtime_plugin_artifact(sha256),
-    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1))
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    auto_update INTEGER NOT NULL DEFAULT 1 CHECK (auto_update IN (0, 1))
 );
 CREATE TABLE IF NOT EXISTS studio_account (
     tenant TEXT NOT NULL,
