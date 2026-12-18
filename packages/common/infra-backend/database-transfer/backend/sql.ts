@@ -12,6 +12,7 @@ export interface QueryDatabase {
 export interface TableColumn {
     readonly name: string
     readonly type: string
+    readonly identity?: boolean
     readonly sequenceName?: string
 }
 
