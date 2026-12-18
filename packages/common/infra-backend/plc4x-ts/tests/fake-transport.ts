@@ -75,11 +75,21 @@ export class FakeTransport implements PlcTransport {
     if (response === undefined) {
       throw new PlcError({ code: "TIMEOUT", message: "假传输：设备未响应" })
     }
-    const body = parser(response)
-    if (body === undefined) {
-      throw new PlcError({ code: "PROTOCOL_ERROR", message: "假传输：响应不构成完整帧" })
+    let buffer = response.slice()
+    while (true) {
+      const body = parser(buffer)
+      if (body === undefined) {
+        throw new PlcError({ code: "PROTOCOL_ERROR", message: "假传输：响应不构成完整帧" })
+      }
+      if (typeof body === "number") {
+        if (body <= 0 || body > buffer.length) {
+          throw new PlcError({ code: "PROTOCOL_ERROR", message: "假传输：跳过长度无效" })
+        }
+        buffer = buffer.slice(body)
+        continue
+      }
+      return body
     }
-    return body
   }
 }
 

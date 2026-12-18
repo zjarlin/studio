@@ -81,7 +81,7 @@ await root.plugin({ name: 'agent-tools', apply(ctx) {
   ctx.provide('std:agent-tools', agentTools)
 } })
 await root.plugin({ name: 'database', apply(ctx) {
-  ctx.provide('std:db', { query: db.query, transfer: databaseTransfer })
+  ctx.provide('std:db', { query: db.query, transaction: db.transaction, transfer: databaseTransfer })
 } })
 await root.plugin({ name: 'http', apply(ctx) {
   ctx.provide('std:http', { register: (path:string,handler:Parameters<PluginRoutes['register']>[1]) => routes.register(path,handler) })

@@ -174,6 +174,28 @@ describe("TCP 传输（真 socket）", () => {
     expect(transport.isOpen()).toBe(false)
   })
 
+  test("共享连接上的非本事务帧按解析器指示跳过，继续读取后续响应", async () => {
+    const server = await startTcpServer((_chunk, socket) => {
+      const noise = frame(0xff, 0x01)
+      const reply = frame(5, 6)
+      socket.write(Buffer.concat([Buffer.from(noise), Buffer.from(reply)]))
+    })
+    cleanup.push(() => server.close())
+
+    const skipAware = (buffer: Uint8Array): Uint8Array | number | undefined => {
+      if (buffer.length < 2) return undefined
+      const total = ((buffer[0] ?? 0) << 8) + (buffer[1] ?? 0) + 2
+      if (buffer.length < total) return undefined
+      if (buffer[2] === 0xff) return total
+      return buffer.subarray(2, total)
+    }
+    const transport = new TcpTransport({ host: "127.0.0.1", port: server.port, timeoutMs: 500 })
+    cleanup.push(() => transport.close())
+    await transport.open()
+    const body = await transport.transact(new Uint8Array([1]), skipAware)
+    expect(Array.from(body)).toEqual([5, 6])
+  })
+
   test("响应帧非法：抛 PROTOCOL_ERROR，不把半个值交给驱动", async () => {
     const server = await startTcpServer((_chunk, socket) => {
       // 声明 8 字节，只给 2 字节：长度与实际不符。

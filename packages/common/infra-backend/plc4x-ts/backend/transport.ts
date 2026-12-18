@@ -10,13 +10,14 @@ import type { PlcLogger } from "./log.ts"
  * 帧解析器：从**累积缓冲**里切出一帧的载荷。
  *
  * - 返回 `undefined` = 数据还不够，继续等；
+ * - 返回数字 = 丢弃这么多字节后继续找下一帧（共享网关上的其他主站响应）；
  * - 抛错 = 帧非法（会转成 `PROTOCOL_ERROR`）；
  * - 返回字节 = 这一帧处理完了，缓冲被清空。
  *
  * 用返回值而不是抛「需要更多数据」的异常：TCP 分段是常态，
  * 用异常表达控制流会让每个驱动都在 `catch` 里写分支，早晚写错。
  */
-export type FrameParser = (buffer: Uint8Array) => Uint8Array | undefined
+export type FrameParser = (buffer: Uint8Array) => Uint8Array | number | undefined
 
 export type PlcTransportKind = "tcp" | "udp" | "serial"
 
@@ -268,10 +269,23 @@ export class TcpTransport implements PlcTransport {
       const onData = () => {
         if (settle.settled) return
         try {
-          const body = parser(this.buffer)
-          if (body === undefined) return
-          this.buffer = new Uint8Array(0)
-          settle.finish(() => resolve(body))
+          while (!settle.settled) {
+            const result = parser(this.buffer)
+            if (result === undefined) return
+            if (typeof result === "number") {
+              if (!Number.isSafeInteger(result) || result <= 0 || result > this.buffer.length) {
+                throw new PlcError({
+                  code: "PROTOCOL_ERROR",
+                  message: `${this.label} 帧解析器返回了无效的跳过长度：${result}`,
+                })
+              }
+              this.buffer = this.buffer.slice(result)
+              continue
+            }
+            this.buffer = new Uint8Array(0)
+            settle.finish(() => resolve(result))
+            return
+          }
         } catch (error) {
           this.buffer = new Uint8Array(0)
           settle.finish(() => reject(toPlcError(error, "PROTOCOL_ERROR")))
@@ -436,6 +450,7 @@ export class UdpTransport implements PlcTransport {
             )
             return
           }
+          if (typeof body === "number") return
           settle.finish(() => resolve(body))
         } catch (error) {
           settle.finish(() => reject(toPlcError(error, "PROTOCOL_ERROR")))
@@ -609,10 +624,23 @@ export class SerialTransport implements PlcTransport {
       const onData = () => {
         if (settle.settled) return
         try {
-          const body = parser(this.buffer)
-          if (body === undefined) return
-          this.buffer = new Uint8Array(0)
-          settle.finish(() => resolve(body))
+          while (!settle.settled) {
+            const result = parser(this.buffer)
+            if (result === undefined) return
+            if (typeof result === "number") {
+              if (!Number.isSafeInteger(result) || result <= 0 || result > this.buffer.length) {
+                throw new PlcError({
+                  code: "PROTOCOL_ERROR",
+                  message: `${this.label} 帧解析器返回了无效的跳过长度：${result}`,
+                })
+              }
+              this.buffer = this.buffer.slice(result)
+              continue
+            }
+            this.buffer = new Uint8Array(0)
+            settle.finish(() => resolve(result))
+            return
+          }
         } catch (error) {
           this.buffer = new Uint8Array(0)
           settle.finish(() => reject(toPlcError(error, "PROTOCOL_ERROR")))

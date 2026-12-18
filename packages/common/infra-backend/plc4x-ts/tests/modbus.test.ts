@@ -363,13 +363,15 @@ describe("Modbus 帧格式", () => {
     expect(text.endsWith("\r\n")).toBe(true)
   })
 
-  test("事务号不匹配的迟到响应被丢弃", async () => {
+  test("事务号不匹配的共享网关广播被跳过，继续读取本事务响应", async () => {
     const driver = createModbusDriver({
       protocol: "modbus-tcp",
       transportKind: "tcp",
       framing: "mbap",
     })
-    const transport = new FakeTransport(() => hex("00ff 0000 0005 01 03 02 00 05"))
+    const reply = modbusTcpDevice({ holding: [5] })
+    const noise = hex("00ff 0000 0005 01 03 02 00 09")
+    const transport = new FakeTransport((frame) => concat(noise, reply(frame)))
     const conn = new PlcConnectionImpl({
       id: "t",
       driver,
@@ -378,8 +380,8 @@ describe("Modbus 帧格式", () => {
       tags: [{ id: "v", address: "holding:0", dataType: "uint16" }],
     })
     const sample = await conn.read("v")
-    expect(sample.quality).toBe("bad")
-    expect(sample.error?.code).toBe("PROTOCOL_ERROR")
+    expect(sample.quality).toBe("good")
+    expect(sample.value).toBe(5)
   })
 })
 

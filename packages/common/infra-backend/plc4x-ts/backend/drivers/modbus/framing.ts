@@ -105,17 +105,17 @@ export function responseParser(expect: ResponseExpectation): FrameParser {
   }
 }
 
-function parseMbap(buffer: Uint8Array, expect: ResponseExpectation): Uint8Array | undefined {
+function parseMbap(
+  buffer: Uint8Array,
+  expect: ResponseExpectation,
+): Uint8Array | number | undefined {
   if (buffer.length < 6) return undefined
   const transactionId = ((buffer[0] ?? 0) << 8) | (buffer[1] ?? 0)
   const length = ((buffer[4] ?? 0) << 8) | (buffer[5] ?? 0)
   if (buffer.length < 6 + length) return undefined
   if (transactionId !== expect.transactionId) {
-    throw new PlcError({
-      code: "PROTOCOL_ERROR",
-      message: `Modbus 事务号不匹配：期望 ${expect.transactionId}，收到 ${transactionId}`,
-      detail: { expected: expect.transactionId, received: transactionId },
-    })
+    // 共享网关会把其他主站的响应广播给同一连接；完整帧直接丢弃，继续等本事务响应。
+    return 6 + length
   }
   const unit = buffer[6]
   if (unit !== undefined && expect.station > 0 && unit !== expect.station) {

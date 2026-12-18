@@ -3,6 +3,8 @@ export { definePlugin } from './index.js'
 
 export interface Database {
   query<T>(sql: string, values?: readonly (string | number | Uint8Array | null)[]): Promise<T[]>
+  /** 可选的同一数据库事务；宿主支持时，插件用它在一次提交里同步文档与派生索引。 */
+  transaction?<T>(fn: (db: Database) => Promise<T>): Promise<T>
 }
 
 export type Principal = Readonly<{

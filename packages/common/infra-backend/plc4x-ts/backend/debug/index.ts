@@ -98,6 +98,10 @@ export class TraceTransport implements PlcTransport {
     const tracing: FrameParser = (buffer) => {
       const body = parser(buffer)
       if (body === undefined) return undefined
+      if (typeof body === "number") {
+        this.record("rx", buffer.slice(0, body))
+        return body
+      }
       this.record("rx", buffer, body)
       return body
     }
