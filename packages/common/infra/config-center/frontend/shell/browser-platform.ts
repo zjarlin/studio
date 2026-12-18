@@ -30,6 +30,7 @@ export const browserSettingsPlatform: ShellPlatform = {
     observe: (value, changed) => watch(value, changed, { deep: true, flush: 'sync' }),
     readCache: (key) => localStorage.getItem(key),
     writeCache: (key, value) => localStorage.setItem(key, value),
+    removeCache: (key) => localStorage.removeItem(key),
     applyTheme(value, icon) {
         const root = document.documentElement
         root.classList.toggle('dark', value.dark)
@@ -51,7 +52,7 @@ export const browserSettingsPlatform: ShellPlatform = {
 
 export function createShellConfiguration(
     build: BuildConfiguration,
-    persistence?: SettingsPersistencePort
+    persistence: SettingsPersistencePort
 ) {
     return createConfiguration(build, browserSettingsPlatform, persistence)
 }

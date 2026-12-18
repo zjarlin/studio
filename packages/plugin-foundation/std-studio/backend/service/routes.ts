@@ -14,7 +14,12 @@ export function scopedPrincipal(principal:Login['principal'],route:Route,grants:
     actions:Object.freeze(allowed.map(action=>action.code))})
 }
 
-export function pluginMethodStatus(method: string, path: string, origin: string | null, expected: string) {
+export function pluginMethodStatus(
+  method: string,
+  path: string,
+  origin: string | null,
+  expected: string | readonly string[],
+) {
   if (method === 'GET') return
   if (path.startsWith('/api/plugins/')) {
     if (method === 'HEAD') return
@@ -23,7 +28,8 @@ export function pluginMethodStatus(method: string, path: string, origin: string 
     && !(path === '/api/agent/page-prompt' && method === 'PUT')
     && !(path === '/api/agent/pi-config' && method === 'PUT')
     && !(path === '/api/settings' && method === 'PUT')) return 405
-  if (origin !== expected) return 403
+  const allowed = typeof expected === 'string' ? [expected] : expected
+  if (origin === null || !allowed.includes(origin)) return 403
 }
 
 export class PluginRoutes {

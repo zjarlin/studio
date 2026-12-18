@@ -1366,41 +1366,6 @@
       "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
     },
     {
-      "rule": "style-block-unexplained",
-      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/SceneViewport.vue",
-      "symbol": "block:0",
-      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
-      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
-    },
-    {
-      "rule": "style-layout-declaration",
-      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/SceneViewport.vue",
-      "symbol": "layout=4;skin=1",
-      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
-      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
-    },
-    {
-      "rule": "page-deep-element",
-      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
-      "symbol": ":deep(.el- x1",
-      "reason": "页面仍在直接覆盖 Element Plus 内部结构，尚未改走 props/slots 或包装件",
-      "plan": "批次 1–5 改为组件 props/slots，不在页面改 Element Plus 内部结构"
-    },
-    {
-      "rule": "style-block-unexplained",
-      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
-      "symbol": "block:0",
-      "reason": "该块还有可原子化声明，且没有 composition-allow 说明为什么原子类表达不了",
-      "plan": "迁移到原子类，或在块内写 composition-allow 说明"
-    },
-    {
-      "rule": "style-layout-declaration",
-      "file": "studio/packages/biz/scada/scada-3d/frontend/views/scada/text-to-3d/Text3dWorkbench.vue",
-      "symbol": "layout=76;skin=32",
-      "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
-      "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
-    },
-    {
       "rule": "page-grid-template",
       "file": "studio/packages/biz/tunnel/frontend/views/tunnel/index.vue",
       "symbol": "grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) x1",

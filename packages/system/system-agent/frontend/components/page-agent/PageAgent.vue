@@ -14,8 +14,8 @@ import {
 import { injectPageAgent, type ChatSignals } from './registry'
 import { runAgent } from './runtime.mjs'
 import { loadPagePrompt, newRunId, runPiAgent, savePagePrompt } from './pi-transport.mjs'
-import { createVoiceController, isSpeechInputSupported } from './voice'
-import type { VoiceErrorCode, VoiceState } from './voice'
+import { createVoiceController, MicrophoneAccessError, requestMicrophonePermission, voiceInputAvailability } from './voice'
+import type { VoiceErrorCode, VoiceInputAvailability, VoiceState } from './voice'
 import { appConfig } from '@zjarlin/config-center/host'
 import { getAccessToken, getTenantId, getVisitTenantId } from '@zjarlin/system-auth/port'
 import { TENANT_HEADER, VISIT_TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
@@ -86,6 +86,9 @@ const words = {
     voiceDenied: '麦克风权限被拒绝',
     voiceNoSpeech: '未识别到语音',
     voiceAudioCapture: '无法访问麦克风',
+    voiceInsecure: '语音输入需要 HTTPS 或 localhost，请使用安全地址打开',
+    voiceMediaUnavailable: '浏览器无法提供麦克风设备接口',
+    voiceRequestingPermission: '正在申请麦克风权限…',
     voiceNetwork: '语音识别网络错误',
     voiceUnknown: '语音识别失败',
     voiceUnavailable: '聊天输入框尚未就绪，请稍后重试'
@@ -124,6 +127,9 @@ const words = {
     voiceDenied: 'Microphone permission denied',
     voiceNoSpeech: 'No speech detected',
     voiceAudioCapture: 'Microphone unavailable',
+    voiceInsecure: 'Voice input requires HTTPS or localhost. Open this page through a secure address.',
+    voiceMediaUnavailable: 'This browser does not expose a microphone device API',
+    voiceRequestingPermission: 'Requesting microphone permission…',
     voiceNetwork: 'Speech recognition network error',
     voiceUnknown: 'Speech recognition failed',
     voiceUnavailable: 'Chat input is not ready yet'
@@ -171,7 +177,7 @@ function showPanel() {
   void nextTick(() => panelTarget.value?.scrollIntoView?.({ block: 'nearest' }))
 }
 onMounted(() => {
-  voiceSupported.value = isSpeechInputSupported()
+  voiceAvailability.value = voiceInputAvailability()
   if (props.placement === 'header') {
     openPanel.value = showPanel
   }
@@ -217,7 +223,8 @@ const voiceState = ref<VoiceState>('idle')
 const voiceFinal = ref('')
 const voiceInterim = ref('')
 const voiceError = ref('')
-const voiceSupported = ref(false)
+const voiceAvailability = ref<VoiceInputAvailability>('unsupported')
+const voiceRequesting = ref(false)
 let voiceSubmitVersion = 0
 const voice = createVoiceController({
   onChange: (snapshot) => {
@@ -242,6 +249,8 @@ function voiceErrorText(code: VoiceErrorCode): string {
       return t.value.voiceNoSpeech
     case 'audio-capture':
       return t.value.voiceAudioCapture
+    case 'insecure-context':
+      return t.value.voiceInsecure
     case 'network':
       return t.value.voiceNetwork
     case 'aborted':
@@ -254,6 +263,7 @@ function resetVoice() {
   voiceSubmitVersion++
   voice.reset()
   voiceState.value = 'idle'
+  voiceRequesting.value = false
   voiceFinal.value = ''
   voiceInterim.value = ''
   voiceError.value = ''
@@ -297,13 +307,53 @@ async function submitVoice(text: string) {
     voiceError.value = t.value.voiceUnavailable
   }
 }
-function toggleVoice() {
+async function toggleVoice() {
   voiceError.value = ''
   if (voiceState.value === 'listening') {
     voice.stop()
     return
   }
-  if (voiceState.value === 'stopping') return
+  if (voiceState.value === 'stopping' || voiceRequesting.value || busy.value) return
+  if (voiceAvailability.value !== 'ready') return
+
+  const scope = props.scopeKey
+  const version = revision.value
+  const epoch = generation.value
+  const token = ++voiceSubmitVersion
+  voiceRequesting.value = true
+  let granted = false
+  try {
+    await requestMicrophonePermission()
+    granted = true
+  } catch (reason) {
+    if (
+      scope === props.scopeKey &&
+      version === revision.value &&
+      epoch === generation.value &&
+      token === voiceSubmitVersion
+    ) {
+      const code = reason instanceof MicrophoneAccessError ? reason.code : 'audio-capture'
+      voiceError.value = voiceErrorText(code)
+    }
+  } finally {
+    if (
+      scope === props.scopeKey &&
+      version === revision.value &&
+      epoch === generation.value &&
+      token === voiceSubmitVersion
+    ) {
+      voiceRequesting.value = false
+    }
+  }
+  if (!granted) return
+  if (
+    scope !== props.scopeKey ||
+    version !== revision.value ||
+    epoch !== generation.value ||
+    token !== voiceSubmitVersion
+  ) {
+    return
+  }
   voiceFinal.value = ''
   voiceInterim.value = ''
   voice.start(props.locale)
@@ -313,11 +363,18 @@ const voicePreview = computed(() => {
   if (interim) return `${t.value.recognizing}${interim}`
   return voiceFinal.value.trim()
 })
-const voiceButtonLabel = computed(() =>
-  voiceState.value === 'listening' ? t.value.stopVoice : t.value.voice
-)
+const voiceReady = computed(() => voiceAvailability.value === 'ready')
+const voiceSupportMessage = computed(() => {
+  if (voiceAvailability.value === 'insecure-context') return t.value.voiceInsecure
+  if (voiceAvailability.value === 'media-unavailable') return t.value.voiceMediaUnavailable
+  return t.value.voiceUnsupported
+})
+const voiceButtonLabel = computed(() => {
+  if (voiceRequesting.value) return t.value.voiceRequestingPermission
+  return voiceState.value === 'listening' ? t.value.stopVoice : t.value.voice
+})
 const voiceButtonTitle = computed(() =>
-  voiceSupported.value ? voiceButtonLabel.value : t.value.voiceUnsupported
+  voiceReady.value ? voiceButtonLabel.value : voiceSupportMessage.value
 )
 function cancel() {
   voiceSubmitVersion++
@@ -684,20 +741,23 @@ const Chat = defineComponent({
           class="page-agent-voice-button"
           :class="{ 'is-listening': voiceState === 'listening' }"
           :aria-pressed="voiceState === 'listening'"
-          :disabled="!voiceSupported || busy || voiceState === 'stopping'"
+          :disabled="!voiceReady || busy || voiceRequesting || voiceState === 'stopping'"
           :title="voiceButtonTitle"
           @click="toggleVoice"
         >
           {{ voiceButtonLabel }}
         </button>
-        <span v-if="voiceState === 'listening'" class="page-agent-voice-status">
+        <span v-if="voiceRequesting" class="page-agent-voice-status">
+          {{ t.voiceRequestingPermission }}
+        </span>
+        <span v-else-if="voiceState === 'listening'" class="page-agent-voice-status">
           {{ t.listening }}
         </span>
         <span v-else-if="voiceState === 'stopping'" class="page-agent-voice-status">
           {{ t.stopping }}
         </span>
         <span v-if="voicePreview" class="page-agent-voice-preview">{{ voicePreview }}</span>
-        <span v-if="!voiceSupported" class="page-agent-voice-status">{{ t.voiceUnsupported }}</span>
+        <span v-if="!voiceReady" class="page-agent-voice-status">{{ voiceSupportMessage }}</span>
       </div>
       <p v-if="voiceError" role="alert" class="page-agent-voice-error">{{ voiceError }}</p>
       <Chat v-if="loaded" :key="generation" ref="chatRef" />

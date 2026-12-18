@@ -60,7 +60,7 @@ export interface ShellSettingsPort {
   resolveAssetUrl(value: string): string
 }
 
-/** 可选的远端偏好存储；缺少实现时设置中心只使用平台缓存。 */
+/** 远端偏好存储；宿主必须装配，不允许设置中心静默退回浏览器缓存。 */
 export abstract class SettingsPersistencePort {
   abstract load(application: string): Promise<Record<string, unknown> | null>
   abstract save(value: Record<string, unknown>, identity: string, application: string): Promise<void>
@@ -76,5 +76,6 @@ export interface ShellPlatform {
   observe(value: object, changed: () => void): () => void
   readCache(key: string): string | null
   writeCache(key: string, value: string): void
+  removeCache(key: string): void
   applyTheme(value: AppSettings, favicon: string): void
 }

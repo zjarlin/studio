@@ -97,9 +97,12 @@ export function registerCustomConfig<T extends Record<string, unknown>>(
 export function createShellConfiguration(
     build: BuildConfiguration,
     platform: ShellPlatform,
-    persistence?: SettingsPersistencePort,
+    persistence: SettingsPersistencePort,
     fetcher?: (input: string, init: RequestInit) => Promise<Response>,
 ) {
+    if (!persistence) {
+        throw new Error('SettingsPersistencePort 未装配，设置中心不能退回浏览器缓存')
+    }
     const { reactive, ref, toRaw, observe } = platform
     const configuredDefaults = build.runtimeDefaults ?? {}
     const stringDefault = (key: string, fallback: string): string =>
@@ -155,16 +158,15 @@ export function createShellConfiguration(
 
     const defaults = (): AppSettings => createDefaultSettings(appConfig)
 
-    const readLocalSettings = (identity: string): Record<string, unknown> => {
-        const fallback = defaults()
+    const readLocalSettings = (identity: string): Record<string, unknown> | null => {
         try {
             const saved: unknown = JSON.parse(platform.readCache(storageKey(identity)) || 'null')
             return saved && typeof saved === 'object' && !Array.isArray(saved)
                 ? saved as Record<string, unknown>
-                : fallback
+                : null
         } catch (error) {
             logger.warn('无法读取应用偏好，将使用默认配置', { error })
-            return fallback
+            return null
         }
     }
 
@@ -287,13 +289,11 @@ export function createShellConfiguration(
         }
     })
 
-    const writeLocalSettings = (value: Record<string, unknown>, identity: string): boolean => {
+    const clearLocalSettings = (identity: string): void => {
         try {
-            platform.writeCache(storageKey(identity), JSON.stringify(value))
-            return true
+            platform.removeCache(storageKey(identity))
         } catch (error) {
-            logger.warn('无法缓存应用偏好，本次设置仅在当前页面生效', { error })
-            return false
+            logger.warn('无法清理浏览器缓存中的旧偏好', { error })
         }
     }
 
@@ -318,15 +318,7 @@ export function createShellConfiguration(
         if (suppressPersist) return
         const identity = identityOf()
         const snapshot = snapshotSettings()
-        // 本地缓存立即写；远端保存才防抖，刷新页面不会丢掉最后一次修改。
-        if (!writeLocalSettings(snapshot, identity) && !persistence) {
-            settingsSaveState.value = 'error'
-            return
-        }
-        if (!persistence) {
-            settingsSaveState.value = 'saved'
-            return
-        }
+        clearLocalSettings(identity)
         if (pendingSave !== undefined) clearTimeout(pendingSave)
         pendingSave = setTimeout(() => {
             pendingSave = undefined
@@ -372,27 +364,30 @@ export function createShellConfiguration(
             pendingSave = undefined
         }
         const identity = identityOf()
+        const legacy = readLocalSettings(identity)
+        let remote: Record<string, unknown> | null = null
         try {
-            const local = readLocalSettings(identity)
-            applyPreferences(local)
+            remote = await persistence.load(build.appId)
         } catch (error) {
-            logger.warn('无法应用本地偏好，继续使用默认配置', { error })
+            logger.warn('无法读取服务器偏好，继续使用默认配置', { error })
         }
-        if (!persistence) return
-        try {
-            const remote = await persistence.load(build.appId)
-            // 远端读取可能跨越登录、退出或切换账号；旧身份的响应不能覆盖新身份。
-            if (disposed || identityOf() !== identity) return
-            if (!remote) {
-                // 未登录共用数据库里的默认行；该行尚未写入时，各浏览器必须统一回落部署默认，
-                // 不能继续沿用各自本地缓存里的旧标题/主题。登录账号仍保留其本机缓存。
-                if (identity === 'anonymous') applyPreferences({})
-                return
-            }
+        if (disposed || identityOf() !== identity) return
+        if (remote) {
             applyPreferences(remote)
-        } catch (error) {
-            logger.warn('无法读取服务器偏好，继续使用本地设置', { error })
+            clearLocalSettings(identity)
+            return
         }
+        if (legacy) {
+            applyPreferences(legacy)
+            try {
+                await persistence.save(snapshotSettings(), identity, build.appId)
+                clearLocalSettings(identity)
+            } catch (error) {
+                logger.warn('无法把浏览器偏好迁移到服务器', { error })
+            }
+            return
+        }
+        applyPreferences({})
     }
 
     const disposeWatch = observe(settings, () => {

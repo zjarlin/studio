@@ -7,6 +7,9 @@ import assert from 'node:assert/strict'
 import {
   createVoiceController,
   isSpeechInputSupported,
+  MicrophoneAccessError,
+  requestMicrophonePermission,
+  voiceInputAvailability,
   mapSpeechError,
   speechLang,
   speechRecognitionConstructor
@@ -92,10 +95,74 @@ test('speechRecognitionConstructor 优先 SpeechRecognition，其次 webkitSpeec
   assert.equal(speechRecognitionConstructor({}), null)
   assert.equal(speechRecognitionConstructor(null), null)
   assert.equal(speechRecognitionConstructor({ SpeechRecognition: 'not-a-ctor' }), null)
-  assert.equal(isSpeechInputSupported({ SpeechRecognition: A }), true)
-  assert.equal(isSpeechInputSupported({ webkitSpeechRecognition: W }), true)
-  assert.equal(isSpeechInputSupported({}), false)
+  const media = { getUserMedia: async () => ({ getTracks: () => [] }) }
+  assert.equal(voiceInputAvailability({ SpeechRecognition: A, isSecureContext: true, navigator: { mediaDevices: media } }), 'ready')
+  assert.equal(voiceInputAvailability({ webkitSpeechRecognition: W, isSecureContext: true, navigator: { mediaDevices: media } }), 'ready')
+  assert.equal(voiceInputAvailability({ SpeechRecognition: A }), 'insecure-context')
+  assert.equal(voiceInputAvailability({ SpeechRecognition: A, isSecureContext: true }), 'media-unavailable')
+  assert.equal(voiceInputAvailability({}), 'unsupported')
+  assert.equal(isSpeechInputSupported({ SpeechRecognition: A, isSecureContext: true, navigator: { mediaDevices: media } }), true)
+  assert.equal(isSpeechInputSupported({ SpeechRecognition: A }), false)
   assert.equal(isSpeechInputSupported(null), false)
+})
+
+test('明文页面不会把 SpeechRecognition 暴露误判为可申请麦克风', async () => {
+  class Recognizer {}
+  const scope = { SpeechRecognition: Recognizer, isSecureContext: false, navigator: { mediaDevices: {} } }
+  assert.equal(voiceInputAvailability(scope), 'insecure-context')
+  await assert.rejects(
+    () => requestMicrophonePermission(scope),
+    (error) => error instanceof MicrophoneAccessError && error.code === 'insecure-context'
+  )
+})
+
+test('权限申请先打开麦克风并立即释放音轨，再允许语音识别启动', async () => {
+  class Recognizer {}
+  const calls = []
+  const tracks = [{ stop: () => calls.push('track-1-stop') }, { stop: () => calls.push('track-2-stop') }]
+  const scope = {
+    SpeechRecognition: Recognizer,
+    isSecureContext: true,
+    navigator: {
+      mediaDevices: {
+        getUserMedia: async (constraints) => {
+          calls.push(constraints)
+          return { getTracks: () => tracks }
+        }
+      }
+    }
+  }
+  await requestMicrophonePermission(scope)
+  assert.deepEqual(calls, [{ audio: true }, 'track-1-stop', 'track-2-stop'])
+})
+
+test('麦克风拒绝、设备缺失和取消分别映射为可读错误码', async () => {
+  class Recognizer {}
+  const withFailure = (name) => ({
+    SpeechRecognition: Recognizer,
+    isSecureContext: true,
+    navigator: {
+      mediaDevices: {
+        getUserMedia: async () => {
+          const error = new Error(name)
+          error.name = name
+          throw error
+        }
+      }
+    }
+  })
+  await assert.rejects(
+    () => requestMicrophonePermission(withFailure('NotAllowedError')),
+    (error) => error instanceof MicrophoneAccessError && error.code === 'not-allowed'
+  )
+  await assert.rejects(
+    () => requestMicrophonePermission(withFailure('NotFoundError')),
+    (error) => error instanceof MicrophoneAccessError && error.code === 'audio-capture'
+  )
+  await assert.rejects(
+    () => requestMicrophonePermission(withFailure('AbortError')),
+    (error) => error instanceof MicrophoneAccessError && error.code === 'aborted'
+  )
 })
 
 test('start() 配置识别器并使用 continuous + interimResults', () => {

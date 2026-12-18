@@ -26,5 +26,10 @@
     "@zjarlin/system-file-ui": "workspace:*",
     "vue": "catalog:peer",
     "vue-i18n": "catalog:peer"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/scada-runtime": {
+      "optional": true
+    }
   }
 }

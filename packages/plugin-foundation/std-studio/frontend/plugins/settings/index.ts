@@ -16,14 +16,6 @@ type SettingsAuth = {
   request(path: string, body?: BodyInit, method?: 'POST' | 'PATCH' | 'PUT'): Promise<unknown>
 }
 
-function readLegacySettings(): unknown {
-  try {
-    return JSON.parse(localStorage.getItem(legacyStorageKey) || 'null')
-  } catch {
-    return null
-  }
-}
-
 function clearLegacySettings(): void {
   try {
     localStorage.removeItem(legacyStorageKey)
@@ -42,27 +34,13 @@ export default {
     let remoteLoaded = false
     let dirty = false
 
+    clearLegacySettings()
+
     try {
       stored = await auth.request('settings')
       remoteLoaded = true
     } catch (error) {
       console.warn('读取服务器设置失败，将使用默认值并继续同步', error)
-    }
-
-    if (remoteLoaded && stored !== null) {
-      clearLegacySettings()
-    } else if (remoteLoaded) {
-      const legacy = readLegacySettings()
-      if (legacy !== null) {
-        stored = normalizeSettings(legacy, defaultSettings())
-        try {
-          await auth.request('settings', JSON.stringify(stored), 'PUT')
-          clearLegacySettings()
-        } catch (error) {
-          dirty = true
-          console.warn('迁移旧浏览器设置到服务器失败，稍后重试', error)
-        }
-      }
     }
 
     const settings = reactive<Settings>(normalizeSettings(stored, defaultSettings()))

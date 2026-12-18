@@ -14,7 +14,7 @@ import Contribution from './Contribution.vue'
 import ShellBrand from './ShellBrand.vue'
 import { flattenShellMenu, type ShellMenuItem } from './menu'
 import { iconFor } from './menuIcons'
-import { PageAgent } from '@zjarlin/system-agent-ui/components/page-agent'
+import { PageAgent, providePageAgent, type PageAgentService } from '@zjarlin/system-agent-ui/components/page-agent'
 const props = defineProps<{
   menu: ShellMenuItem[]
   menuItems: NavigationItem[]
@@ -29,6 +29,9 @@ const router = useRouter()
 const { slots } = service<Registry>('std:layout')
 const { principal, isAdmin, switchTenant, request } = service<Session>('std:auth')
 const settings = service<Settings>('std:settings')
+/** 插件 SDK 注册与壳内助手共用同一份注册表；否则页面工具只写进插件服务，面板永远是空手。 */
+const pageAgentService = service<PageAgentService>('std:page-agent')
+providePageAgent(pageAgentService.registry)
 const Accounts = defineAsyncComponent(() => import('../auth/Accounts.vue'))
 const managing = ref(false)
 const switching = ref(false)

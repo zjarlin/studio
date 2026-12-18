@@ -76,3 +76,56 @@ test('缺少租户配置或模型时在打开 Pi 会话前直接说明原因', a
     tenant: 'tenant-a', agentCode: 'page:demo', prompt: '',
   })).rejects.toThrow('未配置智能体定义')
 })
+
+test('租户配置为空时由 Codex 供应商接管，部署默认模型 auto-free 优先于 Codex 自身默认值', async () => {
+  let authorization = ''
+  let model = ''
+  const upstream = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      authorization = request.headers.get('authorization') ?? ''
+      const body = await request.json() as Record<string, any>
+      model = String(body.model ?? '')
+      const encoder = new TextEncoder()
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({
+            id: 'chatcmpl-codex',
+            object: 'chat.completion.chunk',
+            created: 1,
+            model,
+            choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }],
+          })}\n\n`))
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({
+            id: 'chatcmpl-codex', object: 'chat.completion.chunk', created: 1, model,
+            choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+          })}\n\n`))
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+          controller.close()
+        },
+      })
+      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+    },
+  })
+  try {
+    const runtime = new ShellPiRuntime(
+      async () => ({}),
+      {
+        loadCodexConfig: async () => ({
+          baseUrl: `http://127.0.0.1:${upstream.port}`, apiKey: 'codex-token', model: 'config-model',
+        }),
+        defaultModel: 'auto-free',
+      },
+    )
+    const session = await runtime.open({ tenant: 'tenant-a', prompt: 'page' })
+    try {
+      expect(await session.prompt('ping')).toBe('ok')
+    } finally {
+      await session.dispose()
+    }
+    expect(authorization).toBe('Bearer codex-token')
+    expect(model).toBe('auto-free')
+  } finally {
+    await upstream.stop(true)
+  }
+})

@@ -21,7 +21,7 @@ export class ConfigurationCenterCompiletimePlugin extends CompiletimePlugin {
   override readonly phase = 'before-app' as const
 
   override apply(root: Context): Promise<void> {
-    const persistence = root.di.get(SettingsPersistencePort, { optional: true })
+    const persistence = root.di.get(SettingsPersistencePort)
     return installConfigurationCenter(root, root.di.get(CONFIGURATION_CENTER_INPUT), persistence)
   }
 }

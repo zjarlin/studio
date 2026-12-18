@@ -28,7 +28,7 @@ SQLite 现场库用 `bun run db:backup` 生成一致性快照（`VACUUM INTO`，
 
 顶栏的页面助手默认走 Pi Agent，通过 `POST /api/agent/pi/chat` 建立 SSE，浏览器白名单工具经 `POST /api/agent/pi/tool-result` 回传。页面提示词按租户和路由保存到 `studio_agent_page_prompt`，在面板的「设置」里编辑；读取走 `GET /api/agent/page-prompt`，保存走 `PUT /api/agent/page-prompt`。管理员（含未登录的匿名超管）可修改，普通账号只能读取和使用。
 
-模型凭据只在后端读取，部署时设置 `STD_PI_BASE_URL`、`STD_PI_API_KEY` 与 `STD_PI_MODEL`；页面可填写模型覆盖默认值。未配置时助手入口仍可见，发送请求会返回明确的配置错误，不会把密钥交给浏览器。Pi 的内置文件与命令工具始终关闭，只能执行页面注册的浏览器工具和插件后端通过 `std:agent-tools` 注册的领域工具。
+壳内的 `PageAgent` 与插件 SDK 的 `std:page-agent` 使用同一个注册表，插件工具才能在顶栏面板中出现。模型凭据优先取租户手工配置，缺失字段可用服务器只读挂载的 `$CODEX_HOME/config.toml` 中当前 `model_provider` 补全；令牌只在后端读取，不进入浏览器或 SQLite。部署可用 `STD_PAGE_AGENT_MODEL` 指定默认模型，页面级配置仍可覆盖；`STD_PUBLIC_ORIGINS` 接受逗号分隔的精确 HTTPS 来源，供反代入口通过同源写请求校验，不能配置路径或通配符。语音按钮要求 HTTPS/localhost，并以 `getUserMedia` 显式申请权限后释放音轨，再交给 Web Speech API。Pi 的内置文件与命令工具始终关闭，只能执行页面注册的浏览器工具和插件后端通过 `std:agent-tools` 注册的领域工具；每轮默认 180 秒、24 次工具调用上限，超限会立即中止会话并返回明确错误。
 
 二进制插件的 `registerPage` 可声明 `menu` 与 `actions`：壳按显式路径生成路由和导航，按 `parentName` 组装目录，并保留页面/按钮权限声明；`registerPageAgent` 与 `registerAgentTool` 分别接入当前页面助手和服务端领域工具注册表。
 
@@ -40,7 +40,7 @@ SQLite 现场库用 `bun run db:backup` 生成一致性快照（`VACUUM INTO`，
 
 认证、路由、布局、设置、主题和市场均为 `frontend/plugins/` 中的 Cordis 插件。工作台根据 `std:layout` 注册的页面生成菜单和页签，页面 ID、市场搜索与视图状态保留在 hash 中。市场索引的可选 `icon` 键见 `frontend/plugins/layout/menuIcons.ts`。提交前执行 `bun run typecheck` 和 `bun run test`。
 
-本地构建镜像时，在 `std-studio` 目录把 Studio 的 workspace 包作为命名上下文传入：`docker build --build-context studio-packages=../.. -t std-studio:local .`。镜像不再依赖发布到 npm 的插件 SDK 包。
+本地构建镜像时，在 `std-studio` 目录把 Studio 的 workspace 包作为命名上下文传入，并注入当前提交作为构建标识：`docker build --build-context studio-packages=../.. --build-arg STD_BUILD_COMMIT=$(git rev-parse --short HEAD) --build-arg STD_BUILD_TIME=$(git log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S) -t std-studio:local .`。镜像不再依赖发布到 npm 的插件 SDK 包。`STD_BUILD_COMMIT` / `STD_BUILD_TIME` 会同时钉进前端产物与 `/api/about`，「设置中心 → 关于」据此显示底座版本（`package.json` 版本 · commit · 构建时间）；页面资源与后端不一致时该处会提示强刷，用于确认"底座到底更新了没有"。本地 `bun run build` / `bun backend/server.ts` 不传这两个变量时，前端自动取当前 git commit，后端显示为空，属正常。
 
 每次 MR 和 main 提交若涉及 `packages/**`、根依赖或 CI 配置，根目录 `.gitlab-ci.yml` 会执行类型检查、单测、生产构建和无网络启动验证；CI 产物为 `std-studio/dist`，不发布镜像。Compose 部署目录下放 `docker-compose.yml`、权限 0600 的 `.env`，建立 `data/`（归 UID 1000）。在 `.env` 设置 `STUDIO_IMAGE=std-studio:<标签>`，由部署机按当前提交构建镜像后执行 `docker compose up -d --wait`。升级前使用 SQLite 在线备份或停机后备份整个 data 目录。
 

@@ -23,7 +23,6 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { DEFAULT_ALIASES } from './aliases.mjs'
 import { mapStudioPath, studioDir } from '../lib/packages.mjs'
-import { SCADA_PACKAGES } from './scada-packages.mjs'
 
 /**
  * 复用宿主声明的 TypeScript（hoisted 布局下在仓库根 `node_modules`），与 `vue-tsc` /
@@ -308,7 +307,7 @@ function aliasTable(appRoot, aliases) {
  */
 export function checkPackageBoundaries(appRoot, options = {}) {
   const problems = []
-  const packages = options.packages ?? SCADA_PACKAGES
+  const packages = options.packages ?? []
   const aliases = aliasTable(appRoot, options.aliases ?? DEFAULT_ALIASES)
   const packagesRoot = studioDir(appRoot, 'packages')
   // 源码 import 走 TS AST（注释里的 `import … from '…'` 不算边）；缺 typescript 时
@@ -318,8 +317,7 @@ export function checkPackageBoundaries(appRoot, options = {}) {
 
   const byKey = new Map()
   for (const entry of packages) {
-    // `entry.dir` 已经是相对 `studio/packages` 的键（`biz/scada-kernel`），与
-    // `scripts/feature-package-check/scada-packages.mjs` 的布局表一致。
+    // `entry.dir` 是相对 `studio/packages` 的键；调用方传入待检查的包清单。
     const dir = join(packagesRoot, entry.dir)
     const manifest = existsSync(join(dir, 'package.json')) ? readJson(join(dir, 'package.json')) : null
     // `key` 保留相对键（`biz/scada-kernel`），`dir` 换成绝对目录：两者用途不同，

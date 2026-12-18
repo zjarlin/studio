@@ -13,6 +13,7 @@ function createMarket(ctx: Context) {
   const data = shallowRef<Listing>()
   const busy = ref(false)
   const error = ref('')
+  const initialized = ref(false)
   async function refresh(path?: string, body: BodyInit = '') {
     if (busy.value || !session.ready.value) {
       return
@@ -40,6 +41,7 @@ function createMarket(ctx: Context) {
       }
     } finally {
       busy.value = false
+      initialized.value = true
     }
   }
   ctx.effect(() => {
@@ -58,7 +60,7 @@ function createMarket(ctx: Context) {
       clearInterval(timer)
     }
   })
-  return { data, busy, error, refresh, loader }
+  return { data, busy, error, refresh, loader, initialized }
 }
 export type MarketService = ReturnType<typeof createMarket>
 export default {

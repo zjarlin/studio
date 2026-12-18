@@ -1,7 +1,7 @@
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
 import * as runtime from './tgm-runtime.mjs'
 import { Context } from '@deepseek-ai/cordis'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -16,6 +16,7 @@ import { AgentController } from './agent/controller.ts'
 import { PagePromptStore } from './agent/page-prompts.ts'
 import { PiConfigStore } from './agent/pi-config.ts'
 import { ShellPiRuntime } from './agent/pi-runtime.ts'
+import { createCodexAgentConfigLoader } from './agent/codex-config.ts'
 import { AgentToolStore, PiAgentChatEngine } from '@zjarlin/system-agent-ui/backend/pi-agent-core'
 import { UserSettingsStore } from './service/user-settings.ts'
 
@@ -24,7 +25,28 @@ const env = z.object({
   STD_DATABASE_URL: z.string().default('sqlite:data/studio.sqlite'),
   SAFE_MODE: z.enum(['0','1']).optional(),
   STD_ANONYMOUS_TENANT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('default'),
+  STD_PAGE_AGENT_MODEL: z.preprocess(value => value === '' ? undefined : value, z.string().trim().min(1).max(255).optional()),
+  STD_PUBLIC_ORIGINS: z.string().default(''),
 }).parse(process.env)
+const publicOrigins = env.STD_PUBLIC_ORIGINS.split(',').map(value => value.trim()).filter(Boolean).map(value => {
+  const origin = new URL(value).origin
+  if (origin !== value.replace(/\/$/, '')) throw new Error(`STD_PUBLIC_ORIGINS 只接受完整来源，不接受路径：${value}`)
+  return origin
+})
+// 底座自身版本：version 读本包 package.json，commit/时间由镜像构建（STD_BUILD_*）或本地 git 注入。
+// 与前端构建期注入值同源，两处不一致即说明前后端没有一起更新（见设置中心「关于」）。
+const baseVersion = (() => {
+  try {
+    return (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+})()
+const baseAbout = {
+  version: baseVersion,
+  commit: process.env.STD_BUILD_COMMIT ?? '',
+  buildTime: process.env.STD_BUILD_TIME ?? '',
+}
 const root = new Context()
 const db = await openDatabase(env.STD_DATABASE_URL, runtime)
 const repository = new ArtifactRepository(db)
@@ -36,8 +58,17 @@ await pagePrompts.init()
 const agentTools = new AgentToolStore()
 const piConfig = new PiConfigStore(db)
 await piConfig.init()
+const codexConfig = createCodexAgentConfigLoader({
+  model: env.STD_PAGE_AGENT_MODEL,
+})
 const piChat = new PiAgentChatEngine(
-  new ShellPiRuntime(tenant => piConfig.load(tenant)),
+  new ShellPiRuntime(
+    tenant => piConfig.load(tenant),
+    {
+      loadCodexConfig: codexConfig,
+      defaultModel: env.STD_PAGE_AGENT_MODEL,
+    },
+  ),
   () => agentTools.list(),
   (pageKey, context) => pagePrompts.get(context.tenantId ?? '', pageKey),
 )
@@ -98,9 +129,10 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     const url = new URL(req.url)
     const path = url.pathname
     const post = req.method === 'POST'
-    const status = pluginMethodStatus(req.method, path, req.headers.get('origin'), url.origin)
+    const status = pluginMethodStatus(req.method, path, req.headers.get('origin'), [url.origin, ...publicOrigins])
     if (status) return json(status===405?'方法不支持':'来源错误',status)
     if (path === '/health') return json({ok:true})
+    if (path === '/api/about') return json(baseAbout)
     if (path === '/') return new Response(Bun.file('dist/index.html'), {headers:{'X-Frame-Options':'DENY','Cache-Control':'no-cache'}})
     if (/^\/assets\/[\w.-]+\.(js|css|woff2|svg)$/.test(path)) {
       const asset = Bun.file('dist'+path)

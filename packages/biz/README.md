@@ -15,32 +15,13 @@
 | `iot-assembly` | 0 | 装配工作台 + 协议接入字段编辑（不提供菜单页面，由产品详情装配） |
 | `iot-driver` | 1（另 1 个无锚点页面） | 驱动运行时（运行期 TS 驱动作者面：瀑布阵列 + 驱动族图标 + Monaco + 启停）+ 驱动连接配置 |
 | `iot-alert` | 6 | 告警配置/记录/接收人、通知策略/组、规则引擎 + 实时通道与告警中心流程壳（原 `iot-rule` 2026-12 并入） |
-| `scada-ui` | 1 | 组态装配壳：工作台、发布对话框、模块入口、页面符号适配；装它一个即得到全部组态能力 |
-| `scada-runtime` | 3 | 运行态：图纸运行器、发布页、变量历史与趋势/资产过滤/安全域；「首页」「个人中心」「已发布页面」 |
-| `scada-symbols` | 1 | 图元作者：源码包编译、图元编辑器、图元库与资产历史；「共享图库」页 |
-| `scada-3d` | 1 | 文字生成三维：工业场景 DSL 编译与 three.js 视口；「文字生成 3D」页 |
-| `scada-editor` | 0 | 画面编辑器：画布、工具条、选择检查器、属性/事件/动作面板、组合图元 |
-| `scada-widgets` | 0 | 图元插件：仪表、控件、表单、图表、导航、弹窗、告警卡与工艺值组件 |
-| `scada-agent` | 0 | 画布 AI 助手：编辑动作编排成画布工具（模型调用复用 `@zjarlin/system-agent-ui/components/page-agent`） |
-| `scada-flow` | 0 | 流程画布：节点式流程的编辑与呈现 |
-| `scada-fbd` | 0 | 功能块图：块模型求值引擎、连线呈现与插件定义 |
-| `scada-cad` | 0 | CAD 导入：DWG/DXF 解码、几何转换与 Worker 入口 |
-| `scada-host` | 0 | 组态宿主端口：请求客户端与身份注入、资产取数与轮询、发布页 API、词条 |
-| `scada-kernel` | 0 | 场景模型、图元目录与纯协议；零 Vue、零 HTTP、零路由 |
 | `mobile-ui` | 3 | 移动端页面（移动首页 / 编辑资料 / 我的）+ Vant 注册；目录 `mobile/` → `/mobile` |
 | `login-ui` | 0 | 登录页展示能力：布局、品牌、背景、欢迎区与设置面板；账号表单仍在 `ui-kit` |
 | `memory` | 1 | 随心记：笔记 / Wiki / 图谱 / 来源 / 凭据 / SSH / 待整理七个页签，从旧 Rust 插件迁入（见包 README） |
 | `tunnel` | 1 | 隧道门户：只读展示宿主机「别名 → 内网端口 → https」登记表与三态诊断，执行面仍只有宿主机一份 |
 | `file-preview` | 1 | 文件预览：11 个浏览器内渲染器 / 117 个扩展名 + 最近打开历史，从旧 Rust 插件迁入（见包 README） |
-| `scada-asset` | 0 | 组态资产**后端**半边：发布页读取与运行态快照走 ts-grm 查询端口 |
-| `scada-resource` | 0 | 组态素材库：SVG 图元与 GLB 模型文件 + `manifest.json`，不含代码 |
 
-组态已按功能拆成 12 个包（`scada-ui` 至 `scada-kernel`）：依赖方向只允许向下 `scada-kernel ← scada-host ← 各功能包 ← scada-ui`，
-装 `scada-ui` 仍是完整组态（装配壳，peer 依赖其余 11 个），只装 `scada-runtime` 就是运行态，只装
-`scada-editor` + `scada-kernel` 是可嵌入编辑器；6 个菜单页面的 `component`、URL 与 `v-meta` 锚点逐字未变。
-第 10 条门禁 `studio/scripts/feature-package-check/boundaries.mjs` 管包清单契约、跨包相对路径、伸手进别人
-`frontend/*`（或历史 `src/*`）、包级成环与模板/样式引用可解析（`.vue` 的 `<style src>` / `.css` 的 `@import` 写错在构建期就是
-`ENOENT`，`vue-tsc` 不报）。规格见 [Studio 组态功能包](../../docs/features/scada-feature-packages/README.md)。
+组态（SCADA）业务包已按就近原则迁到 `plugins/std-plugin-scada/packages/`，由插件自己维护，不再在本仓保留副本。
 
 本轮已把产品与设备、遥测、概览、装配、驱动、告警、规则和工单拆成独立功能包，其中产品与设备唯一归属 `iot-device`；拆分只搬目录、不改组件路径：
 后端菜单 `component`、`v-meta:id`、页面 `path` 全部保持原值，所以「宿主装哪些包」是独立决定，

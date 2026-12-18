@@ -4,6 +4,7 @@ import { createRegistry, contribute, findPageByPath, resolvePagePath } from '../
 import { buildShellMenu, flattenShellMenu, shellMenuPages, shellNavigationItems } from '../frontend/plugins/layout/menu'
 import { normalizeSettings, type Settings } from '../frontend/plugins/settings/model'
 import { applyTheme } from '../frontend/plugins/settings/brand'
+import { readFileSync } from 'node:fs'
 import { canUseDevTools } from '../frontend/devtools-access'
 import { applyTabCommand, closeTab, upsertTab } from '../frontend/plugins/layout/pageTabs.mjs'
 import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
@@ -122,6 +123,16 @@ test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问�
   expect(shellMenuPages(Array.from(registry.pages.values()))).toEqual([])
   expect(resolvePagePath(registry.pages.get('market')!)).toBe('/market')
   expect(registry.slots.has('header:marketplace')).toBe(true)
+
+  // SCADA 的隐藏启动页需要独占根路径；插件市场不能再以空 id 隐式占用 '/'。
+  expect(() => registry.register('page', {
+    id: 'scada-startup',
+    title: '启动画面',
+    layout: 'fullscreen',
+    menu: { path: '/', hidden: true },
+    mount() {},
+  })).not.toThrow()
+  expect(resolvePagePath(registry.pages.get('scada-startup')!)).toBe('/')
 })
 
 test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
@@ -221,4 +232,11 @@ test('匿名会话通过共享权限端口放行图元菜单，普通只读会�
   } finally {
     dispose()
   }
+})
+
+test('设置中心包含「关于」区且版本端点已接线', () => {
+  const drawer = readFileSync(new URL('../frontend/plugins/settings/SettingsDrawer.vue', import.meta.url), 'utf8')
+  expect(drawer).toContain('AboutSection')
+  const server = readFileSync(new URL('../backend/server.ts', import.meta.url), 'utf8')
+  expect(server).toContain('/api/about')
 })

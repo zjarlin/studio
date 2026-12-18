@@ -24,7 +24,8 @@ beforeEach(() => {
   }
   replace('localStorage', {
     getItem: (key) => stored.get(key) ?? null,
-    setItem: (key, value) => stored.set(key, value)
+    setItem: (key, value) => stored.set(key, value),
+    removeItem: (key) => stored.delete(key)
   })
   replace('document', {
     documentElement: {
@@ -45,11 +46,21 @@ afterEach(() => {
   }
 })
 
-const create = (overrides = {}) => {
-  const instance = createShellConfiguration({ ...build, ...overrides })
+const persistence = {
+  async load() { return null },
+  async save() {},
+}
+
+const create = (overrides = {}, persistenceOverride = persistence) => {
+  const instance = createShellConfiguration({ ...build, ...overrides }, persistenceOverride)
   instances.push(instance)
   return instance
 }
+
+test('缺少远端持久化实现时直接抛错，不允许退回浏览器缓存', () => {
+  assert.throws(() => createShellConfiguration(build), /SettingsPersistencePort/)
+  assert.throws(() => createShellConfiguration(build, null), /SettingsPersistencePort/)
+})
 
 test('跨域后端没有配置行时保留部署文件的外观与 API 地址', async () => {
   const apiBase = 'https://api.example.test/v2'
@@ -163,17 +174,17 @@ test('恢复默认采用已加载远端值，dispose停止后续持久化', asyn
   assert.equal(stored.get('admin-shell:example:settings:v1:shared'), snapshot)
 })
 
-test('存储失败保留内存设置并暴露错误，恢复后可再次保存', async (t) => {
+test('浏览器缓存不可用时只告警，不影响服务器保存', async (t) => {
   const warnings = t.mock.method(console, 'warn', () => {})
   const config = create()
   await config.initializeConfigurationCenter()
-  const save = globalThis.localStorage.setItem
-  globalThis.localStorage.setItem = () => { throw new Error('quota') }
+  const remove = globalThis.localStorage.removeItem
+  globalThis.localStorage.removeItem = () => { throw new Error('quota') }
   config.settings.title = 'Unsaved'
   assert.equal(config.settings.title, 'Unsaved')
-  assert.equal(config.settingsSaveState.value, 'error')
+  assert.equal(config.settingsSaveState.value, 'saved')
   assert.equal(warnings.mock.callCount(), 1)
-  globalThis.localStorage.setItem = save
+  globalThis.localStorage.removeItem = remove
   config.settings.title = 'Saved'
   assert.equal(config.settingsSaveState.value, 'saved')
 })
@@ -255,6 +266,21 @@ test('登录身份变化后重新加载对应账号的远端偏好', async () =>
   assert.equal(config.settings.title, '乙')
 })
 
+test('远端偏好命中时清理本机残留缓存', async () => {
+  stored.set('admin-shell:example:settings:v1:user-1', JSON.stringify({ title: '旧本机标题' }))
+  const config = createShellConfiguration(build, {
+    async load() {
+      return { title: '远端标题' }
+    },
+    async save() {},
+    cacheKey: () => 'user-1'
+  })
+  instances.push(config)
+  await config.initializeConfigurationCenter()
+  assert.equal(config.settings.title, '远端标题')
+  assert.equal(stored.has('admin-shell:example:settings:v1:user-1'), false)
+})
+
 test('账号切换期间忽略旧身份迟到的远端偏好', async () => {
   let identity = 'user-1'
   let releaseOld
@@ -282,7 +308,7 @@ test('账号切换期间忽略旧身份迟到的远端偏好', async () => {
   assert.equal(config.settings.title, '新账号')
 })
 
-test('匿名用户远端没有偏好时统一回落部署默认，不沿用本机旧缓存', async () => {
+test('匿名用户远端没有偏好时迁移本机缓存并清理残留', async () => {
   let saved = 0
   globalThis.fetch = async () => Response.json({})
   stored.set('admin-shell:example:settings:v1:anonymous', JSON.stringify({ title: '旧本机标题' }))
@@ -297,21 +323,26 @@ test('匿名用户远端没有偏好时统一回落部署默认，不沿用本�
   })
   instances.push(config)
   await config.initializeConfigurationCenter()
-  assert.equal(config.settings.title, 'Example')
-  await new Promise((resolve) => setTimeout(resolve, 450))
-  assert.equal(saved, 0)
+  assert.equal(config.settings.title, '旧本机标题')
+  assert.equal(saved, 1)
+  assert.equal(stored.has('admin-shell:example:settings:v1:anonymous'), false)
 })
 
-test('登录账号远端没有偏好时仍保留本机缓存', async () => {
+test('登录账号远端没有偏好时迁移本机缓存并清理残留', async () => {
+  let saved = 0
   stored.set('admin-shell:example:settings:v1:user-1', JSON.stringify({ title: '本机草稿' }))
   const config = createShellConfiguration(build, {
     async load() {
       return null
     },
-    async save() {},
+    async save() {
+      saved += 1
+    },
     cacheKey: () => 'user-1'
   })
   instances.push(config)
   await config.initializeConfigurationCenter()
   assert.equal(config.settings.title, '本机草稿')
+  assert.equal(saved, 1)
+  assert.equal(stored.has('admin-shell:example:settings:v1:user-1'), false)
 })

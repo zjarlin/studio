@@ -45,7 +45,8 @@
     "element-plus": "catalog:peer",
     "monaco-editor": "catalog:peer",
     "vue": "catalog:peer",
-    "vue-router": "catalog:peer"
+    "vue-router": "catalog:peer",
+    "@zjarlin/scada-asset": "workspace:*"
   },
   "scripts": {
     "test": "bun test tests",
@@ -65,7 +66,6 @@
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/platform-logger": "workspace:*",
     "@zjarlin/platform-wire": "workspace:*",
-    "@zjarlin/scada-asset": "workspace:*",
     "@zjarlin/scalar-kit": "workspace:*",
     "@zjarlin/system-api": "workspace:*"
   },
@@ -74,6 +74,9 @@
       "optional": true
     },
     "@zjarlin/system-sms-ui": {
+      "optional": true
+    },
+    "@zjarlin/scada-asset": {
       "optional": true
     }
   }

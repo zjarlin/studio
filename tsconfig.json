@@ -66,21 +66,6 @@
       "@iot-driver/*": ["./packages/biz/iot/iot-driver/frontend/*"],
       "@iot-data/*": ["./packages/biz/iot/iot-data/frontend/*"],
       "@iot-device/*": ["./packages/biz/iot/iot-device/frontend/*"],
-      // 组态功能包（一个功能一个包）：11 个能力包 + 装配壳。
-      "@zjarlin/scada-evaluator/*": ["./packages/biz/scada/scada-evaluator/*"],
-      "@scada-kernel/*": ["./packages/biz/scada/scada-kernel/frontend/*"],
-      "@scada-host/*": ["./packages/biz/scada/scada-host/frontend/*"],
-      "@scada-widgets/*": ["./packages/biz/scada/scada-widgets/frontend/*"],
-      "@scada-symbols/*": ["./packages/biz/scada/scada-symbols/frontend/*"],
-      "@scada-fbd/*": ["./packages/biz/scada/scada-fbd/frontend/*"],
-      "@scada-cad/*": ["./packages/biz/scada/scada-cad/frontend/*"],
-      "@scada-editor/*": ["./packages/biz/scada/scada-editor/frontend/*"],
-      "@scada-agent/*": ["./packages/biz/scada/scada-agent/frontend/*"],
-      "@scada-3d/*": ["./packages/biz/scada/scada-3d/frontend/*"],
-      "@scada-resource/*": ["./packages/biz/scada/scada-resource/*"],
-      "@scada-flow/*": ["./packages/biz/scada/scada-flow/frontend/*"],
-      "@scada-runtime/*": ["./packages/biz/scada/scada-runtime/frontend/*"],
-      "@scada/*": ["./packages/biz/scada/scada-ui/frontend/*"],
       // 组态包引用的平台源码浅别名（与 ui/vite.config.ts 同口径）。
       "@canvas-kernel/*": ["./packages/common/components/canvas-kernel/frontend/*"],
       // 页面助手已并入 system-agent：`@page-agent` 浅别名退役，组态包改按包名入口引用。
@@ -255,11 +240,6 @@
       "@zjarlin/login-ui/*": ["./packages/biz/login-ui/frontend/*"],
       "@zjarlin/devtools/*": ["./packages/common/infra-ui/devtools/frontend/*"],
       "@zjarlin/permission-meta/*": ["./packages/common/infra-ui/permission-meta/frontend/*"],
-      // scada-ui 的入口在 packages/biz/scada/scada-ui/pages.ts，包内源码另有 `frontend/` 前缀，
-      // 直接写一条通配会把 `@zjarlin/scada-ui/frontend/...` 解析成 frontend/frontend/...，要分开写。
-      "@zjarlin/scada-ui": ["./packages/biz/scada/scada-ui/pages.ts"],
-      "@zjarlin/scada-ui/module": ["./packages/biz/scada/scada-ui/frontend/module.ts"],
-      "@zjarlin/scada-ui/frontend/*": ["./packages/biz/scada/scada-ui/frontend/*"]
     }
   },
   // 注：页面包（`packages/biz/**`、`packages/common/infra/runtime-crud`、`system/system-*` 的
@@ -307,23 +287,6 @@
     // JSON 工具包同样只有 Node 半边（纯函数、零运行时依赖），`types: ["bun"]` 与本文件的
     // `types: ["node"]` 不同；本文件是宿主前端视图，收进来只会得到无关的假错。
     "packages/common/infra/json-kit",
-    // 组态 11 个能力包同样交给宿主 typecheck（`@/` 与自动导入只在宿主成立），
-    // 落点是 `ui/tsconfig.studio.json`；本文件是编辑器视图，exclude 它们只是避免
-    // 根 `tsc`（非 vue-tsc）把 `.vue` 当纯文本解析出一堆假错。
-    // 装配壳 scada-ui 仍是本仓本地检查对象：它的 module.ts 是装配契约的唯一实现。
-    // 路径按三层布局（`packages/biz/<domain>/<pkg>`）写：写成两层时 tsc 不会报错，
-    // 只是这条 exclude 变成不存在的路径被静默忽略，包又悄悄回到 program 里。
-    "packages/biz/scada/scada-kernel",
-    "packages/biz/scada/scada-host",
-    "packages/biz/scada/scada-widgets",
-    "packages/biz/scada/scada-symbols",
-    "packages/biz/scada/scada-fbd",
-    "packages/biz/scada/scada-cad",
-    "packages/biz/scada/scada-editor",
-    "packages/biz/scada/scada-agent",
-    "packages/biz/scada/scada-3d",
-    "packages/biz/scada/scada-flow",
-    "packages/biz/scada/scada-runtime",
     "packages/biz/iot/iot-device",
     "packages/biz/iot/iot-alert",
     "packages/biz/iot/iot-driver",

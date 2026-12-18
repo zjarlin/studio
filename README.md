@@ -9,7 +9,7 @@ Code Studio 是一套可复用的前端与 Node 侧能力包集合：由 Avue �
 > **2026-11-27：Kotlin 半边已整体移出本仓。** `lib/` 下的源码与迁移、
 > Amper 装配（`project.yaml` / `libs.versions.toml` / `build-config/` / `kotlin` 脚本）
 > 一并删除，本仓只剩 `packages/*` 与 `migrations/*`。其中两样 TS 侧真在用的东西先搬再删：
-> 组态求值运行时 → `packages/biz/scada/scada-evaluator/`，
+> 组态求值运行时 → `plugins/std-plugin-scada/packages/evaluator/`（SCADA 业务包由插件自持），
 > 运行期迁移 → `migrations/{postgres,sqlite}/<原 lib 之后的相对路径>`。
 > 需要 Kotlin 契约时读 okm-lib 镜像（`http://192.168.31.250:8000/zjarlin/okm-lib.git`）。
 

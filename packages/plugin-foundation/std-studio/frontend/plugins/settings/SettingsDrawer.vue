@@ -8,6 +8,7 @@ import type { Settings } from './model'
 import { defaultSettings } from './model'
 import { DEFAULT_THEME_COLOR } from './brand'
 import LogoPicker from './LogoPicker.vue'
+import AboutSection from './AboutSection.vue'
 
 const settings = service<Settings>('std:settings')
 const root = inject(contextKey)
@@ -86,6 +87,8 @@ const reset = () => {
     <template v-if="devtools">
       <DevToolsSection :installed="devtools.installed()" />
     </template>
+    <ElDivider />
+    <AboutSection />
     <p class="settings-hint">修改会自动保存到服务器，并在同一登录身份的其他浏览器中同步。</p>
     <template #footer>
       <ElButton @click="reset">恢复默认</ElButton>

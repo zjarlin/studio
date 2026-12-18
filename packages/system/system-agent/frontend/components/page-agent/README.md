@@ -218,8 +218,9 @@ Web Speech API 的薄封装（`SpeechRecognition` / `webkitSpeechRecognition`）
   `zh-CN` / `en-US`）、`continuous` 与 `interimResults`；识别中的 interim 与 final 按 `resultIndex` 聚合，
   中文不加分隔符、英文补空格；`stop()` 先在 `stopping` 等 `onend` 再交 `onFinish`（只触发一次），
   `abort()` 静默回 `idle` 并清空文本。
-- **环境前提**：语音识别需要安全上下文（HTTPS 或 `localhost`）和麦克风权限。浏览器不支持
-  `SpeechRecognition` 时按钮禁用并给出「当前浏览器不支持语音输入」提示；权限被拒、无语音、麦克风不可用、
+- **环境前提**：能力检测同时要求安全上下文、`SpeechRecognition` 和 `navigator.mediaDevices.getUserMedia`。
+  仅暴露识别构造器的明文 HTTP 页面不得显示为可点击，而是禁用并提示使用 HTTPS 或 `localhost`。用户点击后先由
+  `getUserMedia` 触发浏览器麦克风授权并立即释放音轨，再启动识别；权限被拒、无语音、麦克风不可用、
   网络错误分别映射为可读错误行。
 - **复用现有提交流程**：识别完成后调用 deep-chat 的 `submitUserMessage({ text })`，与手动输入走同一条
   发送/协议/工具续轮路径，不另开请求通道。

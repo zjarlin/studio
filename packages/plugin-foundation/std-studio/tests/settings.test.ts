@@ -6,6 +6,11 @@ import { UserSettingsStore } from '../backend/service/user-settings.ts'
 import { defaultSettings, type Settings } from '../frontend/plugins/settings/model.ts'
 import { createSettingsPreferences } from '../frontend/plugins/settings/preferences.ts'
 
+test('缺少服务端持久化入口时直接抛错，不允许退回本地缓存', () => {
+  const settings = reactive<Settings>(defaultSettings())
+  expect(() => createSettingsPreferences(settings, undefined as unknown as Parameters<typeof createSettingsPreferences>[1])).toThrow('SettingsPersistencePort 未装配')
+})
+
 test('设置按租户和账号落入数据库，匿名身份共享同一份记录', async () => {
   const db: HostDatabase = await openDatabase('sqlite::memory:', runtime)
   try {

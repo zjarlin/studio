@@ -1,3 +1,5 @@
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -11,10 +13,28 @@ import {
 } from '../../common/infra-ui/element-picker/frontend/vite.ts'
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url))
+
+// 构建期把底座版本钉进前端产物：版本号来自本包 package.json，commit/时间来自 git。
+// 镜像构建等没有 .git 的场景可通过 STD_BUILD_COMMIT / STD_BUILD_TIME 显式传入。
+function gitOut(args: string): string {
+  try {
+    return execSync(`git ${args}`, { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+const buildVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0.0.0'
+const buildCommit = process.env.STD_BUILD_COMMIT || gitOut('rev-parse --short HEAD')
+const buildTime = process.env.STD_BUILD_TIME || gitOut('log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S') || new Date().toISOString()
 const elementPickerRoot = fileURLToPath(new URL('../../common/infra-ui/element-picker/frontend/', import.meta.url))
 
 export default defineConfig({
   root: 'frontend',
+  define: {
+    __STD_BUILD_VERSION__: JSON.stringify(buildVersion),
+    __STD_BUILD_COMMIT__: JSON.stringify(buildCommit),
+    __STD_BUILD_TIME__: JSON.stringify(buildTime),
+  },
   plugins: [
     vue({
       features: { prodDevtools: true },

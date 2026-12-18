@@ -6,23 +6,6 @@ export const DEFAULT_ALIASES = [
   ['@iot-driver/', 'studio/packages/biz/iot/iot-driver/frontend/'],
   ['@iot-data/', 'studio/packages/biz/iot/iot-data/frontend/'],
   ['@iot-device/', 'studio/packages/biz/iot/iot-device/frontend/'],
-  // 组态功能包：12 个能力包 + 素材包在前、装配壳 `@scada/` 在最后（前缀相同的必须长的在前）。
-  ['@zjarlin/scada-evaluator/', 'studio/packages/biz/scada/scada-evaluator/'],
-  ['@scada-kernel/', 'studio/packages/biz/scada/scada-kernel/frontend/'],
-  ['@scada-host/', 'studio/packages/biz/scada/scada-host/frontend/'],
-  ['@scada-widgets/', 'studio/packages/biz/scada/scada-widgets/frontend/'],
-  ['@scada-symbols/', 'studio/packages/biz/scada/scada-symbols/frontend/'],
-  ['@scada-fbd/', 'studio/packages/biz/scada/scada-fbd/frontend/'],
-  ['@scada-cad/', 'studio/packages/biz/scada/scada-cad/frontend/'],
-  ['@scada-editor/', 'studio/packages/biz/scada/scada-editor/frontend/'],
-  ['@scada-agent/', 'studio/packages/biz/scada/scada-agent/frontend/'],
-  ['@scada-3d/', 'studio/packages/biz/scada/scada-3d/frontend/'],
-  // 素材包：不是功能包（只有文件，没有 frontend/），别名指向包根 ——
-  // 浏览器侧按 `@scada-resource/glb/**` 与 `@scada-resource/specs/targets.json?raw` 取用。
-  ['@scada-resource/', 'studio/packages/biz/scada/scada-resource/'],
-  ['@scada-flow/', 'studio/packages/biz/scada/scada-flow/frontend/'],
-  ['@scada-runtime/', 'studio/packages/biz/scada/scada-runtime/frontend/'],
-  ['@scada/', 'studio/packages/biz/scada/scada-ui/frontend/'],
   // 平台源码浅别名：组态各包按它引用画布内核。
   // 页面助手（`@page-agent`）已并入 `system-agent`，组态包改按包名入口引用，浅别名退役。
   ['@canvas-kernel/', 'studio/packages/common/components/canvas-kernel/frontend/'],
@@ -184,19 +167,5 @@ export const PACKAGE_PROVIDERS = [
   ['@iot-driver/', '@zjarlin/iot-driver-ui'],
   ['@iot-data/', '@zjarlin/iot-data-ui'],
   ['@iot-device/', '@zjarlin/iot-device-ui'],
-  ['@zjarlin/scada-evaluator/', '@zjarlin/scada-evaluator'],
-  ['@scada-kernel/', '@zjarlin/scada-kernel'],
-  ['@scada-host/', '@zjarlin/scada-host'],
-  ['@scada-widgets/', '@zjarlin/scada-widgets'],
-  ['@scada-symbols/', '@zjarlin/scada-symbols'],
-  ['@scada-fbd/', '@zjarlin/scada-fbd'],
-  ['@scada-cad/', '@zjarlin/scada-cad'],
-  ['@scada-editor/', '@zjarlin/scada-editor'],
-  ['@scada-agent/', '@zjarlin/scada-agent'],
-  ['@scada-3d/', '@zjarlin/scada-3d'],
-  ['@scada-resource/', '@zjarlin/scada-resource'],
-  ['@scada-flow/', '@zjarlin/scada-flow'],
-  ['@scada-runtime/', '@zjarlin/scada-runtime'],
-  ['@scada/', '@zjarlin/scada-ui'],
   ['@canvas-kernel/', '@zjarlin/canvas-kernel'],
 ]

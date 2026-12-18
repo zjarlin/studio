@@ -143,6 +143,7 @@ try {
   配置中心已有 `PI_API_KEY` 时不再解密旧表密钥。`PI_API_KEY` 在配置中心不回显旧值，编辑时留空表示保留旧值。
 - 页面提示词、上下文与白名单工具由调用方传入。Pi 内置的 `read/bash/edit/write` **始终关闭**
   （`noTools: 'builtin'`），Pi 只能调用显式声明的工具。
+- 每轮 Pi 运行默认带硬边界：总时限 180 秒、白名单工具最多 24 次；任一超限立即中止底层会话并返回明确错误。单次浏览器工具仍受引擎工具超时约束，模型不能靠重复调用绕过总预算。
 - 依赖 `@earendil-works/pi-coding-agent` 是 optional peer；未安装时只在真正打开 Pi 会话时报明确错误。
 - 页面侧通过 `@zjarlin/plugin-sdk/frontend` 的 `std:page-agent` 服务注册能力：
   `registerPageAgent(ctx, { id, prompt, getContext, tools })`；宿主把注册表与 `PiAgentRuntime` 接到一起。

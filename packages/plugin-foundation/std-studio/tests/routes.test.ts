@@ -50,3 +50,12 @@ test('only plugin endpoints allow additional methods, all writes require a match
     expect(pluginMethodStatus(method,'/api/plugins/demo','https://other.example',origin)).toBe(403)
   }
 })
+
+
+test('反向代理显式允许的 HTTPS 来源可通过，其他来源仍拒绝', () => {
+  const direct = 'http://127.0.0.1:3000'
+  const proxied = 'https://studio.example.com'
+  expect(pluginMethodStatus('POST', '/api/plugins/demo', proxied, [direct, proxied])).toBeUndefined()
+  expect(pluginMethodStatus('POST', '/api/plugins/demo', 'https://evil.example', [direct, proxied])).toBe(403)
+  expect(pluginMethodStatus('POST', '/api/plugins/demo', null, [direct, proxied])).toBe(403)
+})

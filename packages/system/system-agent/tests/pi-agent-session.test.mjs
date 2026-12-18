@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs'
 import { createPiAgentSession } from '../backend/service/pi-agent-session.ts'
 
 function fakeSdk(overrides = {}) {
-  const state = { created: undefined, runtimeKey: undefined, loaderOptions: undefined, disposed: 0 }
+  const state = {
+    created: undefined, runtimeKey: undefined, loaderOptions: undefined, disposed: 0,
+    promptHook: undefined, promptImpl: undefined,
+  }
   let deliver
   class DefaultResourceLoader {
     constructor(options) { state.loaderOptions = options }
@@ -28,6 +31,8 @@ function fakeSdk(overrides = {}) {
           subscribe(listener) { deliver = listener; return () => { deliver = undefined } },
           async prompt(text) {
             state.lastPrompt = text
+            if (state.promptHook) await state.promptHook()
+            if (state.promptImpl) await state.promptImpl(text)
             deliver?.({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '你好，' } })
             deliver?.({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '我在。' } })
           },
@@ -72,8 +77,10 @@ test('Pi 会话禁用内置工具，只有白名单工具可执行', async () =>
 
   const tool = state.created.customTools[0]
   assert.equal(tool.name, 'read_notice')
-  const result = await tool.execute('call-1', { id: 1 }, undefined)
-  assert.deepEqual(result, { content: [{ type: 'text', text: '{"args":{"id":1}}' }], details: {} })
+  let result
+  state.promptHook = async () => {
+    result = await tool.execute('call-1', { id: 1 }, undefined)
+  }
 
   // 模型配置落在临时目录，文件里不写真实 Key。
   const models = JSON.parse(readFileSync(`${state.created.agentDir}/models.json`, 'utf8'))
@@ -85,6 +92,7 @@ test('Pi 会话禁用内置工具，只有白名单工具可执行', async () =>
   const text = await handle.prompt('查看公告', { onText: (delta) => chunks.push(delta) })
   assert.equal(text, '你好，我在。')
   assert.deepEqual(chunks, ['你好，', '我在。'])
+  assert.deepEqual(result, { content: [{ type: 'text', text: '{"args":{"id":1}}' }], details: {} })
   assert.equal(state.lastPrompt, '查看公告')
 
   await handle.dispose()
@@ -98,7 +106,7 @@ test('取消信号会中止 Pi 会话，重复 dispose 幂等', async () => {
   })
   const controller = new AbortController()
   controller.abort()
-  await handle.prompt('hi', { signal: controller.signal })
+  await assert.rejects(() => handle.prompt('hi', { signal: controller.signal }), error => error?.name === 'AbortError')
   assert.equal(state.aborted, true)
   await handle.dispose()
   await handle.dispose()
@@ -113,4 +121,46 @@ test('缺少模型或非 http 地址直接报错', async () => {
   await assert.rejects(() => createPiAgentSession(sdk, {
     baseUrl: 'ftp://example.com', apiKey: 'k', model: 'm', prompt: 'p',
   }), /http/)
+})
+
+test('整轮超时会中止 Pi 会话并立即返回明确错误', async () => {
+  const { sdk, state } = fakeSdk()
+  state.promptImpl = () => new Promise(() => {})
+  const handle = await createPiAgentSession(sdk, {
+    baseUrl: 'http://127.0.0.1:1234', apiKey: 'k', model: 'm', prompt: 'p', runTimeoutMs: 20,
+  })
+  const started = Date.now()
+  await assert.rejects(() => handle.prompt('会卡住的任务'), /超过 20 毫秒/)
+  assert.equal(state.aborted, true)
+  assert.ok(Date.now() - started < 1000)
+})
+
+test('单轮工具调用超过上限立即停止，后续工具没有执行机会', async () => {
+  const { sdk, state } = fakeSdk()
+  let executions = 0
+  const handle = await createPiAgentSession(sdk, {
+    baseUrl: 'http://127.0.0.1:1234', apiKey: 'k', model: 'm', prompt: 'p', maxToolCalls: 2,
+    tools: [{
+      name: 'loop', description: 'loop', parameters: { type: 'object' },
+      execute: () => ({ count: ++executions }),
+    }],
+  })
+  state.promptHook = async () => {
+    const tool = state.created.customTools[0]
+    for (let index = 0; index < 5; index++) await tool.execute(`call-${index}`, {}, undefined)
+  }
+  await assert.rejects(() => handle.prompt('循环调用'), /工具调用超过上限 2 次/)
+  assert.equal(executions, 2)
+  assert.equal(state.aborted, true)
+})
+
+test('非法运行上限在创建会话前拒绝，避免把无限循环配置带入运行时', async () => {
+  const { sdk, state } = fakeSdk()
+  await assert.rejects(() => createPiAgentSession(sdk, {
+    baseUrl: 'http://127.0.0.1:1234', apiKey: 'k', model: 'm', prompt: 'p', runTimeoutMs: 0,
+  }), /运行时限/)
+  await assert.rejects(() => createPiAgentSession(sdk, {
+    baseUrl: 'http://127.0.0.1:1234', apiKey: 'k', model: 'm', prompt: 'p', maxToolCalls: 257,
+  }), /工具调用上限/)
+  assert.equal(state.created, undefined)
 })

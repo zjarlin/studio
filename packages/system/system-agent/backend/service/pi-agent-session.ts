@@ -31,6 +31,10 @@ export interface PiAgentSessionConfig {
   readonly thinkingLevel?: 'off' | 'low' | 'medium' | 'high'
   /** 工作目录；默认使用临时目录，不暴露真实项目目录。 */
   readonly cwd?: string
+  /** 单轮总运行时限；默认 180 秒，超时后中止模型与全部工具。 */
+  readonly runTimeoutMs?: number
+  /** 单轮白名单工具调用上限；默认 24 次，超出后中止本轮。 */
+  readonly maxToolCalls?: number
 }
 
 export interface PiAgentRunOptions {
@@ -73,6 +77,8 @@ interface PiSessionEvent {
 }
 
 const PROVIDER = 'studio'
+const DEFAULT_RUN_TIMEOUT_MS = 180_000
+const DEFAULT_MAX_TOOL_CALLS = 24
 /** 非字面量：可选 peer 未安装时不让宿主构建期解析失败。 */
 const PI_AGENT_SDK_MODULE = '@earendil-works/pi-coding-agent'
 
@@ -94,6 +100,9 @@ export async function createPiAgentSession(
   sdk: PiAgentSdk,
   config: PiAgentSessionConfig,
 ): Promise<PiAgentSessionHandle> {
+  const runTimeoutMs = boundedInteger(config.runTimeoutMs, DEFAULT_RUN_TIMEOUT_MS, 60_000_000, '运行时限')
+  const maxToolCalls = boundedInteger(config.maxToolCalls, DEFAULT_MAX_TOOL_CALLS, 256, '工具调用上限')
+
   const baseUrl = normalizeBaseUrl(config.baseUrl)
   const modelId = config.model.trim()
   if (modelId === '') throw new Error('Pi 会话缺少模型标识')
@@ -137,6 +146,7 @@ export async function createPiAgentSession(
     })
     await loader.reload()
 
+    let activeTurn: TurnControl | undefined
     const { session } = await sdk.createAgentSession({
       cwd: config.cwd ?? agentDir,
       agentDir,
@@ -148,7 +158,7 @@ export async function createPiAgentSession(
       noTools: 'builtin',
       ...(config.thinkingLevel === undefined ? {} : { thinkingLevel: config.thinkingLevel }),
       ...(config.tools?.length
-        ? { customTools: config.tools.map((tool) => piToolOf(tool)) }
+        ? { customTools: config.tools.map((tool) => piToolOf(tool, () => activeTurn)) }
         : {}),
     })
 
@@ -156,9 +166,34 @@ export async function createPiAgentSession(
     return {
       async prompt(text, options = {}) {
         if (disposed) throw new Error('Pi 会话已关闭')
-        const abort = () => { void session.abort?.() }
+        if (activeTurn) throw new Error('Pi 会话正在运行')
+        if (options.signal?.aborted) {
+          await session.abort?.()
+          throw new DOMException('Request cancelled', 'AbortError')
+        }
+
+        const controller = new AbortController()
+        let stopped: Error | undefined
+        let rejectStopped: (error: Error) => void = () => {}
+        const stoppedPromise = new Promise<never>((_resolve, reject) => { rejectStopped = reject })
+        const stop = (error: Error) => {
+          if (stopped) return
+          stopped = error
+          controller.abort(error)
+          rejectStopped(error)
+          void session.abort?.()
+        }
+        activeTurn = {
+          signal: controller.signal,
+          remainingToolCalls: maxToolCalls,
+          maxToolCalls,
+          stop,
+        }
+        const timeout = setTimeout(() => {
+          stop(new Error(`页面助手运行超过 ${runTimeoutMs} 毫秒，已停止本轮`))
+        }, runTimeoutMs)
+        const abort = () => stop(new DOMException('Request cancelled', 'AbortError'))
         options.signal?.addEventListener('abort', abort, { once: true })
-        if (options.signal?.aborted) abort()
         const unsubscribe = session.subscribe((event) => {
           if (event.type !== 'message_update') return
           if (event.assistantMessageEvent?.type !== 'text_delta') return
@@ -166,11 +201,14 @@ export async function createPiAgentSession(
           if (typeof delta === 'string' && delta !== '') options.onText?.(delta)
         })
         try {
-          await session.prompt(text)
+          await Promise.race([session.prompt(text), stoppedPromise])
+          if (stopped) throw stopped
           return session.getLastAssistantText?.() ?? ''
         } finally {
+          clearTimeout(timeout)
           unsubscribe()
           options.signal?.removeEventListener('abort', abort)
+          activeTurn = undefined
         }
       },
       async dispose() {
@@ -196,7 +234,39 @@ function composePrompt(prompt: string, context: unknown): string {
   return parts.filter((part) => part !== '').join('\n\n')
 }
 
-function piToolOf(tool: PiAgentTool): Record<string, unknown> {
+interface TurnControl {
+  readonly signal: AbortSignal
+  remainingToolCalls: number
+  readonly maxToolCalls: number
+  readonly stop: (error: Error) => void
+}
+
+function boundedInteger(value: number | undefined, fallback: number, maximum: number, label: string): number {
+  const result = value ?? fallback
+  if (!Number.isInteger(result) || result < 1 || result > maximum) {
+    throw new Error(`Pi ${label}必须是 1–${maximum} 的整数`)
+  }
+  return result
+}
+
+function combineSignal(turn: TurnControl, signal?: AbortSignal): { signal: AbortSignal; dispose(): void } {
+  if (!signal) return { signal: turn.signal, dispose: () => {} }
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason ?? turn.signal.reason)
+  if (turn.signal.aborted) controller.abort(turn.signal.reason)
+  else turn.signal.addEventListener('abort', abort, { once: true })
+  if (signal.aborted) abort()
+  else signal.addEventListener('abort', abort, { once: true })
+  return {
+    signal: controller.signal,
+    dispose() {
+      turn.signal.removeEventListener('abort', abort)
+      signal.removeEventListener('abort', abort)
+    },
+  }
+}
+
+function piToolOf(tool: PiAgentTool, currentTurn: () => TurnControl | undefined): Record<string, unknown> {
   return {
     name: tool.name,
     label: tool.name,
@@ -204,7 +274,21 @@ function piToolOf(tool: PiAgentTool): Record<string, unknown> {
     // Pi 的参数类型是 TypeBox TSchema；JSON Schema 对象在运行期可直接使用。
     parameters: tool.parameters,
     execute: async (_toolCallId: string, params: unknown, signal?: AbortSignal) => {
-      const result = await tool.execute(params, signal ?? new AbortController().signal)
+      const turn = currentTurn()
+      if (!turn) throw new Error('页面助手工具只能在当前运行轮次内执行')
+      if (turn.remainingToolCalls <= 0) {
+        const error = new Error(`页面助手工具调用超过上限 ${turn.maxToolCalls} 次，已停止本轮`)
+        turn.stop(error)
+        throw error
+      }
+      turn.remainingToolCalls -= 1
+      const combined = combineSignal(turn, signal)
+      let result: unknown
+      try {
+        result = await tool.execute(params, combined.signal)
+      } finally {
+        combined.dispose()
+      }
       return {
         content: [{ type: 'text', text: formatToolResult(result) }],
         details: {},

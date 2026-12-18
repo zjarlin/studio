@@ -10,6 +10,9 @@ export function createSettingsPreferences(
   request: SettingsRequester,
   options: { dirty?: boolean } = {},
 ) {
+  if (!request) {
+    throw new Error('SettingsPersistencePort 未装配，设置中心不能退回浏览器缓存')
+  }
   let disposed = false
   let applying = false
   let saving = false

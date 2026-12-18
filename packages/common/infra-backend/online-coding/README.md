@@ -90,6 +90,10 @@ export default async function (ctx: ValContext) {
 整套能力都在 `/api` 上，没有额外步骤：agent 拿到一个 JSON 就能 `POST /api/vals` 建 val、
 `PUT` 改代码、`POST /run` 验证。等于把"写代码 → 部署 → 调用"压成三个 HTTP 请求。
 
+## 宿主动作适配
+
+`createOnlineCodeActionGateway(coding)`（导出路径 `@zjarlin/online-coding/action`）把当前发布版本适配为低代码插件可注册的 `host:action` 服务。动作请求包含绑定标识、按钮输入与宿主登录主体；身份通过请求头传入，页面元数据只保存代码制品标识，不保存源码。
+
 ## 已知限制
 
 1. **Worker 不是安全边界**。`resourceLimits` 在 Bun 下不生效，内存上限得靠子进程 + `ulimit` 或 cgroup。只跑自己写的代码时够用；陌生代码请换执行器。

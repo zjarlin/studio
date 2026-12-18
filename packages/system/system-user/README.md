@@ -58,6 +58,8 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 ## 后端半边（`backend/`）：菜单目录同步、菜单读侧与部门读侧
 
+动态视图来源可通过 `@zjarlin/system-user-ui/view-catalog` 的 `createViewCatalogWriter(api)` 取得 `sync(catalog)`；它先执行宿主目录校验，再调用既有 `MenuCatalogApi.synchronize()`。宿主可把它注册为 Cordis 的 `host:view-catalog`，无需开放数据库或另写一套菜单同步。
+
 包名里的 `-ui` 是历史名，**现在这个包也承载后端半边**（与 `system-area` 同一个做法：包名保持不变，
 免得与 `ui/package.json` 的依赖、后端菜单的 `component`、`pages.ts` 的既有接线脱钩）。
 

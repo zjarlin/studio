@@ -10,6 +10,7 @@ export type VoiceState = 'idle' | 'listening' | 'stopping' | 'error' | 'unsuppor
 export type VoiceErrorCode =
   | 'unsupported'
   | 'not-allowed'
+  | 'insecure-context'
   | 'no-speech'
   | 'audio-capture'
   | 'network'
@@ -57,9 +58,38 @@ export interface SpeechRecognitionLike {
 
 export type SpeechRecognitionConstructorLike = new () => SpeechRecognitionLike
 
+export interface MediaStreamTrackLike {
+  stop(): void
+}
+
+export interface MediaStreamLike {
+  getTracks(): MediaStreamTrackLike[]
+}
+
+export interface MediaDevicesLike {
+  getUserMedia(constraints: { audio: boolean }): Promise<MediaStreamLike>
+}
+
 export interface SpeechScope {
   SpeechRecognition?: SpeechRecognitionConstructorLike | null
   webkitSpeechRecognition?: SpeechRecognitionConstructorLike | null
+  isSecureContext?: boolean
+  navigator?: {
+    mediaDevices?: MediaDevicesLike
+  }
+}
+
+export type VoiceInputAvailability = 'ready' | 'unsupported' | 'insecure-context' | 'media-unavailable'
+
+/** 麦克风申请失败携带稳定错误码，界面无需解析浏览器错误文案。 */
+export class MicrophoneAccessError extends Error {
+  readonly code: VoiceErrorCode
+
+  constructor(code: VoiceErrorCode, options?: ErrorOptions) {
+    super('麦克风权限申请失败', options)
+    this.name = 'MicrophoneAccessError'
+    this.code = code
+  }
 }
 
 export interface VoiceControllerOptions {
@@ -92,8 +122,59 @@ export function speechRecognitionConstructor(
   return typeof ctor === 'function' ? ctor : null
 }
 
+/** 同时检查识别 API、安全上下文与媒体设备能力，避免把仅暴露构造器的明文页面判为可用。 */
+export function voiceInputAvailability(scope?: SpeechScope | null): VoiceInputAvailability {
+  const target = scope === undefined ? defaultScope() : scope ?? undefined
+  if (!speechRecognitionConstructor(target)) return 'unsupported'
+  if (target?.isSecureContext !== true) return 'insecure-context'
+  const getUserMedia = target.navigator?.mediaDevices?.getUserMedia
+  return typeof getUserMedia === 'function' ? 'ready' : 'media-unavailable'
+}
+
 export function isSpeechInputSupported(scope?: SpeechScope | null): boolean {
-  return speechRecognitionConstructor(scope) !== null
+  return voiceInputAvailability(scope) === 'ready'
+}
+
+function microphoneError(error: unknown): VoiceErrorCode {
+  const name = error && typeof error === 'object' && 'name' in error
+    ? String((error as { name?: unknown }).name ?? '')
+    : ''
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+    case 'SecurityError':
+      return 'not-allowed'
+    case 'AbortError':
+      return 'aborted'
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+    case 'NotReadableError':
+    case 'TrackStartError':
+    case 'OverconstrainedError':
+      return 'audio-capture'
+    default:
+      return 'audio-capture'
+  }
+}
+
+/** 先由 getUserMedia 触发浏览器权限申请并立即释放音轨，再交给语音识别器。 */
+export async function requestMicrophonePermission(scope?: SpeechScope | null): Promise<void> {
+  const target = scope === undefined ? defaultScope() : scope ?? undefined
+  const availability = voiceInputAvailability(target)
+  if (availability === 'unsupported') throw new MicrophoneAccessError('unsupported')
+  if (availability === 'insecure-context') throw new MicrophoneAccessError('insecure-context')
+  if (availability !== 'ready' || !target?.navigator?.mediaDevices) {
+    throw new MicrophoneAccessError('audio-capture')
+  }
+  let stream: MediaStreamLike
+  try {
+    stream = await target.navigator.mediaDevices.getUserMedia({ audio: true })
+  } catch (error) {
+    throw new MicrophoneAccessError(microphoneError(error), { cause: error })
+  }
+  for (const track of stream.getTracks()) {
+    track.stop()
+  }
 }
 
 export function speechLang(locale = 'zh'): string {

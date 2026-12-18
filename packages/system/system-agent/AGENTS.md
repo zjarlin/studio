@@ -67,6 +67,10 @@
 - 回归在 `backend-ts/tests/agent-*.test.ts`；新增/修改端点时同步
   `backend-ts/tests/contracts/controllers-manifest.test.ts` 的包清单与类数。
 
+## Pi 运行边界
+
+Pi 会话每轮默认总时限 180 秒、白名单工具最多 24 次；这是运行时硬边界，不能只在提示词里提醒。超时、工具超限和外部取消都必须中止底层会话并让调用方立即收到错误，后续工具不得再有执行机会。测试见 `tests/pi-agent-session.test.mjs`。
+
 ## 测试
 
 在仓库根目录：

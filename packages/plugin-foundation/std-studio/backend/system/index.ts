@@ -8,6 +8,7 @@ import { Audit } from './audit.ts'
 import { Organization } from './organization.ts'
 import { DepartmentMemberships } from './department-memberships.ts'
 import pages from './pages.json'
+import { createSystemRuntimeCrud } from './runtime-crud.ts'
 
 const deny = () => Response.json({code:403,msg:'仅管理员可访问系统管理'},{status:403})
 const unsupported = () => Response.json({code:405,msg:'请求方法不支持'},{status:405})
@@ -23,6 +24,7 @@ export function systemServices(db:HostDatabase) {
     const http = ctx.get('std:http') as Pick<PluginRoutes,'register'>
     for (const service of [roles,tenants,audit,organization,pluginRoles,departments]) { await service.init() }
     ctx.provide('std:departments',departments.directory)
+    ctx.provide('std:runtime-crud',createSystemRuntimeCrud({roles,tenants,audit,organization}))
     for (const kind of Object.keys(pages) as (keyof typeof pages)[]) {
       const resource = pages[kind]
       const base = `/runtime-crud/${resource.code}`
