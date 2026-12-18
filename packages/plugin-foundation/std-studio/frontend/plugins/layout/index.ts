@@ -1,6 +1,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { RouteLocationNormalized } from 'vue-router'
+import { watch } from 'vue'
 import { createRegistry, resolvePagePath } from '../../kernel/registry'
+import PageHost from './PageHost.vue'
+import { createPageRouteSync } from './pageRoutes'
 import ShellHost from './ShellHost.vue'
 import ProfilePage from '../auth/ProfilePage.vue'
 export default {
@@ -24,5 +27,20 @@ export default {
         else delete to.meta.layout
       }),
     )
+    const routeSync = createPageRouteSync(router, PageHost, registry.pages)
+    ctx.effect(() => {
+      const stop = watch(
+        () =>
+          Array.from(registry.pages.values())
+            .map((entry) => `${entry.id}\u0000${resolvePagePath(entry)}`)
+            .join('\n'),
+        () => routeSync.sync(),
+        { immediate: true },
+      )
+      return () => {
+        stop()
+        routeSync.dispose()
+      }
+    })
   },
 }
