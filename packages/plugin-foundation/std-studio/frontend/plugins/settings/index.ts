@@ -9,7 +9,6 @@ export { defaultSettings, normalizeSettings, type Settings } from './model'
 
 const legacyStorageKey = 'studio.settings'
 const legacyThemeKey = 'studio.theme'
-const syncInterval = 2000
 
 type SettingsAuth = {
   principal: { value: unknown }
@@ -58,16 +57,10 @@ export default {
           sync()
         }
       }
-      const timer = window.setInterval(() => {
-        if (document.visibilityState === 'visible') {
-          sync()
-        }
-      }, syncInterval)
       const stopIdentity = watch(auth.principal, () => { void preferences.load() })
       window.addEventListener('focus', sync)
       document.addEventListener('visibilitychange', onVisibility)
       return () => {
-        window.clearInterval(timer)
         window.removeEventListener('focus', sync)
         document.removeEventListener('visibilitychange', onVisibility)
         stopIdentity()

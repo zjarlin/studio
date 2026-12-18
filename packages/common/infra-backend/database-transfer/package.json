@@ -1,0 +1,34 @@
+{
+  "name": "@zjarlin/database-transfer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PostgreSQL/SQLite 数据库快照导出与恢复的统一抽象。",
+  "license": "Apache-2.0",
+  "engines": {
+    "bun": ">=1.4.0",
+    "node": ">=24.11.0"
+  },
+  "exports": {
+    ".": "./backend/index.ts",
+    "./backend": "./backend/index.ts",
+    "./shared": "./shared/index.ts"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "backend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
+  }
+}
