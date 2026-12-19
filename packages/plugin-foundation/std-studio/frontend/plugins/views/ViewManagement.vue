@@ -186,7 +186,7 @@ function authorize(role: RoleRef) {
       </ElTableColumn>
       <ElTableColumn label="导航栏显示" width="100" align="center">
         <template #default="{ row }">
-          <ElSwitch v-if="!row.directory" :model-value="row.visible" @change="(value) => toggleVisible(row, Boolean(value))" />
+          <ElSwitch v-if="!row.directory" :model-value="row.visible" @change="(value: string | number | boolean) => toggleVisible(row, Boolean(value))" />
           <span v-else>—</span>
         </template>
       </ElTableColumn>
@@ -201,7 +201,7 @@ function authorize(role: RoleRef) {
   </section>
 
   <ElDialog :model-value="editing !== undefined" :title="`修改视图 · ${editing?.name ?? ''}`" width="min(520px, 94vw)"
-    append-to-body :close-on-click-modal="false" @update:model-value="(value) => { if (!value) editing = undefined }">
+    append-to-body :close-on-click-modal="false" @update:model-value="(value: boolean) => { if (!value) editing = undefined }">
     <ElForm label-position="top">
       <ElFormItem label="视图名称" required>
         <ElInput v-model="form.name" maxlength="120" />

@@ -89,7 +89,7 @@ onMounted(async () => {
 
 <template>
   <ElDialog :model-value="open" :title="`视图权限 · ${role.name}（${role.code}）`" width="min(720px, 94vw)"
-    append-to-body :close-on-click-modal="saving" @update:model-value="(value) => { if (!value) close() }">
+    append-to-body :close-on-click-modal="saving" @update:model-value="(value: boolean) => { if (!value) close() }">
     <ElAlert v-if="unrestricted" type="info" :closable="false" class="mb-3"
       title="该角色尚未单独配置视图权限，默认允许访问全部视图；保存后按勾选结果限制菜单与页面访问。" />
     <div class="flex flex-wrap items-center gap-3 mb-2">
