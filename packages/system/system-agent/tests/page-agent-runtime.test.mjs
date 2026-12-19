@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRegistry, endpoint, runAgent } from '../frontend/components/page-agent/runtime.mjs'
+import { createRegistry, endpoint, pageAgentSessionKey, pageAgentTools, runAgent } from '../frontend/components/page-agent/runtime.mjs'
 
 const response = payload => ({ ok: true, json: async () => payload })
 const options = protocol => ({ config: { baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model', protocol }, history: [{ role: 'user', content: 'change' }], getInstructions: () => 'current page', tools: [], signal: new AbortController().signal, isCurrent: () => true })
@@ -14,6 +14,21 @@ test('stack removal does not resurrect already unmounted registrations', () => {
   removeB()
   removeA()
   assert.equal(registry.current(), undefined)
+})
+
+test('sessionKey isolates a target resource and mode from the prompt page key', () => {
+  assert.equal(pageAgentSessionKey('/scada', { sessionKey: () => 'p1:screen-a:2d' }), '/scada\u0000p1:screen-a:2d')
+  assert.notEqual(pageAgentSessionKey('/scada', { sessionKey: () => 'p1:screen-a:2d' }), pageAgentSessionKey('/scada', { sessionKey: () => 'p1:screen-a:3d' }))
+  assert.equal(pageAgentSessionKey('/scada', {}), '/scada')
+})
+
+test('dynamic tool lists are frozen from the current view without mutating the registration', () => {
+  let mode = '2d'
+  const target = { tools: () => [{ name: mode === '2d' ? 'read_drawing' : 'read_3d_scene' }] }
+  assert.deepEqual(pageAgentTools(target).map(tool => tool.name), ['read_drawing'])
+  mode = '3d'
+  assert.deepEqual(pageAgentTools(target).map(tool => tool.name), ['read_3d_scene'])
+  assert.deepEqual(pageAgentTools({ tools: [{ name: 'fixed' }] }).map(tool => tool.name), ['fixed'])
 })
 
 test('base URL preserves gateway prefix and rejects embedded credentials', () => {

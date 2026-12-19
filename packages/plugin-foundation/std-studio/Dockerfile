@@ -24,7 +24,7 @@ ENV STD_BUILD_COMMIT=$STD_BUILD_COMMIT \
 WORKDIR /src/studio/packages/plugin-foundation/std-studio
 COPY package.json bun.lock ./
 COPY --from=studio-packages . /src/studio/packages
-RUN bun install --production --omit=peer --filter std-studio --frozen-lockfile --ignore-scripts \
+RUN bun install --production --filter std-studio --frozen-lockfile --ignore-scripts \
   && mkdir -p data \
   && chown 1000:1000 data
 COPY backend backend

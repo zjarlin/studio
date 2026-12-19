@@ -22,6 +22,8 @@ import type { PlcConnection, PlcDriver, PlcDriverDescriptor } from "./contract.t
 import type { PlcLogFields, PlcLogLevel, PlcLogger } from "./log.ts"
 import { DriverRegistry, describeDriver } from "./registry.ts"
 import { createTransport } from "./transport.ts"
+import { listSerialPorts } from "./serial-ports.ts"
+import type { SerialPortInfo } from "../shared/serial.ts"
 import { BUILTIN_DRIVERS } from "./drivers/index.ts"
 
 export const Config = z.object({
@@ -108,6 +110,16 @@ export class Plc4x extends Service {
    */
   describeDrivers(): PlcDriverDescriptor[] {
     return this.drivers.effective().map(describeDriver)
+  }
+
+  /**
+   * 列出本机串口，供界面选口。
+   *
+   * 与 {@link listSerialPorts} 同一实现：枚举走可选依赖 `serialport` 的
+   * `SerialPort.list()`，没装时报 `UNSUPPORTED_OPERATION`（消息里给出安装命令）。
+   */
+  async listSerialPorts(): Promise<SerialPortInfo[]> {
+    return await listSerialPorts()
   }
 
   /**
@@ -508,6 +520,8 @@ export type {
 export { AsyncLock } from "./lock.ts"
 export type { PlcTransport, PlcTransportKind, FrameParser } from "./transport.ts"
 export { SerialTransport, TcpTransport, UdpTransport, createTransport } from "./transport.ts"
+export { listSerialPorts } from "./serial-ports.ts"
+export type { SerialPortInfo } from "../shared/serial.ts"
 export { BUILTIN_DRIVERS } from "./drivers/index.ts"
 export type { PlcTag } from "../shared/tag.ts"
 export type { PlcHealth, PlcHealthStatus } from "../shared/health.ts"

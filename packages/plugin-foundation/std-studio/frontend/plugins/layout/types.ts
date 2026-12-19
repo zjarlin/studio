@@ -7,6 +7,7 @@ export interface LayoutSettingsLabels {
   menuModes: Record<MenuMode, string>
   showLogo: string
   showBreadcrumb: string
+  autoHideHeader?: string
   showTagsIcon: string
   uniqueOpened: string
   collapsed: string

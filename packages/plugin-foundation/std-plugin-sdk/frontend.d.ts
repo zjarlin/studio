@@ -80,7 +80,10 @@ export interface PageAgentOptions {
   /** 页面级提示词；按当前页面动态返回。 */
   prompt: () => string
   getContext: () => unknown
-  tools: PageAgentTool[]
+  /** 当前资源的独立会话键；变化时取消在途请求并切换对话历史。 */
+  sessionKey?: () => string
+  /** 可按当前模式在提交时裁剪工具。 */
+  tools: PageAgentTool[] | (() => PageAgentTool[])
   enabled?: () => boolean
   panelTarget?: () => HTMLElement | null
 }
@@ -118,6 +121,18 @@ export interface AuthService {
   logout?(): Promise<void>
   switchTenant?(tenant: string): Promise<Principal>
   request?(path: string, body?: BodyInit, method?: 'POST' | 'PATCH' | 'PUT'): Promise<unknown>
+}
+
+/** 宿主中性的权限快照：只读当前授予值，不暴露身份实现。 */
+export interface PermissionSnapshot {
+  permissions: readonly string[]
+  roles: readonly string[]
+}
+
+/** 宿主中性的权限能力；插件不得从 std:auth.principal 推断权限码。 */
+export interface PermissionService {
+  can(code: string): boolean
+  snapshot(): PermissionSnapshot
 }
 
 /** 人员摘要，供低代码页面和任意插件的人员选择器使用。 */
@@ -282,6 +297,7 @@ declare module '@deepseek-ai/cordis/lib/types/context' {
     'std:page-agent': PageAgentService
     'std:devtools': DevToolsService
     'std:auth': AuthService
+    'std:permission': PermissionService
     'std:lowcode': LowCodeService
   }
 }
@@ -292,5 +308,7 @@ export declare function registerPageAgent(ctx: Context, options: PageAgentOption
 
 /** 读取宿主 `std:auth` 服务；未安装身份插件时给出明确错误。 */
 export declare function auth(ctx: Context): AuthService
+/** 读取宿主 `std:permission` 中性权限能力；未安装权限能力时给出明确错误。 */
+export declare function permissionService(ctx: Context): PermissionService
 /** 读取低代码运行时服务；其他插件无需直接依赖低代码插件。 */
 export declare function lowCodeService(ctx: Context): LowCodeService

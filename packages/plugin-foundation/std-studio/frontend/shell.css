@@ -76,6 +76,63 @@ body {
     color: var(--el-color-primary);
     background: var(--el-fill-color-light);
   }
+  .shell-header-dock {
+    position: relative;
+    flex: none;
+    min-width: 0;
+  }
+  .shell-header-dock.is-hidden,
+  .shell-header-dock.is-overlay {
+    z-index: 30;
+  }
+  .shell-header-dock.is-overlay {
+    height: 0;
+  }
+  .shell-header-dock.is-overlay .app-header {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 32;
+    box-shadow: 0 6px 18px rgb(15 23 42 / 12%);
+  }
+  .shell-header-hotspot {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 31;
+    height: 10px;
+  }
+  .shell-header-reveal {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 33;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-top: 0;
+    border-radius: 0 0 6px 6px;
+    background: var(--el-bg-color);
+    box-shadow: 0 3px 10px rgb(15 23 42 / 12%);
+    color: var(--el-text-color-regular);
+    font: inherit;
+    font-size: 11px;
+    transform: translateX(-50%);
+    cursor: pointer;
+  }
+  .shell-header-reveal:hover {
+    color: var(--el-color-primary);
+    background: var(--el-fill-color-light);
+  }
+  .shell-header-reveal:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 2px;
+  }
   .app-header {
     /* 共享菜单用 top-tool-height 决定横向菜单高度，必须与顶栏实际高度一致。 */
     --top-tool-height: 56px;

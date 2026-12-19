@@ -13,6 +13,8 @@ const page = computed(() => findPageByPath(registry.pages, route.path))
 const bootingPage = computed(() => !page.value && !market.initialized.value)
 const layout = computed(() => {
   if (route.query.mode === 'run') return 'fullscreen'
+  // 独立画面编辑窗口与运行态一样不挂后台壳；主工作台保留导航，编辑窗口只给画布。
+  if (route.query.mode === 'edit' && route.query.standalone === '1') return 'fullscreen'
   return page.value?.layout ?? route.meta.layout
 })
 </script>

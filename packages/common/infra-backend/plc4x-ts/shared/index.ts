@@ -33,6 +33,7 @@ export type { PlcErrorCode, PlcErrorInfo, PlcErrorInit } from "./errors.ts"
 export { PLC_ERROR_CODES, PlcError, isTransportLoss, toPlcError } from "./errors.ts"
 
 export type { PlcHealth, PlcHealthStatus } from "./health.ts"
+export type { SerialPortInfo } from "./serial.ts"
 export type {
   ModbusAreaName,
   ModbusAreaSpec,

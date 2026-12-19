@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, FullScreen, User, OfficeBuilding, ChatDotRound } from '@element-plus/icons-vue'
+import { ArrowUp, Search, FullScreen, User, OfficeBuilding, ChatDotRound } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { service, type Registry } from '../../kernel/registry'
 import type { Session } from '../auth'
@@ -23,7 +23,7 @@ const props = defineProps<{
   showBreadcrumb: boolean
   isMobile: boolean
 }>()
-const emit = defineEmits<{ toggleMenu: [] }>()
+const emit = defineEmits<{ toggleMenu: []; collapseHeader: [] }>()
 const route = useRoute()
 const router = useRouter()
 const { slots } = service<Registry>('std:layout')
@@ -169,6 +169,15 @@ async function toggleFullscreen() {
         :extra-commands="extraCommands"
         @extra-command="handleExtraCommand"
       />
+      <button
+        type="button"
+        class="icon-button header-collapse-button"
+        aria-label="收起顶部工具条"
+        title="收起顶部工具条"
+        @click="emit('collapseHeader')"
+      >
+        <ElIcon><ArrowUp /></ElIcon>
+      </button>
     </template>
   </ShellHeaderBar>
   <Accounts v-if="isAdmin && managing" @closed="managing = false" />

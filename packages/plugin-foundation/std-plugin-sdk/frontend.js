@@ -26,6 +26,13 @@ export function auth(ctx) {
   return session
 }
 
+/** 读取宿主 `std:permission` 中性权限能力。 */
+export function permissionService(ctx) {
+  const service = ctx.get('std:permission')
+  if (!service) throw new Error('缺少 std:permission 服务')
+  return service
+}
+
 /** 读取 `std:lowcode` 服务：插件只依赖 SDK 抽象，不直接依赖低代码插件实现。 */
 export function lowCodeService(ctx) {
   const service = ctx.get('std:lowcode')

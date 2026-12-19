@@ -9,6 +9,8 @@ export interface Settings {
   showTagsIcon: boolean
   showLogo: boolean
   showBreadcrumb: boolean
+  autoHideHeader: boolean
+  headerCollapsed: boolean
   uniqueOpened: boolean
   menuMode: MenuMode
   collapsed: boolean
@@ -42,6 +44,8 @@ export const defaultSettings = (): Settings => ({
   showTagsIcon: true,
   showLogo: true,
   showBreadcrumb: true,
+  autoHideHeader: false,
+  headerCollapsed: false,
   uniqueOpened: true,
   // 当前宿主一直使用顶部菜单；首次升级不能因为组件库默认侧栏而突然改变既有画面。
   menuMode: 'top',
@@ -63,6 +67,8 @@ export const normalizeSettings = (raw: unknown, fallback: Settings): Settings =>
     showTagsIcon: boolean(stored.showTagsIcon, boolean(stored.showIcons, fallback.showTagsIcon)),
     showLogo: boolean(stored.showLogo, boolean(stored.showBrand, fallback.showLogo)),
     showBreadcrumb: boolean(stored.showBreadcrumb, fallback.showBreadcrumb),
+    autoHideHeader: boolean(stored.autoHideHeader, fallback.autoHideHeader),
+    headerCollapsed: boolean(stored.headerCollapsed, fallback.headerCollapsed),
     uniqueOpened: boolean(stored.uniqueOpened, fallback.uniqueOpened),
     menuMode: menuMode(stored.menuMode, fallback.menuMode),
     collapsed: boolean(stored.collapsed, fallback.collapsed),

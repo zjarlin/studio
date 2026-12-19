@@ -16,7 +16,7 @@ import BrowserControlPanel from './BrowserControlPanel.vue'
 import { createBrowserControl } from './browser-control'
 import { createDesktopControl } from './desktop-control'
 import { injectPageAgent, type ChatSignals, type PageAgentTool } from './registry'
-import { runAgent } from './runtime.mjs'
+import { pageAgentSessionKey, pageAgentTools, runAgent } from './runtime.mjs'
 import { loadPagePrompt, newRunId, runPiAgent, savePagePrompt } from './pi-transport.mjs'
 import { createVoiceController, MicrophoneAccessError, requestMicrophonePermission, voiceInputAvailability } from './voice'
 import type { VoiceErrorCode, VoiceInputAvailability, VoiceState } from './voice'
@@ -176,6 +176,10 @@ function hostHeaders(): Record<string, string> {
   return headers
 }
 const { revision, registry, openPanel } = injectPageAgent()
+const sessionScope = computed(() => {
+  void revision.value
+  return pageAgentSessionKey(props.scopeKey, registry.current())
+})
 const open = ref(false)
 const localPanel = ref<HTMLElement>()
 const desktopControl = createDesktopControl()
@@ -301,14 +305,14 @@ function resetVoice() {
 async function sendChatText(text: string) {
   const value = text.trim()
   if (!value || busy.value) return
-  const scope = props.scopeKey
+  const scope = sessionScope.value
   const version = revision.value
   const epoch = generation.value
   const token = ++voiceSubmitVersion
   for (let attempt = 0; attempt < 20; attempt++) {
     await nextTick()
     if (
-      scope !== props.scopeKey ||
+      scope !== sessionScope.value ||
       version !== revision.value ||
       epoch !== generation.value ||
       token !== voiceSubmitVersion
@@ -330,7 +334,7 @@ async function sendChatText(text: string) {
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
   if (
-    scope === props.scopeKey &&
+    scope === sessionScope.value &&
     version === revision.value &&
     epoch === generation.value &&
     token === voiceSubmitVersion
@@ -347,7 +351,7 @@ async function toggleVoice() {
   if (voiceState.value === 'stopping' || voiceRequesting.value || busy.value) return
   if (voiceAvailability.value !== 'ready') return
 
-  const scope = props.scopeKey
+  const scope = sessionScope.value
   const version = revision.value
   const epoch = generation.value
   const token = ++voiceSubmitVersion
@@ -358,7 +362,7 @@ async function toggleVoice() {
     granted = true
   } catch (reason) {
     if (
-      scope === props.scopeKey &&
+      scope === sessionScope.value &&
       version === revision.value &&
       epoch === generation.value &&
       token === voiceSubmitVersion
@@ -368,7 +372,7 @@ async function toggleVoice() {
     }
   } finally {
     if (
-      scope === props.scopeKey &&
+      scope === sessionScope.value &&
       version === revision.value &&
       epoch === generation.value &&
       token === voiceSubmitVersion
@@ -378,7 +382,7 @@ async function toggleVoice() {
   }
   if (!granted) return
   if (
-    scope !== props.scopeKey ||
+    scope !== sessionScope.value ||
     version !== revision.value ||
     epoch !== generation.value ||
     token !== voiceSubmitVersion
@@ -488,6 +492,17 @@ watch(
     clear()
     customPrompt.value = ''
     promptSaved.value = false
+  },
+  { flush: 'sync' }
+)
+watch(
+  sessionScope,
+  () => {
+    desktopOpen.value = false
+    browserOpen.value = false
+    void desktopControl.stop()
+    void browserControl.stop()
+    clear()
   },
   { flush: 'sync' }
 )
@@ -603,11 +618,12 @@ async function submit(
   if (!text) return report(t.value.placeholder, signals)
   const abort = new AbortController()
   controller = abort
-  const scope = props.scopeKey
+  const scope = sessionScope.value
+  const pageKey = props.scopeKey
   const version = revision.value
   const epoch = generation.value
   const target = registry.current()
-  const targetTools = target?.tools ?? []
+  const targetTools = pageAgentTools(target)
   const builtinTools = config.protocol === 'pi'
     ? [...desktopControl.agentTools(), ...browserControl.agentTools()]
     : []
@@ -616,7 +632,7 @@ async function submit(
     ...builtinTools.filter((tool) => !targetTools.some((registered) => registered.name === tool.name))
   ]
   const isCurrent = () =>
-    scope === props.scopeKey && version === revision.value && epoch === generation.value
+    scope === sessionScope.value && version === revision.value && epoch === generation.value
   const pending = [...history, { role: 'user', content: text }]
   busy.value = true
   started.value = true
@@ -653,7 +669,7 @@ async function submit(
       ? await runPiAgent({
           apiBase: apiBase(),
           runId: newRunId(),
-          pageKey: scope,
+          pageKey,
           ...(config.model.trim() ? { model: config.model.trim() } : {}),
           ...(props.agentCode ? { agentCode: props.agentCode } : {}),
           prompt: pagePrompt,
@@ -791,11 +807,23 @@ const Chat = defineComponent({
       :aria-label="`${t.agent}: ${pageTitle}`"
       @keydown.enter.stop
     >
-      <div v-if="settings" class="page-agent-settings">
-        <div class="page-agent-wide page-agent-settings-title">
-          <strong>{{ pageTitle || t.agent }}</strong>
+      <header class="page-agent-header">
+        <strong>{{ pageTitle || t.agent }}</strong>
+        <div class="page-agent-header-actions">
           <span role="status">{{ statusLabel }}</span>
+          <button
+            type="button"
+            class="page-agent-plain-icon"
+            :aria-label="t.close"
+            :title="t.close"
+            @click="open = false"
+          >
+            ×
+          </button>
         </div>
+      </header>
+
+      <div v-if="settings" class="page-agent-settings">
         <template v-if="config.protocol !== 'pi'">
           <label
             >{{ t.base
@@ -961,15 +989,6 @@ const Chat = defineComponent({
             @click="clear"
           >
             {{ t.clear }}
-          </button>
-          <button
-            type="button"
-            class="page-agent-plain-icon"
-            :aria-label="t.close"
-            :title="t.close"
-            @click="open = false"
-          >
-            ×
           </button>
         </span>
       </footer>
@@ -1151,9 +1170,11 @@ header {
   border-bottom: 1px solid var(--el-border-color, #d5dbe5);
 }
 header strong {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--el-text-color-primary, #172033);
 }
 .page-agent-actions {
   display: flex;
@@ -1348,20 +1369,14 @@ p {
   padding: 12px;
   border-bottom: 1px solid var(--el-border-color-lighter, #e7ecf3);
 }
-.page-agent-settings-title {
-  display: flex;
+.page-agent-header-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   color: var(--el-text-color-secondary, #667085);
   font-size: 12px;
-}
-.page-agent-settings-title strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--el-text-color-primary, #172033);
 }
 .page-agent-prompt-actions {
   display: flex;

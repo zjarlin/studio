@@ -2,6 +2,18 @@ const MAX_TOOL_CALLS = 32
 const MAX_TOOL_BYTES = 256 * 1024
 const byteLength = value => new TextEncoder().encode(value).byteLength
 
+/** 页面键负责提示词配置，目标会话键负责当前资源与视图；后者只在本次对话内使用。 */
+export function pageAgentSessionKey(pageKey, target) {
+  const scoped = typeof target?.sessionKey === 'function' ? target.sessionKey() : undefined
+  return scoped ? `${pageKey}\u0000${scoped}` : pageKey
+}
+
+/** 目标可以给出随视图变化的工具函数，提交时冻结为本次会话的工具清单。 */
+export function pageAgentTools(target) {
+  const value = typeof target?.tools === 'function' ? target.tools() : target?.tools
+  return Array.isArray(value) ? value : []
+}
+
 /** 激活注册采用真实栈；提前卸载的条目永远不会被后一个 disposer 复活。 */
 export function createRegistry(onChange = () => {}) {
   const entries = []

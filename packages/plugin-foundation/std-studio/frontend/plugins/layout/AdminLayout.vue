@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ArrowDown } from '@element-plus/icons-vue'
 import { menuModeForViewport } from './menuMode'
+import { isHeaderOverlay, isHeaderVisible } from './headerVisibility'
 import ShellColumnsSidebar from './ShellColumnsSidebar.vue'
 import ShellSidebar from './ShellSidebar.vue'
 import { useIsMobile } from '@zjarlin/ui-ports/host/viewport'
@@ -48,6 +50,25 @@ const navigation = computed(() => buildShellMenu(effectivePages.value))
 const menuItems = computed(() => shellNavigationItems(navigation.value))
 const menuMode = computed(() => menuModeForViewport(settings.menuMode, isMobile.value))
 const collapsed = computed(() => settings.collapsed && !isMobile.value)
+const autoHideHeader = computed(() => settings.autoHideHeader && !isMobile.value)
+const headerDock = ref<HTMLElement>()
+const revealHeaderButton = ref<HTMLButtonElement>()
+const headerPointerInside = ref(false)
+const headerFocusInside = ref(false)
+const headerManualReveal = ref(false)
+const headerVisible = computed(() => isHeaderVisible({
+  collapsed: settings.headerCollapsed,
+  autoHide: settings.autoHideHeader,
+  mobile: isMobile.value,
+  pointerInside: headerPointerInside.value,
+  focusInside: headerFocusInside.value,
+  manualReveal: headerManualReveal.value,
+}))
+const headerOverlay = computed(() => isHeaderOverlay({
+  collapsed: settings.headerCollapsed,
+  autoHide: settings.autoHideHeader,
+  mobile: isMobile.value,
+}))
 const current = computed(() =>
   allPages.value.find((page) => page.path === route.path)
   ?? menu.value.find((page) => page.path === route.path),
@@ -83,6 +104,62 @@ const { tabs, refreshVersion, closeTab, handleTabAction } = usePageTabs({
 
 function closeMobileMenu() {
   mobileMenuOpen.value = false
+}
+
+function focusIsVisible(target: EventTarget | null): target is HTMLElement {
+  return target instanceof HTMLElement && target.matches(':focus-visible')
+}
+
+function enterHeader() {
+  headerPointerInside.value = true
+}
+
+function leaveHeader() {
+  headerPointerInside.value = false
+  if (!headerFocusInside.value) {
+    headerManualReveal.value = false
+  }
+}
+
+function handleHeaderFocusIn(event: FocusEvent) {
+  if (headerDock.value?.querySelector('.app-header')?.contains(event.target as Node)
+    && focusIsVisible(event.target)) {
+    headerFocusInside.value = true
+  }
+}
+
+function handleHeaderFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget
+  const staysInHeader = next instanceof HTMLElement
+    && Boolean(next.closest('.app-header'))
+    && focusIsVisible(next)
+  if (staysInHeader) {
+    return
+  }
+  headerFocusInside.value = false
+  if (!headerPointerInside.value) {
+    headerManualReveal.value = false
+  }
+}
+
+async function collapseHeader() {
+  const restoreFocus = focusIsVisible(document.activeElement)
+  settings.headerCollapsed = true
+  headerManualReveal.value = false
+  if (restoreFocus) {
+    await nextTick()
+    revealHeaderButton.value?.focus({ preventScroll: true })
+  }
+}
+
+async function expandHeader() {
+  const restoreFocus = focusIsVisible(document.activeElement)
+  settings.headerCollapsed = false
+  headerManualReveal.value = true
+  await nextTick()
+  if (restoreFocus || autoHideHeader.value) {
+    headerDock.value?.querySelector<HTMLElement>('.header-collapse-button')?.focus({ preventScroll: true })
+  }
 }
 
 function toggleMenu() {
@@ -145,6 +222,9 @@ watch(isMobile, (mobile) => {
   if (!mobile) {
     closeMobileMenu()
   }
+})
+watch(() => settings.autoHideHeader, () => {
+  headerManualReveal.value = false
 })
 </script>
 <template>
@@ -209,15 +289,48 @@ watch(isMobile, (mobile) => {
         </template>
       </ShellSidebar>
       <div class="flex min-w-0 flex-1 flex-col">
-        <ShellHeader
-          :menu="navigation"
-          :menu-items="menuItems"
-          :menu-mode="menuMode"
-          :collapsed="collapsed"
-          :show-breadcrumb="settings.showBreadcrumb"
-          :is-mobile="isMobile"
-          @toggle-menu="toggleMenu"
-        />
+        <div
+          ref="headerDock"
+          class="shell-header-dock"
+          :class="{
+            'is-overlay': headerOverlay,
+            'is-hidden': !headerVisible,
+          }"
+          @mouseenter="enterHeader"
+          @mouseleave="leaveHeader"
+          @focusin="handleHeaderFocusIn"
+          @focusout="handleHeaderFocusOut"
+        >
+          <div
+            v-if="autoHideHeader && !settings.headerCollapsed"
+            class="shell-header-hotspot"
+            aria-hidden="true"
+          />
+          <button
+            v-if="!headerVisible"
+            ref="revealHeaderButton"
+            type="button"
+            class="shell-header-reveal"
+            aria-label="展开顶部工具条"
+            title="展开顶部工具条"
+            @click="expandHeader"
+          >
+            <ElIcon><ArrowDown /></ElIcon>
+            <span>展开</span>
+          </button>
+          <div v-show="headerVisible" class="shell-header-content">
+            <ShellHeader
+              :menu="navigation"
+              :menu-items="menuItems"
+              :menu-mode="menuMode"
+              :collapsed="collapsed"
+              :show-breadcrumb="settings.showBreadcrumb"
+              :is-mobile="isMobile"
+              @toggle-menu="toggleMenu"
+              @collapse-header="collapseHeader"
+            />
+          </div>
+        </div>
         <TagsView
           v-if="settings.showTagsView"
           :tabs="tabs"

@@ -13,7 +13,10 @@ export interface PageAgentOptions {
   id: () => string
   prompt: () => string
   getContext: () => unknown
-  tools: PageAgentTool[]
+  /** 当前资源的独立会话键；变化时取消在途请求并切换对话历史。 */
+  sessionKey?: () => string
+  /** 可在提交时按当前模式裁剪，空数组表示当前页面没有工具。 */
+  tools: PageAgentTool[] | (() => PageAgentTool[])
   enabled?: () => boolean
   /** 弹窗内的挂载点，让全局对话框处于同一个焦点域。 */
   panelTarget?: () => HTMLElement | null
