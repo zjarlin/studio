@@ -1,4 +1,6 @@
 import type { PageAgentOptions, PageAgentTool } from './registry'
+export function pageAgentSessionKey(pageKey: string, target?: PageAgentOptions): string
+export function pageAgentTools(target?: PageAgentOptions): PageAgentTool[]
 export function createRegistry(onChange?: () => void): {
   current(): PageAgentOptions | undefined
   register(value: PageAgentOptions): () => void
