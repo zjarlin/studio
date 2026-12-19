@@ -14,7 +14,19 @@ declare module "serialport" {
     readonly autoOpen?: boolean
   }
 
+  export interface PortInfo {
+    readonly path: string
+    readonly manufacturer?: string
+    readonly serialNumber?: string
+    readonly pnpId?: string
+    readonly locationId?: string
+    readonly productId?: string
+    readonly vendorId?: string
+  }
+
   export class SerialPort {
+    /** 枚举本机串口（Windows / macOS 由绑定各自实现）。 */
+    static list(): Promise<PortInfo[]>
     constructor(options: SerialPortOptions)
     open(callback: (error?: Error | null) => void): void
     close(callback: (error?: Error | null) => void): void

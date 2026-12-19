@@ -29,11 +29,12 @@
 
 ## 真实依赖入口
 
-- 公共入口：`package.json` 的 `exports`，共五个 ——
+- 公共入口：`package.json` 的 `exports`，共六个 ——
   `.` 与 `./backend`（同一个 Cordis 插件入口 `backend/index.ts`）、
   `./shared`（浏览器可安全 import 的一半）、
   `./drivers`（`BUILTIN_DRIVERS` 与各协议的地址解析）、
-  `./debug`（`TraceTransport` / `hexDump` / `probeTcp`）。
+  `./debug`（`TraceTransport` / `hexDump` / `probeTcp`）、
+  `./web`（浏览器 Web Serial：`WebSerialTransport` / `createWebSerialConnection` / 选口函数）。
 - 仓库内消费一律写包名加子路径（`@zjarlin/plc4x-ts/shared`），不要写跨包的深层相对路径。
 - 运行期依赖 `@deepseek-ai/cordis`（服务与插件生命周期）与 `zod`（配置与点表校验）。
   除此之外没有运行期依赖：日志是本包自己的 `PlcLogger` 函数端口（`backend/log.ts`），

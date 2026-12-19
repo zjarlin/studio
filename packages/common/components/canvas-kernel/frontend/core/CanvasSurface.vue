@@ -35,8 +35,12 @@ const props = withDefaults(
         label: string
         /** 是否允许编辑器选中与变换；同时决定 editor.visible 与对象的 editable。 */
         editing: boolean
-        /** 当前选中的对象 id，供上层与画布同步选中态。 */
+        /** 当前选中的主对象 id，兼容只维护单选状态的宿主。 */
         selectedId?: string
+        /** 当前选中的完整对象集合；提供时优先于 selectedId。 */
+        selectedIds?: string[]
+        /** 是否启用框选与多对象变换；默认保持单选，避免影响非 2D 画布宿主。 */
+        multipleSelect?: boolean
         /**
          * 自动适配策略（挂载与 ResizeObserver 时生效）：
          * contain 保留整页并留白；cover 铺满视口并从左上对齐（超出部分可平移查看）；
@@ -45,12 +49,14 @@ const props = withDefaults(
         fitMode?: 'contain' | 'cover' | 'width'
         fitGap?: number
     }>(),
-    { selectedId: '', fitMode: 'contain' }
+    { selectedId: '', multipleSelect: false, fitMode: 'contain' }
 )
 
 const emit = defineEmits<{
-    /** 编辑器选中变化；id 为空表示取消选中。 */
+    /** 编辑器主选中变化；id 为空表示取消选中。 */
     select: [id: string]
+    /** 完整选中集合，用于框选、多选和批量操作。 */
+    selectMany: [ids: string[]]
     /** 编辑器 Move/Scale/Rotate：几何在视觉上变了，提示上层重算派生图形。 */
     reshape: []
     /** 一次拖拽结束，提示上层提交几何。 */
@@ -126,8 +132,8 @@ function onNativeEvent(event: IUIEvent) {
         return
     }
     if (props.editing) {
-        // 设计态点击打开宿主表单；关闭后点击同一个对象也能重开，不派发业务事件。
-        if (type === 'CLICK' || type === 'DOUBLE_CLICK') {
+        // 设计态单击只选中，双击才打开宿主表单；不派发业务事件。
+        if (type === 'DOUBLE_CLICK') {
             emit('open', nodeId)
         }
         return
@@ -147,21 +153,45 @@ function render(renderer: (world: Group, objects: Map<string, Group>) => void) {
         app.editor.cancel()
         renderer(world, objects)
         app.editor.visible = props.editing
-        select(props.selectedId)
+        select(requestedSelection())
     } finally {
         rebuilding = false
     }
 }
 
-function select(id: string) {
+function requestedSelection() {
+    const ids = props.selectedIds ?? (props.selectedId ? [props.selectedId] : [])
+    const unique = [...new Set(ids.filter(Boolean))]
+    return props.multipleSelect ? unique : unique.slice(0, 1)
+}
+
+function editorSelection() {
+    return (app?.editor.list ?? [])
+        .map((item) => String(item.id || ''))
+        .filter(Boolean)
+}
+
+function select(ids: string | readonly string[]) {
     if (!app) {
         return
     }
-    const target = objects.get(id)
-    if (target && props.editing) {
-        app.editor.select(target)
+    const requested = typeof ids === 'string' ? [ids] : [...new Set(ids)]
+    if (!props.multipleSelect) requested.splice(1)
+    const targets = requested
+        .map((id) => objects.get(id))
+        .filter((target): target is Group => Boolean(target))
+    if (targets.length && props.editing) {
+        app.editor.select(targets)
     } else {
         app.editor.cancel()
+    }
+}
+
+function syncSelection() {
+    const requested = requestedSelection()
+    const current = editorSelection()
+    if (requested.length !== current.length || requested.some((id, index) => id !== current[index])) {
+        select(requested)
     }
 }
 
@@ -236,7 +266,10 @@ onMounted(() => {
             lockRatio: true,
             flipable: false,
             skewable: false,
-            multipleSelect: false,
+            multipleSelect: props.multipleSelect,
+            // 从空白处拖出的矩形会选中与它相交的对象；按住 Shift 可追加/切换。
+            boxSelect: props.multipleSelect ? 'hit' : false,
+            area: { fill: `${editorStroke}1f`, stroke: editorStroke, strokeWidth: 1 },
             // 图元设置了 dragBounds 时，拖动过程中就限制在页面内，不等松手再回弹。
             dragLimitAnimate: false,
             stroke: editorStroke,
@@ -249,8 +282,9 @@ onMounted(() => {
         if (rebuilding) {
             return
         }
-        const selected = app!.editor.list[0] as IUI | undefined
-        emit('select', selected?.id || '')
+        const ids = editorSelection()
+        emit('select', ids[0] || '')
+        emit('selectMany', ids)
     })
     for (const event of [EditorMoveEvent.MOVE, EditorScaleEvent.SCALE, EditorRotateEvent.ROTATE]) {
         app.editor.on(event, () => {
@@ -301,6 +335,7 @@ watch(
         for (const object of objects.values()) {
             object.editable = editing
         }
+        syncSelection()
     }
 )
 watch(
@@ -308,12 +343,9 @@ watch(
     () => autoFit()
 )
 watch(
-    () => props.selectedId,
-    (id) => {
-        if (app?.editor.list[0]?.id !== id) {
-            select(id)
-        }
-    }
+    [() => props.selectedId, () => props.selectedIds],
+    syncSelection,
+    { deep: true }
 )
 onBeforeUnmount(() => {
     stopViewport()

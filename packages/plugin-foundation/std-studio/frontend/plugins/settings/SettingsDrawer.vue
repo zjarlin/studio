@@ -25,6 +25,7 @@ const layoutLabels = {
   },
   showLogo: '显示应用标识',
   showBreadcrumb: '显示面包屑',
+  autoHideHeader: '顶部工具条自动隐藏（悬浮显示）',
   showTagsIcon: '显示页签图标',
   uniqueOpened: '菜单手风琴',
   collapsed: '折叠菜单',
@@ -77,6 +78,7 @@ const reset = () => {
       v-model:menu-mode="settings.menuMode"
       v-model:show-logo="settings.showLogo"
       v-model:show-breadcrumb="settings.showBreadcrumb"
+      v-model:auto-hide-header="settings.autoHideHeader"
       v-model:show-tags-icon="settings.showTagsIcon"
       v-model:unique-opened="settings.uniqueOpened"
       v-model:collapsed="settings.collapsed"

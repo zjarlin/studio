@@ -9,12 +9,14 @@
     "./backend": "./backend/index.ts",
     "./shared": "./shared/index.ts",
     "./drivers": "./backend/drivers/index.ts",
-    "./debug": "./backend/debug/index.ts"
+    "./debug": "./backend/debug/index.ts",
+    "./web": "./web/index.ts"
   },
   "files": [
     "package.json",
     "AGENTS.md",
     "README.md",
+    "web",
     "backend",
     "shared",
     "!tests",

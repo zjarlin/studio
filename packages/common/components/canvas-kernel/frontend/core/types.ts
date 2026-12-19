@@ -40,7 +40,7 @@ export interface CanvasSurfaceHandle {
   world(): Group | undefined
   render(renderer: (world: Group, objects: Map<string, Group>) => void): void
   dispatch(type: CanvasEventType, nodeId: string, value?: unknown): void
-  select(id: string): void
+  select(ids: string | readonly string[]): void
   objects: Map<string, Group>
   getObject(id: string): Group | undefined
 }

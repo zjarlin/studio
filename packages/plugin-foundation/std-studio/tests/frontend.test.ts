@@ -142,6 +142,8 @@ test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
     showTagsIcon: true,
     showLogo: true,
     showBreadcrumb: true,
+    autoHideHeader: false,
+    headerCollapsed: false,
     uniqueOpened: true,
     menuMode: 'top',
     collapsed: false,
@@ -152,13 +154,22 @@ test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
     themeColor: '#2876ef',
   }
   const migrated = normalizeSettings(
-    { showTabs: false, showIcons: false, showBrand: false, menuMode: 'invalid' },
+    {
+      showTabs: false,
+      showIcons: false,
+      showBrand: false,
+      autoHideHeader: true,
+      headerCollapsed: true,
+      menuMode: 'invalid',
+    },
     fallback,
   )
   expect(migrated).toMatchObject({
     showTagsView: false,
     showTagsIcon: false,
     showLogo: false,
+    autoHideHeader: true,
+    headerCollapsed: true,
     menuMode: 'top',
   })
   const current = normalizeSettings(
@@ -167,6 +178,8 @@ test('设置升级读取旧键语义，并拒绝非法菜单形态', () => {
   )
   expect(current).toMatchObject({ showTagsView: false, showTagsIcon: false })
   expect(normalizeSettings({ menuMode: 'columns' }, fallback).menuMode).toBe('columns')
+  expect(normalizeSettings({ autoHideHeader: 'yes' }, fallback).autoHideHeader).toBe(false)
+  expect(normalizeSettings({ headerCollapsed: 'yes' }, fallback).headerCollapsed).toBe(false)
   expect(normalizeSettings({}, fallback).pageAgentPanelPosition).toBe('top')
   expect(normalizeSettings({ pageAgentPanelPosition: 'bottom' }, fallback).pageAgentPanelPosition).toBe('bottom')
   expect(normalizeSettings({ pageAgentPanelPosition: 'side' }, fallback).pageAgentPanelPosition).toBe('top')

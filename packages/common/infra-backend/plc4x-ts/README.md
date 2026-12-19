@@ -563,6 +563,14 @@ modbusReferenceOf(0, "holding-register", "modicon") // → 40001（只用于显�
   就会连它的原生绑定（`@serialport/bindings-cpp`）一起装，而 `--ignore-scripts` 下绑定不编译、
   无串口的 CI 只是在为一个用不到的能力付代价。真正需要串口的宿主自己 `bun add serialport`，
   类型由本包内的最小声明 `backend/serialport.d.ts` 提供，不需要 `@types/serialport`。
+- 浏览器本机串口（Web Serial）：`@zjarlin/plc4x-ts/web` 提供 `WebSerialTransport`
+  （实现同一个 `PlcTransport`，用 `navigator.serial` 的读写流）和 `createWebSerialConnection()`，
+  驱动/帧解析与后端同一份代码。`webSerialSupported()` / `listGrantedWebSerialPorts()` /
+  `requestWebSerialPort()` 只返回本站点已授权端口或弹原生选口窗口（需用户手势、HTTPS 或 localhost）。
+- 列串口：`listSerialPorts()`（包入口导出，或 `ctx.plc.listSerialPorts()`）直接调
+  同一可选依赖的 `SerialPort.list()`（Windows / macOS 的原生枚举，不自己读 `/dev` 或扫注册表），
+  返回 `SerialPortInfo{ path, manufacturer?, serialNumber?, pnpId?, locationId?, productId?, vendorId? }`；
+  空字段整个键不出现。没装 `serialport` 时报 `UNSUPPORTED_OPERATION`（消息里给出安装命令）。
 - 驱动**不自己建 socket**：一律用 `context.transport`（`open/close/transact/send/onLoss`），
   所以同一份协议代码能跑 TCP、UDP、串口和测试假传输。
 - 一条连接上的所有往返串行（`AsyncLock`）：PLC 的一问一答不允许并发，并发会让事务号串台。
@@ -730,8 +738,9 @@ studio/packages/common/infra-backend/plc4x-ts/
 └── tests/                   # fake-transport.ts / stub-driver.ts + 按协议族、按层分开的测试文件
 ```
 
-`exports` 的五个入口：`.` / `./backend`（同一个 Cordis 后端入口）、`./shared`（纯类型与纯函数，
-浏览器可 import）、`./drivers`（`BUILTIN_DRIVERS` 与各驱动的地址解析）、`./debug`（下面这一节）。
+`exports` 的六个入口：`.` / `./backend`（同一个 Cordis 后端入口）、`./shared`（纯类型与纯函数，
+浏览器可 import）、`./drivers`（`BUILTIN_DRIVERS` 与各驱动的地址解析）、`./debug`（下面这一节）、
+`./web`（浏览器 Web Serial：`WebSerialTransport` / `createWebSerialConnection` / 选口函数）。
 
 ## 许可证与来源
 

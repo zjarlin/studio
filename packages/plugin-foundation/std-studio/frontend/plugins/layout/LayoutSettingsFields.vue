@@ -13,6 +13,7 @@ const props = defineProps<{
   menuMode: MenuMode
   showLogo: boolean
   showBreadcrumb: boolean
+  autoHideHeader?: boolean
   showTagsIcon: boolean
   uniqueOpened: boolean
   collapsed: boolean
@@ -25,6 +26,7 @@ const emit = defineEmits<{
   'update:menuMode': [value: MenuMode]
   'update:showLogo': [value: boolean]
   'update:showBreadcrumb': [value: boolean]
+  'update:autoHideHeader': [value: boolean]
   'update:showTagsIcon': [value: boolean]
   'update:uniqueOpened': [value: boolean]
   'update:collapsed': [value: boolean]
@@ -57,6 +59,14 @@ const booleanRows = computed<{
       value: props.showBreadcrumb,
       update: (value: boolean) => emit('update:showBreadcrumb', value),
     },
+    ...(props.autoHideHeader !== undefined && props.labels.autoHideHeader
+      ? [{
+          key: 'autoHideHeader',
+          label: props.labels.autoHideHeader,
+          value: props.autoHideHeader,
+          update: (value: boolean) => emit('update:autoHideHeader', value),
+        }]
+      : []),
     {
       key: 'showTagsIcon',
       label: props.labels.showTagsIcon,

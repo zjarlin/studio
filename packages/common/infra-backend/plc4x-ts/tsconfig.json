@@ -18,6 +18,6 @@
     "noImplicitOverride": true,
     "types": ["bun"]
   },
-  "include": ["shared/**/*.ts", "backend/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"],
+  "include": ["shared/**/*.ts", "backend/**/*.ts", "web/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules"]
 }

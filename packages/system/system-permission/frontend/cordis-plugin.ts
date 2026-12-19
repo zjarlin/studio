@@ -4,11 +4,16 @@ import type { } from '@zjarlin/system-auth/di'
 import { HOST_PERMISSION, createPermissionChecks, type HostPermissionPort } from '../shared/index.ts'
 import { installPermissionDirectives } from './directives.ts'
 import { checkPermi, checkRole } from './host/permission.ts'
+import { createHostPermissionService } from './permission-service.ts'
 
 declare module '@deepseek-ai/cordis/lib/types/context' {
     interface Context {
         'host:permission': HostPermissionPort
         hostPermission: HostPermissionPort
+        'std:permission': {
+            can(code: string): boolean
+            snapshot(): { permissions: readonly string[]; roles: readonly string[] }
+        }
     }
 }
 
@@ -33,6 +38,12 @@ export default createPluginMarketRegistration({
             )
             // 历史声明是 `ctx.get('host:permission')` 直接拿到 checks（没有 `.value`）。
             ctx.di.bindInstance(HOST_PERMISSION, checks, { cordisValue: (value) => value })
+            const permissionService = createHostPermissionService(
+                checks,
+                () => auth.getSessionState(),
+                () => config.appConfig.dataMode === 'demo'
+            )
+            ctx.provide('std:permission', permissionService)
             installPermissionDirectives(app)
             const globals = app.config.globalProperties
             const previousPermi = globals.$hasPermi
