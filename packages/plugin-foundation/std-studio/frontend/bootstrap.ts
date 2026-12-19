@@ -14,6 +14,7 @@ import auth from './plugins/auth'
 import router from './plugins/router'
 import layout from './plugins/layout'
 import views from './plugins/views'
+import menuCatalog from './plugins/menu-catalog'
 import pageAgent from './plugins/page-agent'
 import settings from './plugins/settings'
 import theme from './plugins/theme'
@@ -22,7 +23,7 @@ import marketplace from './plugins/marketplace'
 /** Vue 与业务插件延迟到 DevTools 钩子安装后再求值。 */
 export async function mountStudio(root: Context): Promise<void> {
   configureMessages({ 'account.logout': '退出登录', 'account.logoutConfirm': '确定退出登录吗？' })
-  for (const plugin of [auth, router, layout, views, pageAgent, settings, theme, marketplace]) {
+  for (const plugin of [auth, router, layout, views, menuCatalog, pageAgent, settings, theme, marketplace]) {
     await root.plugin(plugin)
   }
   const navigation = root.get('std:router')!

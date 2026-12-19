@@ -5,7 +5,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import { service, type Registry } from '../../kernel/registry'
 import type { ViewsService } from './index'
-import { openRoleViewsDialog } from './index'
+import { openRolePermissionsDialog, openRoleViewsDialog } from './index'
 import { filterViewTree, viewTreeOf, type RoleRef, type ViewTreeNode } from './model'
 
 type LowCodeLike = {
@@ -152,6 +152,11 @@ function authorize(role: RoleRef) {
   rolesOpen.value = false
   openRoleViewsDialog(views, registry, role)
 }
+
+function authorizePermissions(role: RoleRef) {
+  rolesOpen.value = false
+  openRolePermissionsDialog(role)
+}
 </script>
 
 <template>
@@ -229,7 +234,10 @@ function authorize(role: RoleRef) {
     <div v-if="!roles.length" class="text-sm text-gray-500">暂无可用角色</div>
     <div v-for="role in roles" :key="role.code" class="flex items-center justify-between py-2">
       <span>{{ role.name }}（{{ role.code }}）</span>
-      <ElButton type="primary" link @click="authorize(role)">视图权限</ElButton>
+      <span class="flex gap-2">
+        <ElButton type="primary" link @click="authorize(role)">视图权限</ElButton>
+        <ElButton type="primary" link @click="authorizePermissions(role)">权限码</ElButton>
+      </span>
     </div>
   </ElDialog>
 </template>
