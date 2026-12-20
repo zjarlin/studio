@@ -10,6 +10,7 @@ const identity = z.object({
   role: z.enum(['admin', 'operator', 'viewer']),
   homeTenant: z.string().optional(),
   anonymous: z.boolean().optional(),
+  permissions: z.array(z.string()).optional(),
 })
 
 function createSession() {

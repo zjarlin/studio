@@ -8,6 +8,8 @@ import { Audit } from './audit.ts'
 import { Organization } from './organization.ts'
 import { DepartmentMemberships } from './department-memberships.ts'
 import { Views } from './views.ts'
+import { MenuCatalogStore } from './menu-catalog.ts'
+import { RolePermissions } from './role-permissions.ts'
 import pages from './pages.json'
 import { createSystemRuntimeCrud } from './runtime-crud.ts'
 
@@ -22,9 +24,11 @@ export function systemServices(db:HostDatabase) {
   const organization = new Organization(db)
   const departments = new DepartmentMemberships(db)
   const views = new Views(db)
+  const menuCatalog = new MenuCatalogStore(db)
+  const rolePermissions = new RolePermissions(db)
   const plugin = {name:'system-management', inject:['std:http','std:db'], async apply(ctx:Context) {
     const http = ctx.get('std:http') as Pick<PluginRoutes,'register'>
-    for (const service of [roles,tenants,audit,organization,pluginRoles,departments,views]) { await service.init() }
+    for (const service of [roles,tenants,audit,organization,pluginRoles,departments,views,menuCatalog,rolePermissions]) { await service.init() }
     ctx.provide('std:departments',departments.directory)
     ctx.provide('std:runtime-crud',createSystemRuntimeCrud({roles,tenants,audit,organization}))
     for (const kind of Object.keys(pages) as (keyof typeof pages)[]) {
@@ -59,5 +63,5 @@ export function systemServices(db:HostDatabase) {
       }
     }
   }}
-  return {plugin,roles,tenants,audit,pluginRoles,departments,views}
+  return {plugin,roles,tenants,audit,pluginRoles,departments,views,menuCatalog,rolePermissions}
 }

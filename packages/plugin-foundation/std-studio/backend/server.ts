@@ -108,10 +108,13 @@ const js = (body: BodyInit, cors = false) => new Response(body, { headers: {
   ...(cors ? { 'Access-Control-Allow-Origin': '*' } : {}),
 } })
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: {'Cache-Control':'no-store'} })
-const sessionPayload = (principal: Login['principal'], homeTenant = principal.tenant, anonymous = false) => ({
+const sessionPayload = async (principal: Login['principal'], homeTenant = principal.tenant, anonymous = false) => ({
   ...principal,
   homeTenant,
   anonymous,
+  // 权限码随会话下发：getSessionState() 是同步的，不能再异步查库。
+  // admin（含匿名超管）恒为通配，其余角色取角色-权限码授权表。
+  permissions: principal.role === 'admin' ? ['*:*:*'] : await system.rolePermissions.list(principal.role),
 })
 const require = createRequire(import.meta.url)
 const vueRoot = path.dirname(require.resolve('vue/package.json'))
@@ -170,7 +173,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       sessions.delete(sid)
       const token = randomBytes(32).toString('hex')
       sessions.set(token,{...login,expiry:Date.now()+8*3600000})
-      const response = json(sessionPayload(login.principal))
+      const response = json(await sessionPayload(login.principal))
       response.headers.set('Set-Cookie',`studio=${token}; HttpOnly; SameSite=Strict; Path=/${url.protocol==='https:'?'; Secure':''}`)
       return response
     }
@@ -207,7 +210,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       }
       const effective = session.visitTenant ? {...base,tenant:session.visitTenant} : base
       await record('operation',effective,200)
-      return json(sessionPayload(effective,base.tenant))
+      return json(await sessionPayload(effective,base.tenant))
     }
     if (post && path === '/api/logout') {
       sessions.delete(sid)
@@ -226,7 +229,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       throw error
     }
     async function dispatch() {
-    if (req.method === 'GET' && path === '/api/session') return json(sessionPayload(principal,base.tenant,!session))
+    if (req.method === 'GET' && path === '/api/session') return json(await sessionPayload(principal,base.tenant,!session))
     if (path === '/api/settings') {
       if (req.method === 'GET') {
         return json(await userSettings.load(principal.tenant,principal.user))
@@ -253,6 +256,29 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       }
       if (req.method === 'DELETE') {
         try { return json(await system.views.remove(url.searchParams.get('viewId') ?? '')) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+      }
+      return json('方法不支持',405)
+    }
+    if (path === '/api/role-permissions') {
+      if (req.method === 'GET') {
+        const role = url.searchParams.get('role') ?? principal.role
+        if (!admin && role !== principal.role) return json('仅管理员可查看其他角色的权限码',403)
+        try { return json({role, permissions: await system.rolePermissions.list(role)}) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+      }
+      if (!admin) return json('仅管理员可配置角色权限码',403)
+      if (req.method === 'PUT') {
+        try { return json(await system.rolePermissions.save(await req.json().catch(() => null))) }
+        catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
+      }
+      return json('方法不支持',405)
+    }
+    if (path === '/api/menu-catalog') {
+      if (req.method === 'GET') return json(await system.menuCatalog.get('std-studio'))
+      if (!admin) return json('仅管理员可同步菜单目录',403)
+      if (req.method === 'PUT') {
+        try { return json(await system.menuCatalog.save(await req.json().catch(() => null))) }
         catch (error) { return json(error instanceof Error ? error.message : String(error),400) }
       }
       return json('方法不支持',405)

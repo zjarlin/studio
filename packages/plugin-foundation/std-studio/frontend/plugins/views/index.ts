@@ -6,6 +6,7 @@ import type { Registry } from '../../kernel/registry'
 import type { Session } from '../auth'
 import ViewManagement from './ViewManagement.vue'
 import RoleViewsDialog from './RoleViewsDialog.vue'
+import RolePermissionsDialog from './RolePermissionsDialog.vue'
 import type { RoleRef, ViewOverride } from './model'
 
 export type ViewsService = {
@@ -101,6 +102,20 @@ export function openRoleViewsDialog(views: ViewsService, registry: Registry, rol
   app.mount(mount)
 }
 
+/** 从角色管理行按钮或视图管理页打开「权限码」弹窗（独立挂载）。 */
+export function openRolePermissionsDialog(role: RoleRef, onSaved?: () => void) {
+  const mount = document.createElement('div')
+  document.body.append(mount)
+  const app = createApp(RolePermissionsDialog, {
+    role, onSaved,
+    onClosed: () => {
+      queueMicrotask(() => { app.unmount(); mount.remove() })
+    },
+  })
+  app.use(ElementPlus)
+  app.mount(mount)
+}
+
 export default {
   name: 'views',
   inject: ['std:layout', 'std:auth'],
@@ -123,11 +138,13 @@ export default {
     }
     ctx.provide('host:row-action', {
       async run(action: { binding?: { kind?: string; target?: string } }, row: Record<string, unknown>) {
-        if (action?.binding?.kind !== 'host-action' || action.binding.target !== 'system:role-views') return false
+        const target = action?.binding?.kind === 'host-action' ? action.binding.target : undefined
+        if (target !== 'system:role-views' && target !== 'system:role-permissions') return false
         const code = typeof row.code === 'string' ? row.code : ''
         if (!code || code === 'admin') return false
         const name = typeof row.name === 'string' && row.name ? row.name : code
-        openRoleViewsDialog(views, registry, { code, name })
+        if (target === 'system:role-permissions') openRolePermissionsDialog({ code, name })
+        else openRoleViewsDialog(views, registry, { code, name })
         return true
       },
     })

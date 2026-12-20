@@ -10,6 +10,8 @@ export type Entry = {
   slot?: string
   menu?: PageMenu
   actions?: readonly PageAction[]
+  /** 注册该页面的插件 id（来自 fiber.name），供菜单目录的 metaId 前缀使用。 */
+  pluginId?: string
 } & (
   | { component: Component; mount?: never }
   | { component?: never; mount: (target: HTMLElement) => void | (() => void) }
@@ -72,5 +74,6 @@ export function service<T>(name: string): T {
 }
 export function contribute(ctx: Context, entry: Entry) {
   const registry = ctx.get('std:layout')! as Registry
-  ctx.effect(() => registry.register(entry.slot ? 'slot' : 'page', entry))
+  const withOwner = { ...entry, pluginId: ctx.fiber?.name ?? entry.pluginId }
+  ctx.effect(() => registry.register(entry.slot ? 'slot' : 'page', withOwner))
 }

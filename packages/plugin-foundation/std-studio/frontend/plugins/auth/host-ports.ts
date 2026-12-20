@@ -10,7 +10,12 @@ type Principal = {
   role: 'admin' | 'operator' | 'viewer'
   homeTenant?: string
   anonymous?: boolean
+  /** 后端随会话下发的角色权限码；缺失时 admin 用通配、非 admin 空（fail-closed）。 */
+  permissions?: string[]
 }
+
+const permissionsOf = (principal: Principal): string[] =>
+  principal.role === 'admin' ? ['*:*:*'] : (principal.permissions ?? [])
 
 type SessionLike = {
   principal: Ref<Principal | undefined>
@@ -52,7 +57,7 @@ export function installHostPorts(session: SessionLike): () => void {
         tenantId: principal.tenant,
         visitTenantId: principal.tenant,
         roles: [principal.role],
-        permissions: principal.role === 'admin' ? ['*:*:*'] : [],
+        permissions: permissionsOf(principal),
       }
     },
   }
@@ -82,7 +87,7 @@ export function installHostPorts(session: SessionLike): () => void {
       }
       accountState.permissionInfo = {
         roles: [principal.role],
-        permissions: principal.role === 'admin' ? ['*:*:*'] : [],
+        permissions: permissionsOf(principal),
         menus: [],
       }
     },
