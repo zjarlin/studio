@@ -66,6 +66,12 @@ const MAX_TOOLS = 32
 const MAX_TOOL_DESCRIPTION = 2_000
 const TOOL_TIMEOUT_MS = 120_000
 
+/** 按页面键筛选服务端领域工具；支持精确值及末尾 * 前缀。 */
+export function pageServerTools<T extends { pageKeys?: readonly string[] }>(tools: readonly T[], pageKey: string): T[] {
+  return tools.filter((tool) => !tool.pageKeys || tool.pageKeys.some((pattern) =>
+    pattern.endsWith('*') ? pageKey.startsWith(pattern.slice(0, -1)) : pageKey === pattern))
+}
+
 export interface PiChatRuntime {
   open(request: {
     agentCode?: string
@@ -133,7 +139,7 @@ export class PiAgentChatEngine {
     const abort = () => { this.cancel(key, request.runId) }
     signal?.addEventListener('abort', abort, { once: true })
     try {
-      const serverTools: PiAgentTool[] = this.serverTools().map((tool) => ({
+      const serverTools: PiAgentTool[] = pageServerTools(this.serverTools(), request.pageKey).map((tool) => ({
         name: tool.name,
         description: tool.description,
         parameters: tool.parameters,

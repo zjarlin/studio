@@ -22,6 +22,9 @@ const allowed = await canUseDevTools()
 await root.plugin(devToolsPlugin({
   allowed: () => allowed,
   initialVisible: true,
+  editorLink: __STD_DEVTOOLS_EDITOR_LINK__ ?? undefined,
+  // Inspector 路径已由 Vite 插件归一成仓库根相对路径。
+  viteBase: '',
 }))
 const { mountStudio } = await import('./bootstrap')
 await mountStudio(root)

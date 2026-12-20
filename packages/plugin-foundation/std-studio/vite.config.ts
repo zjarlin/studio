@@ -1,5 +1,6 @@
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -13,6 +14,33 @@ import {
 } from '../../common/infra-ui/element-picker/frontend/vite.ts'
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url))
+const workspaceRoot = path.resolve(repoRoot, '../../../..')
+const devtoolsEditorLink = {
+  id: 'okm252',
+  label: 'okm252 远程开发目录',
+  base: 'vscode://zjarlin.zj-opener/open',
+  root: workspaceRoot,
+  // 用静态 IP，避免 SSH 别名依赖 mDNS 或随 LocalHostName 变化。
+  remote: '192.168.31.252',
+}
+
+/** Vite Inspector 默认按 std-studio 包目录生成源码路径；改成仓库根相对路径。 */
+const inspectorWorkspacePaths = {
+  name: 'std-studio:inspector-workspace-paths',
+  enforce: 'post' as const,
+  apply: 'serve' as const,
+  transform(code: string, id: string) {
+    const filename = id.split('?', 1)[0]
+    if (!filename.endsWith('.vue')) return
+
+    const inspectorPath = path.relative(process.cwd(), filename).replace(/\\/g, '/')
+    const workspacePath = path.relative(workspaceRoot, filename).replace(/\\/g, '/')
+    if (!inspectorPath || inspectorPath === workspacePath) return
+
+    return code.replaceAll(`${inspectorPath}:`, `${workspacePath}:`)
+      .replaceAll(JSON.stringify(filename), JSON.stringify(workspacePath))
+  },
+}
 
 // 构建期把底座版本钉进前端产物：版本号来自本包 package.json，commit/时间来自 git。
 // 镜像构建等没有 .git 的场景可通过 STD_BUILD_COMMIT / STD_BUILD_TIME 显式传入。
@@ -34,19 +62,25 @@ export default defineConfig(({ command }) => ({
     __STD_BUILD_VERSION__: JSON.stringify(buildVersion),
     __STD_BUILD_COMMIT__: JSON.stringify(buildCommit),
     __STD_BUILD_TIME__: JSON.stringify(buildTime),
+    // 编辑器工程路径只注入 dev server；生产产物不能带 CI/构建机路径。
+    __STD_DEVTOOLS_EDITOR_LINK__: JSON.stringify(command === 'serve' ? devtoolsEditorLink : null),
   },
   plugins: [
     vue({
       features: { prodDevtools: true },
       template: {
         compilerOptions: {
-          nodeTransforms: [markSourceElements({ root: repoRoot })],
+          nodeTransforms: [markSourceElements({ root: workspaceRoot })],
         },
       },
     }),
     vueJsx(),
-    sourceLocatorPlugin({ root: repoRoot, directories: ['frontend'] }),
+    sourceLocatorPlugin({
+      root: workspaceRoot,
+      directories: ['studio/packages/plugin-foundation/std-studio/frontend'],
+    }),
     vueDevTools(),
+    inspectorWorkspacePaths,
     UnoCSS({ presets: [presetWind3()] }),
   ],
   resolve: {

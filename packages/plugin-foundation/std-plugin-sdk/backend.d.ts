@@ -33,6 +33,8 @@ export interface AgentToolContext {
 /** 供 Pi 页面助手在后端执行的领域工具；参数是 JSON Schema。 */
 export interface AgentTool {
   name: string
+  /** 可选页面作用域；精确页面键或以 * 结尾的前缀。省略表示所有页面可用。 */
+  pageKeys?: readonly string[]
   description: string
   parameters: Record<string, unknown>
   execute(args: unknown, context: AgentToolContext): unknown | Promise<unknown>

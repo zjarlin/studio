@@ -15,6 +15,8 @@ export interface AgentToolContext {
 
 export interface AgentTool {
   readonly name: string
+  /** 可选页面作用域；精确页面键或以 * 结尾的前缀。省略表示所有页面可用。 */
+  readonly pageKeys?: readonly string[]
   readonly description: string
   readonly parameters: Record<string, unknown>
   readonly execute: (args: unknown, context: AgentToolContext) => unknown | Promise<unknown>

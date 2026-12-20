@@ -32,6 +32,10 @@
     "./host": {
       "types": "./host.d.ts",
       "import": "./host.js"
+    },
+    "./tooling": {
+      "types": "./tooling.d.ts",
+      "import": "./tooling.js"
     }
   },
   "files": [

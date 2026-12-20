@@ -12,6 +12,8 @@ SDK 源码位于 Studio monorepo 的 `packages/plugin-foundation/std-plugin-sdk`
 
 后端领域工具通过 `std:agent-tools` 接入：插件声明 `inject: ['std:agent-tools']`，在 `apply` 里调用 `registerAgentTool(ctx, { name, description, parameters, execute(args, { userId, tenantId, roles }) })`；生命周期随 Cordis Fiber 回收。
 
+领域服务需要同时提供给页面助手和外部 MCP 客户端时，用 `/tooling` 的 `@Tool` / `@Resource` 在自己的服务方法上声明能力，再把服务实例注册到 `ToolRegistry`。注册表从同一个实例生成工具描述符、Pi 适配器与 MCP 响应，不维护第二份工具名清单，也不读取数据库或绑定某个插件。参数契约是显式 JSON Schema，工具名由 capability id 稳定派生；标签用于按业务场景裁剪，不改变能力是否存在。装饰器同时兼容旧式 `experimentalDecorators` 与 TypeScript 标准方法装饰器，服务实例仍只在该实例注册进 `ToolRegistry` 后生效。`createMcpHandler` 只接收认证后的调用上下文和注册表，适配器本身不判断权限。
+
 页面助手通过 `std:page-agent` 服务接入：插件声明 `inject: ['std:page-agent']`，在 `apply` 里调用 `registerPageAgent(ctx, { id, prompt, getContext, tools })`。`prompt` 是当前页面的提示词 getter，`tools` 是白名单（`name/description/parameters/execute`）；注册随 Cordis Fiber 回收。
 
 `definePlugin` 不另造插件模型：参数类型就是 Cordis 的 `Plugin`（函数、类或 `{ apply }` 对象均可），`apply(ctx)` 拿到的是 Cordis `Context`，`inject`、`ctx.effect`、`ctx.on`、`ctx.get` 等用法与宿主一致。`/frontend` 与 `/backend` 的声明通过 Cordis 模块扩展补齐宿主服务类型：`std:layout`、`std:page-agent`、`std:devtools`、`std:auth`、`std:permission`、`std:lowcode`、`std:db`、`std:http`、`std:agent-tools`、`std:departments`。

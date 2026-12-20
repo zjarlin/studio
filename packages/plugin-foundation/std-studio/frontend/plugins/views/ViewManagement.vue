@@ -2,7 +2,11 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, Plus, Refresh, Search } from '@element-plus/icons-vue'
+import {
+  ArrowDown, Bell, Box, Collection, Connection, Cpu, DataLine, Document, EditPen,
+  FolderAdd, FolderOpened, Grid, HomeFilled, List, Monitor, Operation, Picture, Plus,
+  Postcard, QuestionFilled, Refresh, Search, SetUp, Switch, User,
+} from '@element-plus/icons-vue'
 import { service, type Registry } from '../../kernel/registry'
 import type { ViewsService } from './index'
 import { openRoleViewsDialog } from './index'
@@ -23,6 +27,37 @@ const expandAll = ref(true)
 const expandKey = ref(0)
 const editing = ref<ViewTreeNode>()
 const form = ref({ name: '', icon: '', sort: 0, permission: '', visible: true })
+const iconSuggestions = [
+  { value: 'ep:box', icon: Box },
+  { value: 'ep:collection', icon: Collection },
+  { value: 'ep:cpu', icon: Cpu },
+  { value: 'ep:document', icon: Document },
+  { value: 'ep:edit-pen', icon: EditPen },
+  { value: 'ep:folder-add', icon: FolderAdd },
+  { value: 'ep:folder-opened', icon: FolderOpened },
+  { value: 'ep:grid', icon: Grid },
+  { value: 'ep:home', icon: HomeFilled },
+  { value: 'ep:list', icon: List },
+  { value: 'ep:monitor', icon: Monitor },
+  { value: 'ep:plus', icon: Plus },
+  { value: 'ep:question-filled', icon: QuestionFilled },
+  { value: 'ep:user', icon: User },
+  { value: 'activity', icon: DataLine },
+  { value: 'alert', icon: Bell },
+  { value: 'blocks', icon: SetUp },
+  { value: 'box', icon: Box },
+  { value: 'desktop', icon: Monitor },
+  { value: 'drafting', icon: EditPen },
+  { value: 'function', icon: Operation },
+  { value: 'gallery', icon: Picture },
+  { value: 'home', icon: HomeFilled },
+  { value: 'layers', icon: Collection },
+  { value: 'market', icon: Grid },
+  { value: 'network', icon: Switch },
+  { value: 'pen', icon: EditPen },
+  { value: 'text', icon: Postcard },
+  { value: 'workflow', icon: Connection },
+]
 const saving = ref(false)
 const rolesOpen = ref(false)
 const roles = ref<RoleRef[]>([])
@@ -32,6 +67,11 @@ const tree = computed<ViewTreeNode[]>(() =>
 
 function lowcode(): LowCodeLike | undefined {
   try { return service<LowCodeLike>('std:lowcode') } catch { return undefined }
+}
+
+function suggestIcons(queryString: string) {
+  const query = queryString.trim().toLowerCase()
+  return iconSuggestions.filter(({ value }) => !query || value.toLowerCase().includes(query))
 }
 
 function search() {
@@ -207,7 +247,20 @@ function authorize(role: RoleRef) {
         <ElInput v-model="form.name" maxlength="120" />
       </ElFormItem>
       <ElFormItem label="图标">
-        <ElInput v-model="form.icon" placeholder="ep:grid" />
+        <ElAutocomplete
+          v-model="form.icon"
+          :fetch-suggestions="suggestIcons"
+          placeholder="输入图标名称，如 ep:grid"
+          clearable
+          class="w-full"
+        >
+          <template #default="{ item }">
+            <div class="flex items-center gap-2">
+              <ElIcon><component :is="item.icon" /></ElIcon>
+              <span>{{ item.value }}</span>
+            </div>
+          </template>
+        </ElAutocomplete>
       </ElFormItem>
       <ElFormItem label="排序">
         <ElInputNumber v-model="form.sort" :step="1" />

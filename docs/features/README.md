@@ -21,7 +21,7 @@
 | [`everything-is-symbol/`](./everything-is-symbol/) | 一切皆图元：复合嵌套、状态作用域、图元表单弹窗 | 画布主责，后端配合 | 静态组合/固定快照/嵌套画布与SQLite已验；公开接口/状态/弹窗待做 |
 | [`code-in-database/`](./code-in-database/) | 将代码存入数据库：纯组件、多文件、工坊细粒度预览编辑与 HTML-In-Canvas | 画布 + 前端，后端配合 | 多文件编译/工坊/真实HTTP与SQLite往返已验；版本固定/原生绘制待做 |
 | [`industrial-symbol-catalog/`](./industrial-symbol-catalog/) | 工业图元目录以数据库为唯一事实源：名称、SVG 源码、编译后的 `parts`、端口与信号均从 `iot_scada_asset` 读取，应用源码不保存图元夹具或名称清单 | 画布 + 后端 | 静态图元改为界面直接编辑 SVG 并源码落库；运行态只消费编译后的 `parts`。历史迁移 SQL 仅作为已执行账本保留，全新环境通过数据包导入 |
-| [`ui-kit-package-split/`](./ui-kit-package-split/) | ui-kit 组件拆分：实际落地 `ui-ports` / `ui-theme` / `ui-icon` / `ui-overlay` / `ui-data-view` / `ui-form-kit` / `ui-uploader` / `ui-editor` / `ui-map-picker` / `ui-compose`；导航展示控件归 `navigation`，可见性轮询归 `ui-foundation`，`ui-kit` 只保留 Element Plus/端口装配与全局类型 | 前端 | **已完成**（2026-12-11）：10 个新包独立 `vue-tsc`、UI 两份 program、1055 项宿主测试、36 个组件文档、41/41 真实 Chromium 截图、功能包/页面符号/组合/内聚门禁全绿；182 生产部署仍单独验收 |
+| [`ui-kit-package-split/`](./ui-kit-package-split/) | ui-kit 组件拆分：实际落地 `ui-ports` / `ui-theme` / `ui-icon` / `ui-overlay` / `ui-data-view` / `ui-form-kit` / `ui-uploader` / `ui-editor` / `ui-map-picker` / `ui-compose`；导航展示控件归 `navigation`，可见性轮询归 `ui-foundation`，`ui-kit` 只保留 Element Plus/端口装配与全局类型 | 前端 | 批次 0–1 已完成，批次 2–5 待实施；10 个新包独立 `vue-tsc`、UI 两份 program、1055 项宿主测试、36 个组件文档、41/41 真实 Chromium 截图、功能包/页面符号/组合/内聚门禁全绿；182 生产部署仍单独验收 |
 
 已完成的首个产品切片与原始证据：[ComponentLayer 独立叠层](../finished/html-in-canvas-component-layer/README.md)。它不代表上面六组研究全部完成。
 
