@@ -36,6 +36,6 @@ import '@zjarlin/ui-kit/di'
 - `auto-imports.d.ts`：自动导入的 Vue、路由、消息与 i18n 符号。
 - `global.d.ts`：`Nullable`、`Recordable`、`PageParam` 与模板全局组件。
 - `router-meta.d.ts`：宿主实际读取的路由 `meta` 字段。
-- `vue-shims.d.ts`：`virtual:page-catalog` 与页面包 `.vue` 的兜底声明。
+- `vue-shims.d.ts`：`virtual:page-catalog` 与普通 `tsc` 下 `.vue`（含页面包）的兜底声明；`vue-tsc` 解析到真实 SFC 时不会覆盖真实类型。
 
 组件实现不再从这里转发。新代码按功能包公开入口导入，禁止恢复 `@ui-kit/components/*`、`ui-kit/page-components`、`ui-kit/shared/*` 或 `ui-kit/host/*`。

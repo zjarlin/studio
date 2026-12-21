@@ -21,6 +21,28 @@ export interface HttpService {
   register(path: string, handler: HttpHandler): () => void
 }
 
+/** 插件在操作日志页贡献的 tab；稳定标识与标题都取插件制品，只有图标和排序可覆盖。 */
+export interface OperationLogSource {
+  title?: string
+  icon?: string
+  order?: number
+}
+
+/** 一次领域写操作。敏感凭据和请求体不应放入 detail。 */
+export interface OperationLogEntry {
+  action: string
+  target?: string
+  bizId?: string
+  result?: 'success' | 'failure'
+  detail?: unknown
+}
+
+/** 宿主操作日志服务。TTL 和过期清理由宿主统一控制，插件不能关闭过期。 */
+export interface OperationLogService {
+  registerSource(owner: string, source: OperationLogSource): () => void
+  record(owner: string, principal: Principal, entry: OperationLogEntry, request?: Request): Promise<void> | void
+}
+
 /** 服务端领域工具的执行上下文（当前请求的登录主体）。 */
 export interface AgentToolContext {
   userId: number | string
@@ -172,6 +194,7 @@ declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     'std:db': Database
     'std:http': HttpService
+    'std:operation-log': OperationLogService
     'std:agent-tools': AgentToolRegistry
     'std:departments': HostDepartmentsService
     'std:lowcode': LowCodeService
@@ -181,6 +204,20 @@ declare module '@deepseek-ai/cordis/lib/types/context' {
 export declare function db(ctx: Context): Database
 export declare function http(ctx: Context, path: string, handler: HttpHandler): void
 export declare function registerAgentTool(ctx: Context, tool: AgentTool): void
+export declare function registerOperationLogSource(ctx: Context, source: OperationLogSource): void
+export declare function recordOperation(ctx: Context, principal: Principal, entry: OperationLogEntry, request?: Request): Promise<void> | void
+export declare function operationLogService(ctx: Context): OperationLogService
+
+/**
+ * 写请求的操作名响应头。壳读取后写入操作日志并从响应中移除。
+ * `OPERATION_LOG_SKIP` 表示插件已自行记录，壳不要重复记录。
+ */
+export declare const OPERATION_LOG_HEADER: 'x-std-operation'
+export declare const OPERATION_LOG_SKIP: '-'
+/** 给写响应标注人类可读的操作名（例如「保存设备」）。 */
+export declare function withOperationLog(response: Response, action: string): Response
+/** 声明这次写请求已由插件自行记录（或实际只读），壳不再自动记录。 */
+export declare function skipOperationLog(response: Response): Response
 
 /** 读取 `std:lowcode` 服务：插件只依赖 SDK 抽象，不直接依赖低代码插件实现。 */
 export declare function lowCodeService(ctx: Context): LowCodeService

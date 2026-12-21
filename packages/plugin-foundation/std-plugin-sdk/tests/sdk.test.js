@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { defineManifest, definePlugin as defineRootPlugin } from '@zjarlin/plugin-sdk'
 import { auth, lowCodeService as lowCodeFrontend, permissionService, registerPage, registerPageAgent } from '@zjarlin/plugin-sdk/frontend'
-import { definePlugin, http, lowCodeService as lowCodeBackend, registerAgentTool } from '@zjarlin/plugin-sdk/backend'
+import { definePlugin, http, lowCodeService as lowCodeBackend, OPERATION_LOG_HEADER, OPERATION_LOG_SKIP, operationLogService, recordOperation, registerAgentTool, registerOperationLogSource, skipOperationLog, withOperationLog } from '@zjarlin/plugin-sdk/backend'
 
 const valid = { schemaVersion: 1, hostApi: 1, id: 'std-plugin-example', name: 'Example', publisher: 'example', version: '1.0.0', entry: { backend: 'backend/index.mjs' } }
 const action = { code: 'alert-ack', name: '确认告警', requests: ['POST /iot/alerts/acknowledge'] }
@@ -114,4 +114,50 @@ test('跨插件服务只通过 SDK 抽象读取，缺失时明确报错', () => 
   expect(() => lowCodeBackend({ get: () => undefined })).toThrow('缺少 std:lowcode 服务')
   expect(() => auth({ get: () => undefined })).toThrow('缺少 std:auth 服务')
   expect(() => permissionService({ get: () => undefined })).toThrow('缺少 std:permission 服务')
+})
+
+
+test('操作日志来源与领域记录以插件 id 归属壳，并随生命周期释放', async () => {
+  const active = new Set()
+  const recorded = []
+  const cleanup = []
+  const service = {
+    registerSource(owner, source) { active.add({ owner, source }); return () => { for (const item of active) if (item.owner === owner && item.source === source) active.delete(item) } },
+    record(owner, principal, entry, request) { recorded.push({ owner, principal, entry, request }) },
+  }
+  const ctx = {
+    fiber: { name: 'std-plugin-example' },
+    get: name => name === 'std:operation-log' ? service : undefined,
+    effect: fn => cleanup.push(fn()),
+  }
+  const source = { icon: 'document', order: 20 }
+  const principal = { user: 'u', tenant: 't' }
+  const entry = { action: '保存配置', target: 'example:1' }
+  const request = new Request('http://localhost/api/plugins/example')
+  registerOperationLogSource(ctx, source)
+  recordOperation(ctx, principal, entry, request)
+  expect([...active]).toEqual([{ owner: 'std-plugin-example', source }])
+  expect(recorded).toEqual([{ owner: 'std-plugin-example', principal, entry, request }])
+  cleanup.forEach(fn => fn())
+  expect(active.size).toBe(0)
+  expect(operationLogService(ctx)).toBe(service)
+})
+
+
+test('写响应操作名按 ASCII 安全编码，跳过标记约定为 -', async () => {
+  expect(OPERATION_LOG_HEADER).toBe('x-std-operation')
+  expect(OPERATION_LOG_SKIP).toBe('-')
+  const named = withOperationLog(Response.json({ ok: true }), ' 保存设备 ')
+  expect(named.headers.get(OPERATION_LOG_HEADER)).toBe(encodeURIComponent('保存设备'))
+  expect(decodeURIComponent(named.headers.get(OPERATION_LOG_HEADER))).toBe('保存设备')
+  expect(named.status).toBe(200)
+  expect(await named.json()).toEqual({ ok: true })
+
+  const skipped = skipOperationLog(Response.json({ ok: true }))
+  expect(skipped.headers.get(OPERATION_LOG_HEADER)).toBe(OPERATION_LOG_SKIP)
+
+  const empty = withOperationLog(new Response(null, { status: 304 }), '无效')
+  expect(empty.status).toBe(304)
+  expect(empty.body).toBeNull()
+  expect(() => withOperationLog(Response.json({}), '   ')).toThrow()
 })

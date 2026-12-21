@@ -1,8 +1,7 @@
 # 平台 AI 能力包
 
 `@zjarlin/system-agent-ui` 是**平台里 AI 能力的唯一归属**：两套助手 UI + 两套 OpenAI 协议实现 +
-JVM `/agent/*` 的兼容后端。它**没有页面** —— 模型配置页已独立成
-[`@zjarlin/system-llm-ui`](../system-llm/README.md)。
+JVM `/agent/*` 的兼容后端。它**没有页面**（模型配置页已删除）。
 
 后端半边（`backend/controller/agent-controller.ts`）提供
 `GET/PUT /agent/settings`、`GET /agent/models`、`GET/PUT /agent/definitions/{agentCode}`、

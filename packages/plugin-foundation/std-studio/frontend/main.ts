@@ -28,8 +28,8 @@ try {
       allowed: () => allowed,
       initialVisible: true,
       editorLink: __STD_DEVTOOLS_EDITOR_LINK__ ?? undefined,
-      // Inspector 路径已由 Vite 插件归一成仓库根相对路径。
-      viteBase: '',
+      // Vite dev server 根在 frontend/，转回仓库相对路径需要这段前缀。
+      viteBase: 'studio/packages/plugin-foundation/std-studio/frontend',
     }))
   }).catch(() => undefined)
 } catch {

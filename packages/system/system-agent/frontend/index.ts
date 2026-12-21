@@ -6,8 +6,7 @@
  * - `./components/ai-agent-chat`：系统域业务聊天面板（模型配置、知识库、结构化写操作确认）。
  *
  * 两个组件各自有具名入口；包根只做聚合，方便「拿一份 AI 能力」的宿主一次 import。
- * 模型/提示词配置**页面**不在这里：它单独成 `@zjarlin/system-llm-ui`，因为它依赖
- * `/system/llm-config*` 端点（TS 后端尚未迁移），装不装页面与装不装助手是两个决定。
+ * 模型/提示词配置**页面**不在这里（该页面已删除）。
  */
 export * from './components/page-agent/index.ts'
 export {

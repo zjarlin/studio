@@ -16,7 +16,7 @@ SDK 源码位于 Studio monorepo 的 `packages/plugin-foundation/std-plugin-sdk`
 
 页面助手通过 `std:page-agent` 服务接入：插件声明 `inject: ['std:page-agent']`，在 `apply` 里调用 `registerPageAgent(ctx, { id, prompt, getContext, tools })`。`prompt` 是当前页面的提示词 getter，`tools` 是白名单（`name/description/parameters/execute`）；注册随 Cordis Fiber 回收。
 
-`definePlugin` 不另造插件模型：参数类型就是 Cordis 的 `Plugin`（函数、类或 `{ apply }` 对象均可），`apply(ctx)` 拿到的是 Cordis `Context`，`inject`、`ctx.effect`、`ctx.on`、`ctx.get` 等用法与宿主一致。`/frontend` 与 `/backend` 的声明通过 Cordis 模块扩展补齐宿主服务类型：`std:layout`、`std:page-agent`、`std:devtools`、`std:auth`、`std:permission`、`std:lowcode`、`std:db`、`std:http`、`std:agent-tools`、`std:departments`。
+`definePlugin` 不另造插件模型：参数类型就是 Cordis 的 `Plugin`（函数、类或 `{ apply }` 对象均可），`apply(ctx)` 拿到的是 Cordis `Context`，`inject`、`ctx.effect`、`ctx.on`、`ctx.get` 等用法与宿主一致。`/frontend` 与 `/backend` 的声明通过 Cordis 模块扩展补齐宿主服务类型：`std:layout`、`std:page-agent`、`std:devtools`、`std:auth`、`std:permission`、`std:lowcode`、`std:db`、`std:http`、`std:operation-log`、`std:agent-tools`、`std:departments`。
 
 跨插件读取低代码能力与身份信息统一走 SDK 抽象，不要直接 import 低代码插件：`lowCodeService(ctx).get(资源编码)` 返回 `list / get / create / update / remove / metadata` 资源服务；同一服务还提供 `session()`、`listUsers()`、`listDepartments()`、`listDepartmentMembers()`。前端可直接 `ctx.get('std:auth')` 或 `auth(ctx)` 读取当前登录态；权限码必须读取宿主中性的 `std:permission`（`can(code)` 与只读快照），不要从登录主体的私有字段推断。后端资源服务的方法显式接收当前请求 `principal`，插件未安装时用 `ctx.get('std:lowcode')` 判断，不把低代码插件写成硬依赖。
 
@@ -57,6 +57,43 @@ export default definePlugin({
 `principal.actions` 是当前插件对只读账号生效的操作码列表，缺失时不推断授权。界面可以按权限控制按钮，但前端显隐不能替代服务端鉴权。后端仍须核对租户和资源权限，不要用同一请求通过不同参数分派权限不同的操作。
 
 在插件仓库执行 `bun run std-plugin-pack dist`，原子生成 `.stdplug` 并输出摘要。`requires` 为自动安装的强依赖；`optional` 只声明协作关系。SDK 本身用 `bun install --frozen-lockfile` 和 `bun run test` 验证。
+
+## 操作日志贡献
+
+插件声明 `inject: ['std:operation-log']` 后，可在壳的操作日志页贡献一个 tab。tab 的标识与标题由宿主固定为插件制品
+（`manifest.json` 的 `id` / `name`），插件只声明图标和排序，不能改名成其他插件或内置分类：
+
+```js
+import { recordOperation, registerOperationLogSource } from '@zjarlin/plugin-sdk/backend'
+
+registerOperationLogSource(ctx, { icon: 'document', order: 100 })
+
+await recordOperation(ctx, principal, {
+  action: '保存配置',
+  target: '配置 42',
+  bizId: '42',
+  detail: { changed: ['timeout'] },
+})
+```
+
+壳自动记录插件的 HTTP 写请求，并按制品 id 归到对应 tab；`recordOperation` 用于补充不能被 HTTP 写请求覆盖的领域写操作。插件不要传请求头、密码、令牌或完整请求体到 `detail`。来源、TTL 和物理清理都由宿主控制，默认 30 天，不能由插件关闭过期。
+
+### 写请求的业务操作名
+
+日志里的「操作内容」是给人看的业务名称，不写接口地址。壳按以下顺序取名：
+
+1. 响应头 `x-std-operation`：值是 `encodeURIComponent(操作名)`，由插件用 `withOperationLog(response, '保存设备')` 标注；
+2. 清单 `scopedActions` 中命中的请求（例如 `PUT /iot/scada-asset/device`）；
+3. 壳的中文兜底（「修改插件数据」等）。
+
+高频只读或已自行记录领域动作的接口用 `skipOperationLog(response)` 标记（头值 `-`），壳不会重复记录。壳解码并取走该头，不会把它返回给浏览器。
+
+```js
+import { skipOperationLog, withOperationLog } from '@zjarlin/plugin-sdk/backend'
+
+if (key === 'PUT device') return withOperationLog(Response.json(saved), '保存设备')
+if (key === 'POST web-serial/samples') return skipOperationLog(Response.json(samples))
+```
 
 ## 制作与部署
 

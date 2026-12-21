@@ -57,7 +57,6 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/system-user-profile-ui` | `system/system-user-profile` | 个人中心固定路由页，装配账号资料、改密和头像操作 | `@zjarlin/system-auth/account/profile`、`@zjarlin/system-user-ui` | ✅ | — |
 | `@zjarlin/system-dict-ui` | `system/system-dict` | 字典领域**能力包**（页面已迁到 `runtime-crud` 的 Avue 资源）：读模型与 `DICT_TYPE`（`@zjarlin/system-dict-ui/dict`）、端口契约与解析（`/shared`、`/dict-data`）、标签组件（`/DictTag.vue`）与取数插件 | `@zjarlin/system-dict-ui/shared`、`/dict`、`/DictTag.vue` | — | — |
 | `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理；**同时承载 `/system/post` 十六个路径 / 十七个「方法 × 路径」**（一读一写两个服务，零手写 SQL，Excel 三条是 404 占位） | `@zjarlin/system-post-ui/shared`（浏览器侧）+ `@zjarlin/system-post-ui/backend`（宿主装配） | — | ✅ |
-| `@zjarlin/system-demo` | `system/system-demo` | 系统管理域演示数据与内存传输，只在 `dataMode=demo` 装配 | `./model.mjs`、`./seeds.mjs` | — | — |
 | `@zjarlin/system-auth` | `system/system-auth` | 浏览器会话、认证编排、账号状态、个人资料、请求策略与 Cordis 认证插件 | `.`、`./session`、`./account`、`./request/transport`、`./permission`、`./di` | ✅ | — |
 | `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | 本包 `shared`（租户/套餐） | ✅ | ✅ |
 | `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | 本包 `shared`（访问/错误/登录/操作日志） | ✅ | ✅ |
@@ -67,7 +66,6 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | 本包 `./shared`、`./di`；为通用上传控件提供 `UploadFileApi` | ✅ | ✅ |
 | `@zjarlin/system-area-ui` | `system/system-area` | 地区树维护 | 本包 `shared`（地区） | — | ✅ |
 | `@zjarlin/system-agent-ui` | `system/system-agent` | **平台 AI 能力的唯一归属**：`components/page-agent` 通用页面助手（两种 OpenAI 协议 + 白名单工具，顶栏入口由本包 `./layout-plugin` 贡献）× `components/ai-agent-chat` 系统域业务聊天面板 | 自身协议实现 | ✅ | — |
-| `@zjarlin/system-llm-ui` | `system/system-llm` | 模型服务商与提示词配置页（`/system/llm/config`）；端点尚未迁移，**未装进宿主** | 本包 `shared`（模型与提示词） | — | ✅ |
 
 ### biz —— 业务域
 
@@ -89,7 +87,7 @@ Studio 只保留公共能力包。依赖方向仍只允许向下 `scada-kernel �
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `frontend/views/**`（`pages.ts` 可选），宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些（含未装进宿主的 `system-llm`） |
+| **页面包** | 有 `frontend/views/**`（`pages.ts` 可选），宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些 |
 | **能力包** | 无 `frontend/views/`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`navigation`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 | **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `frontend/` | `platform-bus`、`platform-http`、`platform-http-contract`（只 `shared/`，浏览器可安全 import）、`platform-wire`（只 `backend/`）、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`grm-db-core`（只 `shared/`：纯类型，浏览器与后端共用）、`flyway-ts`（只 `backend/`：Flyway 引擎与迁移 CLI）、`tgm-ext`（`shared/` + `backend/`：驱动表、连接、端口与 `save` 一族）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |

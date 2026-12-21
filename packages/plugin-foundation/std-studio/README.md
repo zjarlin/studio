@@ -26,9 +26,23 @@ SQLite 现场库用 `bun run db:backup` 生成一致性快照（`VACUUM INTO`，
 
 默认打开 `<壳地址>/#/<页面>` 时，壳从数据库加载已安装的 `.stdplug` 前端和后端。管理员可以把 URL 改成 `<壳地址>/?pluginDev=<本地开发来源>#/<页面>`，例如 `http://192.168.31.252:48120/?pluginDev=http://192.168.31.252:5176#/scada`：壳向该来源的 `/__std-plugin-dev` 读取插件清单和声明的后端路径，只加载该插件及其必需的、已激活的可选依赖（递归展开依赖），用本地 Vite 源码模块替换对应插件，并把该插件的 `/api/plugins/**` 请求转到同一个本地开发服务；其他已激活插件的前端不加载。开发来源必须与壳同主机或位于回环地址；非管理员、无效来源或读取失败时不启用。
 
+## 全局任务（std:jobs）
+
+底座在 `backend/server.ts` 提供 `JobRuntime`（包 `@zjarlin/system-job`）：
+
+- 插件通过 Cordis `ctx.get('std:jobs')` 注册 handler、创建任务、查询快照与取消；
+- 任务快照与输入落在 `platform_cache_entry` 的 `platform-job` / `platform-job-input` 命名空间，
+  快照默认 1 小时、输入默认 30 分钟过期；
+- 生命周期（created / started / succeeded / failed / cancelled）写入操作日志，来源为 `job.owner`；
+- 宿主路由：`GET /api/jobs`、`GET /api/jobs/metrics`、`GET /api/jobs/{id}`、
+  `GET /api/jobs/{id}/stream`（SSE）、`POST /api/jobs/{id}/cancel`；
+- 前端进度组件：`@zjarlin/system-job/frontend/components/JobProgress.vue`（默认导出）。
+
 ## 页面助手与 Pi Agent
 
 顶栏的页面助手默认走 Pi Agent，通过 `POST /api/agent/pi/chat` 建立 SSE，浏览器白名单工具经 `POST /api/agent/pi/tool-result` 回传。页面提示词按租户和路由保存到 `studio_agent_page_prompt`，在面板的「设置」里编辑；读取走 `GET /api/agent/page-prompt`，保存走 `PUT /api/agent/page-prompt`。管理员（含未登录的匿名超管）可修改，普通账号只能读取和使用。
+
+操作日志页通过 `/api/operation-logs/sources` 发现壳与插件分类并分 tab 展示，插件 tab 的标题取插件制品名（`manifest.json` 的 `name`）；壳自动记录所有插件 HTTP 写请求，操作内容优先取插件标注的业务名（`x-std-operation`）或清单 `scopedActions`，不会把接口地址当操作内容；插件可用 SDK 的 `std:operation-log` 注册分类并补充领域写操作。日志默认保留 30 天，部署可用 `STD_OPERATION_LOG_TTL_DAYS`（1–3650）调整，到期后查询不可见并由后台清理，插件不能关闭过期。
 
 壳内的 `PageAgent` 与插件 SDK 的 `std:page-agent` 使用同一个注册表，插件工具才能在顶栏面板中出现。模型凭据优先取租户手工配置，缺失字段可用服务器只读挂载的 `$CODEX_HOME/config.toml` 中当前 `model_provider` 补全；令牌只在后端读取，不进入浏览器或 SQLite。部署可用 `STD_PAGE_AGENT_MODEL` 指定默认模型，页面级配置仍可覆盖；`STD_PUBLIC_ORIGINS` 接受逗号分隔的精确 HTTPS 来源，供反代入口通过同源写请求校验，不能配置路径或通配符。语音按钮要求 HTTPS/localhost，并以 `getUserMedia` 显式申请权限后释放音轨，再交给 Web Speech API。Pi 的内置文件与命令工具始终关闭，只能执行页面注册的浏览器工具和插件后端通过 `std:agent-tools` 注册的领域工具；每轮默认 180 秒、24 次工具调用上限，超限会立即中止会话并返回明确错误。
 

@@ -92,6 +92,13 @@ export class ArtifactRepository {
     return rows[0]
   }
 
+  async findByDigest(id: string, sha256: string): Promise<ArtifactReference | undefined> {
+    const rows = await this.db.query<ArtifactReference>(
+      'SELECT id, version, sha256 FROM runtime_plugin_artifact WHERE id=? AND sha256=? LIMIT 1',
+      [id, sha256])
+    return rows[0]
+  }
+
   async read(id: string, version: string, sha256: string) {
     const [row] = await this.db.query<{archive:Uint8Array}>(`SELECT archive FROM runtime_plugin_artifact
       WHERE id=? AND version=? AND sha256=?`,[id,version,sha256])

@@ -8,7 +8,7 @@
 - `frontend/components/ai-agent-chat/` —— 系统域业务聊天面板（模型配置、知识库、写操作确认）；
 - `frontend/layout/page-agent-contribution.ts` —— 往宿主容器里装注册表 + 顶栏入口。
 
-**不含**：模型/提示词配置**页面**（在 [`@zjarlin/system-llm-ui`](../system-llm)，它与助手是装不装两个独立决定）、
+**不含**：模型/提示词配置**页面**（该页面已删除）、
 聊天流式代理（`ai-agent-chat` 仍走浏览器直连或宿主 `/ai/agent` 契约，不在本包中转）。
 
 **后端半边**（2026-12-12 起）：`backend/` 提供 JVM `/agent/*` 的兼容管理端点

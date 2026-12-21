@@ -220,6 +220,9 @@ function missingConfig(): string[] {
 function apiBase(): string {
   return props.apiBase ?? appConfig.apiBase ?? ''
 }
+function normalizeBaseUrl(value: string): string {
+  return value.trim().replace(/\/+$/, '')
+}
 function hostHeaders(): Record<string, string> {
   if (props.requestHeaders) {
     return { ...props.requestHeaders() }
@@ -765,7 +768,7 @@ async function loadRuntimeSettings() {
       })
     ])
     if (version !== settingsLoadVersion || scope !== sessionScope.value) return
-    config.baseUrl = provider.baseUrl
+    config.baseUrl = normalizeBaseUrl(provider.baseUrl)
     config.apiKey = ''
     config.model = page.modelCode
     invalidateModelOptions()
@@ -785,13 +788,13 @@ async function persistAgentSettings(isCurrent = () => true, signal?: AbortSignal
   if (missing.length > 0) throw new Error(`${t.value.configure}${missing.join(t.value.separator)}`)
   const saved = await saveAgentSettings({
     apiBase: apiBase(),
-    baseUrl: config.baseUrl.trim(),
+    baseUrl: normalizeBaseUrl(config.baseUrl),
     apiKey: config.apiKey.trim(),
     headers: hostHeaders(),
     ...(signal ? { signal } : {})
   })
   if (!isCurrent()) return
-  config.baseUrl = saved.baseUrl
+  config.baseUrl = normalizeBaseUrl(saved.baseUrl)
   config.apiKey = ''
   apiKeyConfigured.value = saved.apiKeyConfigured
   apiKeyMasked.value = saved.apiKeyMasked
@@ -844,15 +847,20 @@ function modelErrorText(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason)
 }
 async function suggestModels(query: string, callback: (items: { value: string }[]) => void) {
-  if (!config.baseUrl.trim() || (!apiKeyConfigured.value && !config.apiKey.trim()) || credentialsDirty.value) {
+  if (!config.baseUrl.trim() || (!apiKeyConfigured.value && !config.apiKey.trim())) {
     modelError.value = t.value.modelsSaveFirst
     callback([])
     return
   }
   try {
+    // 用户已经填好凭据后，聚焦模型字段即可先保存运行时配置；不必再手动点一次保存才能拉模型。
+    if (credentialsDirty.value) await persistAgentSettings()
     const models = await loadModelCatalog()
     const keyword = query.trim().toLowerCase()
-    const filtered = keyword === ''
+    // 聚焦时 Element Plus 会把当前选中值作为 query 传入；此时应展示完整目录，
+    // 只有用户改成了新的筛选词才按包含关系收窄。
+    const selected = config.model.trim().toLowerCase()
+    const filtered = keyword === '' || keyword === selected
       ? models
       : models.filter((model) => model.toLowerCase().includes(keyword))
     modelError.value = models.length === 0 ? t.value.modelsEmpty : ''

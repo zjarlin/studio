@@ -86,9 +86,6 @@
       "@zjarlin/cordis-ext/frontend/*": ["./packages/common/infra/cordis-ext/frontend/*"],
       "@zjarlin/system-dict-ui/shared": ["./packages/system/system-dict/shared/index.ts"],
       "@zjarlin/system-user-ui/shared": ["./packages/system/system-user/shared/index.ts"],
-      "@zjarlin/system-demo/model.mjs": ["./packages/system/system-demo/frontend/model.mjs"],
-      "@zjarlin/system-demo/seeds.mjs": ["./packages/system/system-demo/frontend/seeds.mjs"],
-      "@zjarlin/system-demo/*": ["./packages/system/system-demo/frontend/*"],
       "@zjarlin/system-auth/session": ["./packages/system/system-auth/frontend/session.ts"],
       "@zjarlin/system-auth/account": ["./packages/system/system-auth/frontend/account/account.ts"],
       "@zjarlin/system-auth/account/profile": ["./packages/system/system-auth/frontend/account/profile.ts"],
@@ -263,10 +260,7 @@
     "../node_modules/vite/client.d.ts",
     "packages/common/ui-kit/frontend/types/auto-imports.d.ts",
     "packages/common/ui-kit/frontend/types/global.d.ts",
-    "packages/common/ui-kit/frontend/types/vue-shims.d.ts",
-    // 本视图用根 typescript（非 vue-tsc）跑，需要它补 `*.vue` 的兜底声明；
-    // 放在 studio/types/ 而不是 ui-kit 里，避免被宿主的 tsconfig.pages.json 通配收走。
-    "types/vue-sfc-shims.d.ts"
+    "packages/common/ui-kit/frontend/types/vue-shims.d.ts"
   ],
   "exclude": [
     "**/node_modules",

@@ -49,12 +49,12 @@ export { sessionStorageKey } from '../session.ts'
 const fetcher = (input: string, init: RequestInit): Promise<Response> =>
   (getServiceOptional(HOST_NETWORK_FETCH) ?? globalThis.fetch)(input, init)
 
-/** 演示数据端口按请求惰性解析，允许独立预览不安装系统演示包。 */
+/** 演示数据端口按请求惰性解析，允许独立预览不装配演示数据。 */
 const demoTransport = (): DemoTransport => ({
   request: (method, options) => {
     const transport = getServiceOptional(HOST_DEMO_TRANSPORT)
     if (!transport) {
-      throw new Error('演示模式缺少系统演示传输：宿主需安装 @zjarlin/system-demo')
+      throw new Error('演示模式缺少演示传输：宿主未装配系统演示数据')
     }
     return transport.request(method, options)
   }

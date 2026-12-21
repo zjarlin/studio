@@ -58,6 +58,7 @@ async function fixture() {
     db,
     prompts,
     pi,
+    piConfig,
     controller: new AgentController(prompts, piConfig, engine),
     close: async () => {
       await db.close()
@@ -145,6 +146,55 @@ test('Pi 请求在建立 SSE 前校验，非法请求得到 JSON 400', async () 
     expect(response?.status).toBe(400)
     expect((await response!.json()).message).toContain('消息数量')
   } finally {
+    await f.close()
+  }
+})
+
+
+test('页面助手运行时设置兼容端点保存 Base URL/API Key，并从网关 v1/models 读取自动建议', async () => {
+  const f = await fixture()
+  const originalFetch = globalThis.fetch
+  try {
+    const operator = { tenant: 'tenant-a', user: 'alice', role: 'operator' as const, anonymous: false }
+    const anonymous = { tenant: 'tenant-a', user: 'anonymous', role: 'admin' as const, anonymous: true }
+    const request = (method: string, path: string, body?: unknown, principal = anonymous) => f.controller.handle(
+      new Request(`http://localhost${path}`, {
+        method,
+        ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      }),
+      path,
+      principal,
+    )
+
+    expect((await request('PUT', '/api/agent/settings', {
+      baseUrl: 'https://gateway.example/', apiKey: 'sk-test-1234',
+    }, operator))?.status).toBe(403)
+    const saved = await request('PUT', '/api/agent/settings', {
+      baseUrl: 'https://gateway.example/', apiKey: 'sk-test-1234',
+    })
+    expect(saved?.status).toBe(200)
+    expect(await saved!.json()).toEqual({
+      baseUrl: 'https://gateway.example', apiKeyConfigured: true, apiKeyMasked: '••••1234',
+    })
+    const settings = await request('GET', '/api/agent/settings')
+    expect(await settings!.json()).toEqual({
+      baseUrl: 'https://gateway.example', apiKeyConfigured: true, apiKeyMasked: '••••1234',
+    })
+
+    let requested = ''
+    let authorization = ''
+    globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      requested = String(url)
+      authorization = new Headers(init?.headers).get('authorization') ?? ''
+      return Response.json({ data: [{ id: 'model-b' }, { id: 'model-a' }, { id: 'model-a' }] })
+    }) as typeof fetch
+    const models = await request('GET', '/api/agent/models')
+    expect(models?.status).toBe(200)
+    expect(requested).toBe('https://gateway.example/v1/models')
+    expect(authorization).toBe('Bearer sk-test-1234')
+    expect(await models!.json()).toEqual([{ id: 'model-a' }, { id: 'model-b' }])
+  } finally {
+    globalThis.fetch = originalFetch
     await f.close()
   }
 })

@@ -1,6 +1,31 @@
 import { test, expect } from 'bun:test'
 import { ShellPiRuntime } from '../backend/agent/pi-runtime.ts'
 
+function responsesStream(text: string): Response {
+  const encoder = new TextEncoder()
+  const message = {
+    type: 'message', id: 'msg-test', role: 'assistant', status: 'completed',
+    content: [{ type: 'output_text', text }],
+  }
+  const event = (type: string, value: Record<string, unknown>) =>
+    `event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(event('response.output_item.added', {
+        output_index: 0, item: { type: 'message', id: 'msg-test', role: 'assistant', status: 'in_progress', content: [] },
+      })))
+      controller.enqueue(encoder.encode(event('response.output_text.delta', {
+        output_index: 0, content_index: 0, delta: text,
+      })))
+      controller.enqueue(encoder.encode(event('response.output_item.done', { output_index: 0, item: message })))
+      controller.enqueue(encoder.encode(event('response.completed', {
+        response: { id: 'resp-test', status: 'completed', output: [message] },
+      })))
+      controller.close()
+    },
+  }), { headers: { 'content-type': 'text/event-stream' } })
+}
+
 test('壳通过真实 Pi SDK 调用 OpenAI 兼容上游，并把页面提示词与上下文放进系统提示词', async () => {
   let requestBody: Record<string, any> | undefined
   let requestPath = ''
@@ -10,23 +35,7 @@ test('壳通过真实 Pi SDK 调用 OpenAI 兼容上游，并把页面提示词�
       const url = new URL(request.url)
       requestPath = url.pathname
       requestBody = await request.json() as Record<string, any>
-      const encoder = new TextEncoder()
-      const chunk = (delta: Record<string, unknown>, finish: string | null = null) => `data: ${JSON.stringify({
-        id: 'chatcmpl-test',
-        object: 'chat.completion.chunk',
-        created: 1,
-        model: String(requestBody?.model ?? 'test-model'),
-        choices: [{ index: 0, delta, finish_reason: finish }],
-      })}\n\n`
-      const stream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode(chunk({ role: 'assistant', content: 'pong' })))
-          controller.enqueue(encoder.encode(chunk({}, 'stop')))
-          controller.enqueue(encoder.encode('data: [DONE]\n\n'))
-          controller.close()
-        },
-      })
-      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+      return responsesStream('pong')
     },
   })
   try {
@@ -50,11 +59,11 @@ test('壳通过真实 Pi SDK 调用 OpenAI 兼容上游，并把页面提示词�
     } finally {
       await session.dispose()
     }
-    expect(requestPath).toBe('/v1/chat/completions')
+    expect(requestPath).toBe('/v1/responses')
     expect(requestBody?.model).toBe('host-default-model')
-    const system = requestBody?.messages?.[0]?.content as string
-    expect(system).toContain('只回答当前页面的问题')
-    expect(system).toContain('"/devices"')
+    const input = JSON.stringify(requestBody?.input)
+    expect(input).toContain('只回答当前页面的问题')
+    expect(input).toContain('pageKey')
     expect(requestBody?.tools).toBeUndefined()
   } finally {
     await upstream.stop(true)
@@ -86,25 +95,7 @@ test('租户配置为空时由 Codex 供应商接管，部署默认模型 auto-f
       authorization = request.headers.get('authorization') ?? ''
       const body = await request.json() as Record<string, any>
       model = String(body.model ?? '')
-      const encoder = new TextEncoder()
-      const stream = new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({
-            id: 'chatcmpl-codex',
-            object: 'chat.completion.chunk',
-            created: 1,
-            model,
-            choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }],
-          })}\n\n`))
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({
-            id: 'chatcmpl-codex', object: 'chat.completion.chunk', created: 1, model,
-            choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-          })}\n\n`))
-          controller.enqueue(encoder.encode('data: [DONE]\n\n'))
-          controller.close()
-        },
-      })
-      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+      return responsesStream('ok')
     },
   })
   try {

@@ -51,11 +51,13 @@ test('插件授权跟随注册路由的制品，升级撤回声明或卸载时�
     await market.upload(release('1.0.0',true))
     await market.change(id,'install')
     expect(routes.match('/unrelated/test')?.owner).toBe(id)
+    expect(routes.match('/unrelated/test')?.source).toBe(id)
     expect(market.operatorTargets()).toEqual([{id,name:'测试'}])
     await market.upload(release('1.0.1',false))
     await market.change(id,'install')
     expect(routes.resolve('/unrelated/test')).toBeDefined()
     expect(routes.match('/unrelated/test')?.owner).toBeUndefined()
+    expect(routes.match('/unrelated/test')?.source).toBe(id)
     expect(market.operatorTargets()).toEqual([])
     await market.change(id,'uninstall')
     expect(routes.match('/unrelated/test')).toBeUndefined()
@@ -69,11 +71,11 @@ test('资源跟随版本和启用状态，禁止读取清单和后端入口', as
   await market.start()
   await market.upload(bytes)
   await market.change(id,'install')
-  expect(market.asset(id,row.sha256,'model.glb')).toEqual(strToU8('model'))
-  expect(()=>market.asset(id,row.sha256,'../backend/index.mjs')).toThrow()
-  expect(()=>market.asset(id,'old','model.glb')).toThrow()
+  expect(await market.asset(id,row.sha256,'model.glb')).toEqual(strToU8('model'))
+  await expect(market.asset(id,row.sha256,'../backend/index.mjs')).rejects.toThrow()
+  await expect(market.asset(id,'old','model.glb')).rejects.toThrow()
   await market.change(id,'disable')
-  expect(()=>market.asset(id,row.sha256,'model.glb')).toThrow()
+  await expect(market.asset(id,row.sha256,'model.glb')).rejects.toThrow()
   await market.stop()
   await db.close()
 })
@@ -97,6 +99,30 @@ test('不接受越界路径、错误摘要、入口冒名', async () => {
   const ok = pack('1.0.0')
   expect(() => verifyArtifact(ok.bytes, row, 'test')).toThrow('摘要')
   expect(() => verifyArtifact(ok.bytes, { ...ok.row, version: '2.0.0' }, 'test')).toThrow('不匹配')
+})
+
+test('自动更新后已下发版本的旧内容寻址分块继续可读，停用后停止读取',async()=>{
+  const db = await openDatabase('sqlite::memory:',runtime)
+  const market = new ExternalMarket(new Context(),new ArtifactRepository(db),undefined)
+  const old = pack('1.0.0',false,{'assets/model.glb':strToU8('old')})
+  const next = pack('1.1.0',false,{'assets/model.glb':strToU8('new')})
+  await market.start()
+  await market.upload(old.bytes)
+  await market.change(id,'install')
+  expect(await market.asset(id,old.row.sha256,'model.glb')).toEqual(strToU8('old'))
+  await market.upload(next.bytes)
+  expect(await market.asset(id,next.row.sha256,'model.glb')).toEqual(strToU8('new'))
+  expect(await market.asset(id,old.row.sha256,'model.glb')).toEqual(strToU8('old'))
+  await market.stop()
+
+  // 模拟底座发版重启：旧页面仍持有升级前摘要，也应能懒加载完已下发版本的分包。
+  const restarted = new ExternalMarket(new Context(),new ArtifactRepository(db),undefined)
+  await restarted.start()
+  expect(await restarted.asset(id,old.row.sha256,'model.glb')).toEqual(strToU8('old'))
+  await restarted.change(id,'disable')
+  await expect(restarted.asset(id,old.row.sha256,'model.glb')).rejects.toThrow()
+  await restarted.stop()
+  await db.close()
 })
 
 test('停用跟新与卸载停止跟随',async()=>{
@@ -252,4 +278,36 @@ test('自动更新开关打开后升级，关闭后固定且重启仍生效', as
   expect(safe.list(true)[0]).toMatchObject({ version: '1.3.0', autoUpdate: false })
   await safe.stop()
   await db.close()
+})
+
+test('插件日志来源由制品作用域绑定，不能冒用其他插件 id', async () => {
+  const db = await openDatabase('sqlite::memory:', runtime)
+  const root = new Context()
+  const routes = new PluginRoutes()
+  const registered: Array<{ owner: string; title: string }> = []
+  const recorded: Array<{ owner: string; action: string }> = []
+  root.provide('std:http', { register: (path:string, handle:Parameters<PluginRoutes['register']>[1]) => routes.register(path,handle) })
+  root.provide('std:operation-log', {
+    registerSource(owner:string, source:{title:string}) { registered.push({ owner, title: source.title }); return () => {} },
+    record(owner:string, _principal:unknown, entry:{action:string}) { recorded.push({ owner, action: entry.action }) },
+  })
+  const market = new ExternalMarket(root, new ArtifactRepository(db), false, routes)
+  const bytes = Buffer.from(zipSync({
+    'manifest.json': strToU8(JSON.stringify({ version:'1.0.0', id, name:'测试', publisher:'test', schemaVersion:1, hostApi:1, entry:{ backend:'backend/index.mjs' } })),
+    'backend/index.mjs': strToU8(`export default {name:'different-name',inject:['std:http'],apply(ctx){
+      const log=ctx.get('std:operation-log')
+      ctx.effect(()=>log.registerSource('another-plugin',{title:'测试操作'}))
+      log.record('another-plugin',{tenant:'t',user:'u'},{action:'保存'})
+    }}`),
+  }))
+  try {
+    await market.start()
+    await market.upload(bytes)
+    await market.change(id, 'install')
+    expect(registered).toEqual([{ owner:id, title:'测试操作' }])
+    expect(recorded).toEqual([{ owner:id, action:'保存' }])
+  } finally {
+    await market.stop()
+    await db.close()
+  }
 })

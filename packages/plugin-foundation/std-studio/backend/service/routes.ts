@@ -2,7 +2,7 @@ import type { Login } from './accounts.ts'
 import type { Manifest } from '../model/artifact.ts'
 type RequestPrincipal = Login['principal'] & {readonly actions?:readonly string[]}
 type Handler = (req: Request, principal: RequestPrincipal) => Response | Promise<Response>
-type Route = {handler:Handler;owner?:string;actions?:Manifest['scopedActions']}
+type Route = {handler:Handler;path?:string;owner?:string;actions?:Manifest['scopedActions'];source?:string}
 
 export function scopedPrincipal(principal:Login['principal'],route:Route,grants:string[],requestKey:string):RequestPrincipal {
   if (!route.owner || principal.role!=='viewer') { return principal }
@@ -25,6 +25,7 @@ export function pluginMethodStatus(
     if (method === 'HEAD') return
     if (!['POST','PUT','PATCH','DELETE'].includes(method)) return 405
   } else if (method !== 'POST' && !(path === '/api/accounts' && method === 'PATCH')
+    && !(path === '/api/agent/settings' && method === 'PUT')
     && !(path === '/api/agent/page-prompt' && method === 'PUT')
     && !(path === '/api/agent/pi-config' && method === 'PUT')
     && !(path === '/api/settings' && method === 'PUT')
@@ -39,11 +40,11 @@ export function pluginMethodStatus(
 export class PluginRoutes {
   private readonly handlers = new Map<string, Route>()
 
-  register(path: string, handler: Handler, owner?:string,actions?:Manifest['scopedActions']) {
+  register(path: string, handler: Handler, owner?:string,actions?:Manifest['scopedActions'],source?:string) {
     if (!/^\/[\w-]+(?:\/[\w-]+)*(?:\/\*)?$/.test(path) || this.handlers.has(path)) {
       throw new Error('非法或重复的插件路径')
     }
-    const entry = {handler,owner,actions}
+    const entry = {handler,path,owner,actions,source}
     this.handlers.set(path, entry)
     return () => {
       if (this.handlers.get(path) === entry) { this.handlers.delete(path) }

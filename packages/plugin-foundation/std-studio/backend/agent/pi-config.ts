@@ -7,6 +7,7 @@ export interface PiConfigView {
   readonly baseUrl: string
   readonly model: string
   readonly apiKeyConfigured: boolean
+  readonly apiKeyMasked: string | null
   readonly source: PiConfigSource
 }
 
@@ -54,10 +55,12 @@ export class PiConfigStore {
   /** 安全视图：只读取数据库配置，永不返回明文 API Key。 */
   async view(tenant: string): Promise<PiConfigView> {
     const saved = await this.load(tenant)
+    const apiKey = saved?.apiKey ?? ''
     return {
       baseUrl: saved?.baseUrl ?? '',
       model: saved?.model ?? '',
-      apiKeyConfigured: saved?.apiKey !== undefined && saved.apiKey !== '',
+      apiKeyConfigured: apiKey !== '',
+      apiKeyMasked: apiKey === '' ? null : `••••${apiKey.slice(-4)}`,
       source: saved === undefined ? 'none' : 'saved',
     }
   }
@@ -113,7 +116,7 @@ function provided(patch: PiConfigPatch, key: keyof PiConfigPatch): boolean {
 
 function validateBaseUrl(value: unknown): string {
   if (typeof value !== 'string') throw new PiConfigError('Base URL 必须是字符串')
-  const baseUrl = value.trim()
+  const baseUrl = value.trim().replace(/\/+$/, '')
   if (baseUrl.length > 2048) throw new PiConfigError('Base URL 不能超过 2048 个字符')
   if (baseUrl === '') return ''
   let parsed: URL
@@ -124,6 +127,9 @@ function validateBaseUrl(value: unknown): string {
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new PiConfigError('Base URL 必须是有效的 http 或 https 地址')
+  }
+  if (parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '') {
+    throw new PiConfigError('Base URL 不能包含账号、查询参数或片段')
   }
   return baseUrl
 }

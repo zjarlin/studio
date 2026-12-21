@@ -12,6 +12,7 @@ import {
   markSourceElements,
   sourceLocatorPlugin,
 } from '../../common/infra-ui/element-picker/frontend/vite.ts'
+import vueDevtools from 'vite-plugin-vue-devtools'
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url))
 const workspaceRoot = path.resolve(repoRoot, '../../../..')
@@ -56,14 +57,26 @@ const buildCommit = process.env.STD_BUILD_COMMIT || gitOut('rev-parse --short HE
 const buildTime = process.env.STD_BUILD_TIME || gitOut('log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S') || new Date().toISOString()
 const elementPickerRoot = fileURLToPath(new URL('../../common/infra-ui/element-picker/frontend/', import.meta.url))
 
+/** 读取部署侧提供的编辑器工程路径；没有显式配置时回落到本地开发目录。 */
+function resolveEditorLink(command: string): unknown {
+  const raw = process.env.STD_DEVTOOLS_EDITOR_LINK
+  if (!raw) return command === 'serve' ? devtoolsEditorLink : null
+  try {
+    return JSON.parse(raw) as unknown
+  } catch {
+    console.warn('[devtools] STD_DEVTOOLS_EDITOR_LINK 不是合法 JSON，已跳过编辑器深链配置')
+    return null
+  }
+}
+
 export default defineConfig(({ command }) => ({
   root: 'frontend',
   define: {
     __STD_BUILD_VERSION__: JSON.stringify(buildVersion),
     __STD_BUILD_COMMIT__: JSON.stringify(buildCommit),
     __STD_BUILD_TIME__: JSON.stringify(buildTime),
-    // 编辑器工程路径只注入 dev server；生产产物不能带 CI/构建机路径。
-    __STD_DEVTOOLS_EDITOR_LINK__: JSON.stringify(command === 'serve' ? devtoolsEditorLink : null),
+    // 编辑器工程路径只注入本地开发/调试构建；生产镜像可用 STD_DEVTOOLS_EDITOR_LINK 覆盖。
+    __STD_DEVTOOLS_EDITOR_LINK__: JSON.stringify(resolveEditorLink(command)),
   },
   plugins: [
     vue({
@@ -81,6 +94,7 @@ export default defineConfig(({ command }) => ({
     }),
     vueDevTools(),
     inspectorWorkspacePaths,
+    vueDevtools(),
     UnoCSS({ presets: [presetWind3()] }),
   ],
   resolve: {

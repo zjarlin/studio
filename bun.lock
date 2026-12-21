@@ -1352,25 +1352,6 @@
         "vue",
       ],
     },
-    "packages/system/system-demo": {
-      "name": "@zjarlin/system-demo",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-      },
-      "peerDependencies": {
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/navigation": "workspace:*",
-      },
-      "optionalPeers": [
-        "@zjarlin/config-center",
-        "@zjarlin/cordis-ext",
-        "@zjarlin/http",
-        "@zjarlin/navigation",
-      ],
-    },
     "packages/system/system-dict": {
       "name": "@zjarlin/system-dict-ui",
       "version": "0.1.0",
@@ -1430,26 +1411,6 @@
         "vue": "catalog:peer",
       },
     },
-    "packages/system/system-foundation": {
-      "name": "@zjarlin/system-foundation-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-    },
     "packages/system/system-job": {
       "name": "@zjarlin/system-job",
       "version": "0.1.0",
@@ -1461,23 +1422,6 @@
         "element-plus": "catalog:peer",
         "vue": "catalog:peer",
       },
-    },
-    "packages/system/system-llm": {
-      "name": "@zjarlin/system-llm-ui",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/http",
-        "@zjarlin/ui-foundation",
-      ],
     },
     "packages/system/system-logger": {
       "name": "@zjarlin/system-logger-ui",
@@ -2642,17 +2586,11 @@
 
     "@zjarlin/system-dbx-ui": ["@zjarlin/system-dbx-ui@workspace:packages/system/system-dbx"],
 
-    "@zjarlin/system-demo": ["@zjarlin/system-demo@workspace:packages/system/system-demo"],
-
     "@zjarlin/system-dict-ui": ["@zjarlin/system-dict-ui@workspace:packages/system/system-dict"],
 
     "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:packages/system/system-file"],
 
-    "@zjarlin/system-foundation-ui": ["@zjarlin/system-foundation-ui@workspace:packages/system/system-foundation"],
-
     "@zjarlin/system-job": ["@zjarlin/system-job@workspace:packages/system/system-job"],
-
-    "@zjarlin/system-llm-ui": ["@zjarlin/system-llm-ui@workspace:packages/system/system-llm"],
 
     "@zjarlin/system-logger-ui": ["@zjarlin/system-logger-ui@workspace:packages/system/system-logger"],
 

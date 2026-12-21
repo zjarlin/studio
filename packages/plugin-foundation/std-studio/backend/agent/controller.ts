@@ -4,7 +4,7 @@ import {
   type PiAgentChatEngine,
 } from '@zjarlin/system-agent-ui/backend/pi-agent-core'
 import type { PagePromptStore } from './page-prompts.ts'
-import { PiConfigError, type PiConfigPatch, type PiConfigStore } from './pi-config.ts'
+import { PiConfigError, type PiConfigPatch, type PiConfigStore, type PiConfigView } from './pi-config.ts'
 
 export interface AgentPrincipal {
   readonly tenant: string
@@ -14,19 +14,95 @@ export interface AgentPrincipal {
 }
 
 /** `/api/agent/*` 的宿主适配；页面提示词、SSE 与工具回传语义都复用 Studio 包。 */
+type AgentCredentialConfig = { readonly baseUrl?: string; readonly apiKey?: string }
+
 export class AgentController {
   constructor(
     private readonly prompts: PagePromptStore,
     private readonly piConfig: PiConfigStore,
     private readonly engine: PiAgentChatEngine,
+    private readonly loadCodexConfig?: () => Promise<AgentCredentialConfig | undefined>,
   ) {}
 
   async handle(req: Request, path: string, principal: AgentPrincipal): Promise<Response | undefined> {
+    if (path === '/api/agent/settings') return this.settingsRoute(req, principal)
+    if (path === '/api/agent/models') return this.modelsRoute(req, principal)
     if (path === '/api/agent/page-prompt') return this.pagePrompt(req, principal)
     if (path === '/api/agent/pi-config') return this.piConfigRoute(req, principal)
     if (path === '/api/agent/pi/chat' && req.method === 'POST') return this.chat(req, principal)
     if (path === '/api/agent/pi/tool-result' && req.method === 'POST') return this.toolResult(req, principal)
     return undefined
+  }
+
+  private settingsView(view: PiConfigView) {
+    return {
+      baseUrl: view.baseUrl,
+      apiKeyConfigured: view.apiKeyConfigured,
+      apiKeyMasked: view.apiKeyMasked,
+    }
+  }
+
+  private async settingsRoute(req: Request, principal: AgentPrincipal): Promise<Response> {
+    if (req.method === 'GET') return json(this.settingsView(await this.piConfig.view(principal.tenant)))
+    if (req.method !== 'PUT') return problem(405, '请求方法不支持')
+    if (!(principal.role === 'admin' || principal.anonymous)) {
+      return problem(403, '仅管理员可修改页面助手配置')
+    }
+    const body = await jsonObject(req)
+    if (body instanceof Response) return body
+    const baseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim().replace(/\/+$/, '') : ''
+    if (baseUrl === '') return problem(400, 'Base URL 不能为空')
+    const current = await this.piConfig.view(principal.tenant)
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
+    if (!current.apiKeyConfigured && apiKey === '') return problem(400, '首次保存必须填写 API Key')
+    try {
+      const saved = await this.piConfig.save(principal.tenant, {
+        baseUrl,
+        ...(apiKey === '' ? {} : { apiKey }),
+      }, principal.user)
+      return json(this.settingsView(saved))
+    } catch (error) {
+      if (error instanceof PiConfigError) return problem(400, error.message)
+      return problem(500, '页面助手配置保存失败')
+    }
+  }
+
+  private async modelsRoute(req: Request, principal: AgentPrincipal): Promise<Response> {
+    if (req.method !== 'GET') return problem(405, '请求方法不支持')
+    let saved: AgentCredentialConfig | undefined
+    try {
+      saved = await this.piConfig.load(principal.tenant)
+    } catch {
+      return problem(500, '页面助手配置读取失败')
+    }
+    let codex: AgentCredentialConfig | undefined
+    if (saved?.baseUrl === undefined || saved.apiKey === undefined) {
+      try { codex = await this.loadCodexConfig?.() } catch { codex = undefined }
+    }
+    const baseUrl = saved?.baseUrl?.trim() || codex?.baseUrl?.trim() || ''
+    const apiKey = saved?.apiKey?.trim() || codex?.apiKey?.trim() || ''
+    if (baseUrl === '' || apiKey === '') {
+      return problem(400, '请先保存 Base URL 和 API Key，再读取模型')
+    }
+    try {
+      const endpoint = `${normalizeModelBaseUrl(baseUrl)}/v1/models`
+      const response = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (!response.ok) return problem(502, `读取上游模型失败（HTTP ${response.status}）`)
+      const payload = await response.json() as { data?: unknown }
+      if (!Array.isArray(payload.data)) return problem(502, '上游模型响应缺少 data 数组')
+      const ids = [...new Set(payload.data.flatMap((item) => {
+        const id = item !== null && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string'
+          ? (item as { id: string }).id.trim()
+          : ''
+        return id === '' ? [] : [id]
+      }))].sort((left, right) => left.localeCompare(right))
+      return json(ids.map((id) => ({ id })))
+    } catch {
+      return problem(502, '读取上游模型失败')
+    }
   }
 
   private async pagePrompt(req: Request, principal: AgentPrincipal): Promise<Response> {
@@ -159,4 +235,14 @@ function json(data: unknown, status = 200): Response {
 
 function problem(status: number, message: string): Response {
   return json({ code: status, msg: message, message }, status)
+}
+
+
+function normalizeModelBaseUrl(value: string): string {
+  const normalized = value.trim().replace(/\/+$/, '').replace(/\/v1$/i, '')
+  const parsed = new URL(normalized)
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Base URL 必须是 HTTP 或 HTTPS 地址')
+  }
+  return normalized
 }

@@ -8,6 +8,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Accounts, type Login } from './service/accounts.ts'
 import { systemServices } from './system/index.ts'
+import { Audit } from './system/audit.ts'
+import { CacheJobStore } from './system/job-store.ts'
+import { JobRuntime } from '@zjarlin/system-job/backend'
+import { manifestOperationName, operationHintOf } from './system/operation-hint.ts'
 import { z } from 'zod'
 import { ArtifactRepository } from './service/artifact-repository.ts'
 import { ExternalMarket } from './service/external-market.ts'
@@ -28,6 +32,7 @@ const env = z.object({
   STD_ANONYMOUS_TENANT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('default'),
   STD_PAGE_AGENT_MODEL: z.preprocess(value => value === '' ? undefined : value, z.string().trim().min(1).max(255).optional()),
   STD_PUBLIC_ORIGINS: z.string().default(''),
+  STD_OPERATION_LOG_TTL_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 }).parse(process.env)
 const publicOrigins = env.STD_PUBLIC_ORIGINS.split(',').map(value => value.trim()).filter(Boolean).map(value => {
   const origin = new URL(value).origin
@@ -52,7 +57,35 @@ const root = new Context()
 const db = await openDatabase(env.STD_DATABASE_URL, runtime)
 const databaseTransfer = createDatabaseTransfer(db)
 const repository = new ArtifactRepository(db)
-const system = systemServices(db)
+const audit = new Audit(db, { ttlMs: env.STD_OPERATION_LOG_TTL_DAYS * 86_400_000 })
+await audit.init()
+const jobStore = new CacheJobStore(db)
+const jobLifecycleLabels: Record<string, string> = {
+  created: '已创建',
+  started: '开始执行',
+  succeeded: '执行完成',
+  failed: '执行失败',
+  cancelled: '已取消',
+}
+const jobs = new JobRuntime(jobStore, {
+  onLifecycle: ({ event, job }) => {
+    // 开始事件在快照里已经可见；操作日志只留创建与终态，避免一条任务刷五行。
+    if (event === 'started') return
+    void audit.recordOperation(job.owner, { tenant: job.tenant, user: job.user }, {
+      action: `${job.title}：${jobLifecycleLabels[event] ?? event}`,
+      target: job.id,
+      bizId: job.id,
+      result: event === 'failed' ? 'failure' : 'success',
+      detail: {
+        event,
+        percent: job.percent,
+        stage: job.stage,
+        ...(job.error === undefined ? {} : { error: job.error }),
+      },
+    }).catch((error) => console.warn('任务操作日志写入失败', error))
+  },
+})
+const system = systemServices(db, audit)
 const accounts = new Accounts(db,env.ADMIN_PASSWORD,system)
 const routes = new PluginRoutes()
 const pagePrompts = new PagePromptStore(db)
@@ -74,7 +107,7 @@ const piChat = new PiAgentChatEngine(
   () => agentTools.list(),
   (pageKey, context) => pagePrompts.get(context.tenantId ?? '', pageKey),
 )
-const agentController = new AgentController(pagePrompts, piConfig, piChat)
+const agentController = new AgentController(pagePrompts, piConfig, piChat, codexConfig)
 const userSettings = new UserSettingsStore(db)
 await userSettings.init()
 await root.plugin({ name: 'agent-tools', apply(ctx) {
@@ -86,8 +119,20 @@ await root.plugin({ name: 'database', apply(ctx) {
 await root.plugin({ name: 'http', apply(ctx) {
   ctx.provide('std:http', { register: (path:string,handler:Parameters<PluginRoutes['register']>[1]) => routes.register(path,handler) })
 } })
+await root.plugin({ name: 'operation-log', apply(ctx) {
+  ctx.provide('std:operation-log', {
+    registerSource: (owner:string, source:{title?:string;icon?:string;order?:number}) => audit.registerSource(owner,source),
+    record: (owner:string, principal:Login['principal'], entry:Parameters<Audit['recordOperation']>[2], request?:Request) =>
+      audit.recordOperation(owner,principal,entry,request),
+  })
+} })
+await root.plugin({ name: 'jobs', apply(ctx) {
+  ctx.provide('std:jobs', jobs)
+} })
 const market = new ExternalMarket(root, repository, env.SAFE_MODE === '1',routes)
 await market.start()
+// 操作日志 tab 的标题以插件制品名为准，插件自己注册的标题只作兜底。
+audit.setSourceTitleResolver(id => market.list(true).find(item => item.id === id)?.name)
 const management = await root.plugin(system.plugin)
 if (management.state !== 2) { throw Error('系统管理服务启动失败，请检查数据表权限及插件路由冲突') }
 const sessions = new Map<string, Login & {expiry:number;visitTenant?:string}>()
@@ -103,6 +148,12 @@ setInterval(() => {
     if (expiry <= Date.now()) sessions.delete(key)
   }
 }, 60000)
+const purgeAudit = setInterval(() => {
+  void audit.purgeExpired().catch(() => console.error('审计日志过期清理失败，请检查数据库状态'))
+}, 10 * 60_000)
+const purgeJobs = setInterval(() => {
+  void jobStore.purge().catch(() => console.error('任务过期清理失败，请检查数据库状态'))
+}, 10 * 60_000)
 const js = (body: BodyInit, cors = false) => new Response(body, { headers: {
   'Content-Type':'text/javascript', 'Cache-Control':'no-store',
   ...(cors ? { 'Access-Control-Allow-Origin': '*' } : {}),
@@ -160,9 +211,16 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (file) return js(Bun.file(file), true)
     const sid = new Bun.CookieMap(req.headers.get('cookie') ?? '').get('studio') ?? ''
     const ip = socket.requestIP(req)?.address ?? 'unknown'
-    async function record(kind:'login'|'logout'|'operation', principal:Login['principal']|undefined, status:number) {
+    let auditSource: string | undefined
+    let auditRoute: string | undefined
+    let auditAction: string | undefined
+    async function record(kind:'login'|'logout'|'operation', principal:Login['principal']|undefined, status:number, action?: string) {
       try {
-        await system.audit.record(kind,req,ip,principal,status)
+        await system.audit.record(kind,req,ip,principal,status,kind === 'operation' ? {
+          ...(auditSource ? { source: auditSource } : {}),
+          ...(auditRoute ? { route: auditRoute } : {}),
+          ...((action ?? auditAction) ? { action: action ?? auditAction } : {}),
+        } : undefined)
       } catch {
         console.error('审计日志写入失败，请检查数据库状态和磁盘空间')
       }
@@ -192,6 +250,90 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     const base = session?.principal ?? anonymousPrincipal
     const principal = session?.visitTenant ? {...base,tenant:session.visitTenant} : base
     const admin = principal.role === 'admin'
+    const operationLogRequested = path === '/api/operation-logs/sources' || path.startsWith('/api/operation-logs/')
+    if (operationLogRequested) {
+      if (req.method !== 'GET') return json('方法不支持',405)
+      const permissions = admin ? ['*:*:*'] : await system.rolePermissions.list(principal.role)
+      if (!permissions.includes('*:*:*') && !permissions.includes('system:operate-log:query')) {
+        return json('没有操作日志查看权限',403)
+      }
+    }
+    if (path === '/api/jobs' && req.method === 'GET') {
+      const status = url.searchParams.get('status')?.trim() ?? ''
+      const kind = url.searchParams.get('kind')?.trim() ?? ''
+      const limit = Number(url.searchParams.get('limit') ?? 50)
+      if (status && !['queued','running','succeeded','failed','cancelled'].includes(status)) return json('任务状态不合法', 400)
+      return json({ list: await jobs.list(principal.tenant, {
+        ...(status ? { status: status as never } : {}),
+        ...(kind ? { kind } : {}),
+        ...(Number.isFinite(limit) ? { limit } : {}),
+      }) })
+    }
+    if (path === '/api/jobs/metrics' && req.method === 'GET') {
+      return json(await jobs.metrics(principal.tenant))
+    }
+    if (path.startsWith('/api/jobs/') && req.method === 'GET' && path.endsWith('/stream')) {
+      const id = decodeURIComponent(path.split('/')[3] ?? '')
+      const initial = await jobs.get(principal.tenant, id)
+      if (!initial) return json('任务不存在或已过期', 404)
+      const terminal = (job: { status: string }) => ['succeeded','failed','cancelled'].includes(job.status)
+      const encoder = new TextEncoder()
+      let closed = false
+      const stream = new ReadableStream({
+        start(controller) {
+          const send = (job: typeof initial) => {
+            if (closed) return
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(job)}\n\n`))
+            if (terminal(job)) {
+              closed = true
+              controller.close()
+            }
+          }
+          send(initial)
+          if (closed) return
+          const unsubscribe = jobs.subscribe((job) => {
+            if (job.tenant === principal.tenant && job.id === id) send(job)
+          })
+          const ping = setInterval(() => {
+            if (!closed) controller.enqueue(encoder.encode(': ping\n\n'))
+          }, 15_000)
+          const close = () => {
+            if (closed) return
+            closed = true
+            unsubscribe()
+            clearInterval(ping)
+            try { controller.close() } catch {}
+          }
+          req.signal.addEventListener('abort', close, { once: true })
+        }
+      })
+      return new Response(stream, { headers: {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+      } })
+    }
+    const jobPath = /^\/api\/jobs\/([^/]+)(\/cancel)?$/.exec(path)
+    if (jobPath) {
+      const id = decodeURIComponent(jobPath[1]!)
+      const cancel = jobPath[2] === '/cancel'
+      if (cancel) {
+        if (req.method !== 'POST') return json('方法不支持', 405)
+        if (principal.role === 'viewer') return json('没有取消任务的权限', 403)
+        const cancelled = await jobs.cancel(principal.tenant, id)
+        return json({ cancelled }, cancelled ? 200 : 404)
+      }
+      if (req.method !== 'GET') return json('方法不支持', 405)
+      const job = await jobs.get(principal.tenant, id)
+      return job ? json(job) : json('任务不存在或已过期', 404)
+    }
+    if (path === '/api/operation-logs/sources') {
+      return json({ list: await audit.listSources(principal.tenant) })
+    }
+    const operationLogPage = /^\/api\/operation-logs\/([A-Za-z0-9._-]+)\/page$/.exec(path)
+    if (operationLogPage) {
+      return audit.pageSource(operationLogPage[1]!, principal.tenant, url.searchParams)
+    }
     if (path === '/api/session/tenants') {
       if (!admin) return json('仅管理员可切换租户',403)
       if (req.method !== 'GET') return json('方法不支持',405)
@@ -227,7 +369,12 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     const write = !['GET','HEAD'].includes(req.method)
     try {
       const result = await dispatch()
-      if (write) { await record('operation',principal,result.status) }
+      if (write) {
+        // 插件可在响应头里给出业务操作名；壳取走后不回传给浏览器。
+        const hint = operationHintOf(result)
+        await record('operation',principal,hint?.response.status ?? result.status,hint?.action)
+        return hint?.response ?? result
+      }
       return result
     } catch (error) {
       if (write) { await record('operation',principal,500) }
@@ -312,6 +459,12 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (path.startsWith('/api/plugins/')) {
       const relative = path.slice('/api/plugins'.length)
       const route = routes.match(relative)
+      if (route) {
+        auditSource = route.source ?? route.owner ?? 'shell'
+        auditRoute = route.path ? `/api/plugins${route.path}` : undefined
+        // 插件清单的 scopedActions 已经声明了人类可读操作名，未自定义响应头时优先用它。
+        auditAction = manifestOperationName(route.actions, `${req.method} ${relative}`)
+      }
       let effective = principal
       if (route?.owner && principal.role==='viewer' && await system.roles.enabled('operator')) {
         const grants = await system.pluginRoles.operators(principal.tenant,principal.user)
@@ -340,7 +493,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     const action = /^\/api\/market\/([a-z0-9-]+)\/(install|uninstall|disable|auto-update)$/.exec(path)
     try {
       if (!post && module) {
-        const bytes = new TextEncoder().encode(market.frontend(module[1]!, module[2]!))
+        const bytes = new TextEncoder().encode(await market.frontend(module[1]!, module[2]!))
         const encoded = await encodeImmutable(bytes, req.headers.get('accept-encoding'), `module:${module[1]}:${module[2]}`)
         return new Response(encoded.body, {headers: immutableHeaders({
           'Content-Type': 'text/javascript;charset=utf-8',
@@ -348,7 +501,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       }
       if (!post && asset) {
         const name = asset[3]!
-        const bytes = market.asset(asset[1]!, asset[2]!, name)
+        const bytes = await market.asset(asset[1]!, asset[2]!, name)
         const encoded = await encodeImmutable(bytes, req.headers.get('accept-encoding'), `asset:${asset[1]}:${asset[2]}:${name}`)
         const type = name.endsWith('.wasm') ? 'application/wasm'
           : name.endsWith('.glb') ? 'model/gltf-binary'
@@ -413,6 +566,8 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
   },
 })
 process.once('SIGTERM',async () => {
+  clearInterval(purgeAudit)
+  clearInterval(purgeJobs)
   await server.stop(true)
   await market.stop()
   await management.dispose()
