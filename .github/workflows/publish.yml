@@ -3,13 +3,14 @@
 #   element-picker-v0.2.0 → packages/common/infra-ui/element-picker
 #   aspectt-v0.1.2        → packages/common/infra/aspectt
 #   plugin-sdk-v0.1.6     → packages/plugin-foundation/std-plugin-sdk
+#   opensky-v0.1.2        → packages/common/infra/opensky
 #
 # 注意：本文件会被 GitLab → GitHub 的 push mirror 同步到 zjarlin/studio。
 name: Publish
 
 on:
   push:
-    tags: ["element-picker-v*", "aspectt-v*", "plugin-sdk-v*"]
+    tags: ["element-picker-v*", "aspectt-v*", "opensky-v*", "plugin-sdk-v*"]
   workflow_dispatch:
     inputs:
       package:
@@ -53,6 +54,7 @@ jobs:
             case "$ref" in
               element-picker-v*) pkg="packages/common/infra-ui/element-picker"; prefix="element-picker" ;;
               aspectt-v*) pkg="packages/common/infra/aspectt"; prefix="aspectt" ;;
+              opensky-v*) pkg="packages/common/infra/opensky"; prefix="opensky" ;;
               plugin-sdk-v*) pkg="packages/plugin-foundation/std-plugin-sdk"; prefix="plugin-sdk" ;;
               *) echo "未知 tag: $ref"; exit 1 ;;
             esac

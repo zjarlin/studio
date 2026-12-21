@@ -1,6 +1,6 @@
 {
   "name": "@zjarlin/opensky",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "OpenSky 桌面操控基础包：动作契约、安全分类、兼容网关、MIT 桌面运行期与 Electron 桥接文本。",
   "license": "Apache-2.0",
@@ -38,5 +38,14 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zjarlin/studio.git",
+    "directory": "packages/common/infra/opensky"
+  },
+  "homepage": "https://github.com/zjarlin/studio/tree/main/packages/common/infra/opensky#readme",
+  "bugs": {
+    "url": "https://github.com/zjarlin/studio/issues"
   }
 }
