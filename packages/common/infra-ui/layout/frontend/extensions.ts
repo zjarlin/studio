@@ -20,7 +20,7 @@ import { HeaderContribution } from '@zjarlin/ui-ports/host/header'
 import type { NavigationItem, NavigationMove } from '@zjarlin/navigation/menu'
 import type { Component } from 'vue'
 
-export { MENU_ITEMS, OPEN_SETTINGS } from '../../shared/index.ts'
+export { MENU_ITEMS, OPEN_SETTINGS } from '../shared/index.ts'
 
 /**
  * 业务布局插件的最小公共入口类型（就是 Cordis 的对象插件）。
