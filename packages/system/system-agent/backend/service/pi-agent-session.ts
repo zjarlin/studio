@@ -29,6 +29,8 @@ export interface PiAgentSessionConfig {
   readonly context?: unknown
   readonly tools?: readonly PiAgentTool[]
   readonly thinkingLevel?: 'off' | 'low' | 'medium' | 'high'
+  /** OpenAI 兼容网关的 wire API；缺省优先使用 Responses。 */
+  readonly protocol?: 'responses' | 'chat-completions'
   /** 工作目录；默认使用临时目录，不暴露真实项目目录。 */
   readonly cwd?: string
   /** 单轮总运行时限；默认 180 秒，超时后中止模型与全部工具。 */
@@ -111,6 +113,7 @@ export async function createPiAgentSession(
   const maxToolCalls = boundedInteger(config.maxToolCalls, DEFAULT_MAX_TOOL_CALLS, 256, '工具调用上限')
 
   const baseUrl = normalizeBaseUrl(config.baseUrl)
+  const protocol = config.protocol ?? 'responses'
   const modelId = config.model.trim()
   if (modelId === '') throw new Error('Pi 会话缺少模型标识')
   const agentDir = await mkdtemp(path.join(tmpdir(), 'zjarlin-pi-agent-'))
@@ -121,7 +124,7 @@ export async function createPiAgentSession(
       providers: {
         [PROVIDER]: {
           baseUrl,
-          api: 'openai-completions',
+          api: protocol === 'responses' ? 'openai-responses' : 'openai-completions',
           // 真实 Key 不进文件：ModelRuntime 用 setRuntimeApiKey 注入。
           apiKey: 'runtime',
           models: [{ id: modelId, input: ['text', 'image'] }],

@@ -89,6 +89,7 @@ test('Pi 会话禁用内置工具，只有白名单工具可执行', async () =>
   assert.equal(models.providers.studio.apiKey, 'runtime')
   assert.equal(models.providers.studio.models[0].id, 'demo-model')
   assert.deepEqual(models.providers.studio.models[0].input, ['text', 'image'])
+  assert.equal(models.providers.studio.api, 'openai-responses')
 
   const chunks = []
   const text = await handle.prompt('查看公告', { onText: (delta) => chunks.push(delta) })

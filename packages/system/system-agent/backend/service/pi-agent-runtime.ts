@@ -26,6 +26,8 @@ export interface PiAgentOpenRequest {
   readonly context?: unknown
   readonly tools?: readonly PiAgentTool[]
   readonly thinkingLevel?: 'off' | 'low' | 'medium' | 'high'
+  /** 运行时 wire API；页面助手缺省使用 Responses。 */
+  readonly protocol?: 'responses' | 'chat-completions'
 }
 
 type PiAgentSessionOpener = (config: PiAgentSessionConfig) => Promise<PiAgentSessionHandle>
@@ -65,6 +67,7 @@ export class PiAgentRuntime {
       ...(request.context === undefined ? {} : { context: request.context }),
       ...(request.tools === undefined ? {} : { tools: request.tools }),
       ...(request.thinkingLevel === undefined ? {} : { thinkingLevel: request.thinkingLevel }),
+      ...(request.protocol === undefined ? {} : { protocol: request.protocol }),
     })
   }
 

@@ -138,7 +138,8 @@ try {
 - `PiAgentRuntime.open()` 每次从 `platform_agent_provider_settings` 读取页面助手运行时设置：
   Base URL、加密 API Key 由 `GET/PUT /agent/settings` 写入，保存后下一轮立即生效。代码、`.env` 和配置中心
   不再保留 `PI_*` 第二份配置，也不硬编码默认 Base URL；模型优先级为请求的 `model` >
-  `agentCode` 定义的 `modelCode`。
+  `agentCode` 定义的 `modelCode`。默认 wire API 为 `openai-responses`，调用网关 `/v1/responses`；
+  仅显式传入 `protocol: 'chat-completions'` 时才退回 `/v1/chat/completions`。
 - 页面助手设置只要求填写 Base URL 与 API Key，API Key 保存后只回传遮罩并在输入框留空表示保持旧值；
   模型留空时从运行时 `/agent/models` 的上游目录读取。设置里不再出现「Pi 底座」或协议下拉框。
 - 页面提示词、上下文与白名单工具由调用方传入。骨架运行时内置的 `read/bash/edit/write` **始终关闭**
