@@ -70,11 +70,6 @@ const GROUP_DEFINITIONS: readonly (ConfigCenterGroupDefinition & { readonly id: 
     prefixes: ['IOT_', 'PLC_', 'WORKER_'],
   },
   {
-    id: 'pi',
-    label: '智能体 / Pi',
-    prefixes: ['PI_'],
-  },
-  {
     id: 'desktop',
     label: '桌面端安装包',
     prefixes: ['DESKTOP_INSTALLER_'],

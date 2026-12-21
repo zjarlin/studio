@@ -10,8 +10,8 @@ html:root {
   --left-menu-text-color: var(--el-text-color-regular);
   --left-menu-text-active-color: var(--el-color-primary);
   --left-menu-collapse-bg-active-color: var(--el-color-primary-light-9);
-  --top-icon-button-width: 34px;
-  --top-icon-font-size: 18px;
+  --top-icon-button-width: 28px;
+  --top-icon-font-size: 16px;
   --transition-time-02: 0s;
   --tags-view-height: 40px;
   --panel-bg-color: var(--el-bg-color);
@@ -23,7 +23,7 @@ html:root {
   --layout-columns-sidebar-width: 280px;
   --layout-columns-collapsed-width: 72px;
   --layout-menu-rail-width: 72px;
-  --layout-header-gap: 24px;
+  --layout-header-gap: 16px;
 }
 html:not(.dark) {
   --el-color-primary: #2876ef;
@@ -67,10 +67,10 @@ body {
   .icon-button {
     display: grid;
     place-items: center;
-    border-radius: 5px;
-    width: 34px;
-    height: 34px;
-    font-size: 18px;
+    border-radius: 6px;
+    width: var(--top-icon-button-width, 28px);
+    height: var(--top-icon-button-width, 28px);
+    font-size: var(--top-icon-font-size, 16px);
   }
   .icon-button:hover {
     color: var(--el-color-primary);
@@ -135,14 +135,32 @@ body {
   }
   .app-header {
     /* 共享菜单用 top-tool-height 决定横向菜单高度，必须与顶栏实际高度一致。 */
-    --top-tool-height: 56px;
-    --top-icon-button-width: 34px;
-    min-height: 56px;
+    --top-tool-height: 40px;
+    --top-icon-button-width: 28px;
+    --top-icon-font-size: 16px;
+    --layout-header-gap: 12px;
+    height: var(--top-tool-height);
+    min-height: var(--top-tool-height);
     color: var(--el-text-color-regular);
-    gap: 24px;
-    padding: 0 18px;
-    background: var(--el-bg-color);
+    gap: 12px;
+    padding: 0 12px;
+    background: color-mix(in srgb, var(--el-bg-color) 96%, var(--el-bg-color-page));
     border-bottom: 1px solid var(--el-border-color-lighter);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  }
+  .app-header .header-navigation > .app-brand {
+    --app-mark-size: 28px;
+    height: 100%;
+    gap: 7px;
+    padding: 0 10px 0 2px;
+    font-size: 14px;
+  }
+  .app-header .header-navigation > .app-brand::after {
+    content: '';
+    width: 1px;
+    height: 18px;
+    margin-left: 4px;
+    background: var(--el-border-color-lighter);
   }
   .studio-shell .app-sidebar {
     position: static;
@@ -196,6 +214,47 @@ body {
   }
   .studio-shell .navigation-menu .el-menu-item.is-active {
     background: var(--el-fill-color);
+  }
+  .app-header .navigation-menu .el-menu--horizontal {
+    --el-menu-horizontal-height: var(--top-tool-height);
+  }
+  .app-header .navigation-menu .el-menu--horizontal > :is(.el-menu-item, .el-sub-menu > .el-sub-menu__title) {
+    position: relative;
+    isolation: isolate;
+    height: var(--top-tool-height);
+    padding-inline: 14px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: var(--top-tool-height);
+    transition:
+      transform 120ms ease,
+      color 120ms ease,
+      background 120ms ease;
+  }
+  .app-header .navigation-menu .el-menu-item.is-active,
+  .app-header .navigation-menu .el-sub-menu.is-active > .el-sub-menu__title {
+    transform: translateY(1px);
+    border-bottom-color: transparent;
+    background: transparent;
+    color: var(--el-color-primary);
+    font-weight: 600;
+  }
+  .app-header .navigation-menu .el-menu-item.is-active::before,
+  .app-header .navigation-menu .el-sub-menu.is-active > .el-sub-menu__title::before {
+    content: '';
+    position: absolute;
+    inset: 4px 2px;
+    z-index: -1;
+    border-radius: 6px;
+    background: linear-gradient(
+      180deg,
+      var(--el-color-primary-light-8) 0%,
+      var(--el-color-primary-light-9) 100%
+    );
+    box-shadow:
+      inset 0 2px 4px rgba(31, 45, 61, 0.24),
+      inset 0 0 0 1px var(--el-color-primary-light-7),
+      0 0 0 1px var(--el-bg-color);
   }
   .account {
     font-size: 14px;
@@ -370,6 +429,8 @@ body {
   }
   @media (max-width: 700px) {
     .app-header {
+      height: auto;
+      min-height: 48px;
       padding-top: 8px;
     }
     .account {

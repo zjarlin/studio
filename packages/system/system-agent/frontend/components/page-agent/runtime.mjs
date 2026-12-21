@@ -116,7 +116,24 @@ export async function runAgent({ config, history, getInstructions, tools, signal
   endpoint(config.baseUrl, config.protocol)
   let toolCount = 0
   const responses = config.protocol === 'responses'
-  const input = history.map(message => ({ role: message.role, content: message.content }))
+  const input = history.map(message => {
+    const images = Array.isArray(message.images)
+      ? message.images.filter(image => image && typeof image.dataUrl === 'string' && image.dataUrl.startsWith('data:image/'))
+      : []
+    if (message.role !== 'user' || images.length === 0) return { role: message.role, content: message.content }
+    return {
+      role: message.role,
+      content: responses
+        ? [
+            { type: 'input_text', text: message.content },
+            ...images.map(image => ({ type: 'input_image', image_url: image.dataUrl })),
+          ]
+        : [
+            { type: 'text', text: message.content },
+            ...images.map(image => ({ type: 'image_url', image_url: { url: image.dataUrl } })),
+          ],
+    }
+  })
   const declarations = tools.map(({ name, description, parameters }) => responses
     ? { type: 'function', name, description, parameters, strict: false }
     : { type: 'function', function: { name, description, parameters, strict: false } })

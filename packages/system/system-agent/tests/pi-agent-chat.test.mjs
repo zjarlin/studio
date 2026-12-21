@@ -165,3 +165,71 @@ test('请求体校验：缺用户消息、非法工具名、超长内容直接 4
     tools: [{ name: 'bad name', description: '', parameters: {} }],
   }), /工具名无效/)
 })
+
+test('Pi 聊天把文件引用写入模型上下文，并把图片作为视觉输入传给会话', async () => {
+  let promptText
+  let promptOptions
+  const runtime = {
+    async open() {
+      return {
+        async prompt(text, options) {
+          promptText = text
+          promptOptions = options
+          return '已收到'
+        },
+        async dispose() {},
+      }
+    },
+  }
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9ZQmcAAAAASUVORK5CYII='
+  const message = {
+    role: 'user',
+    content: '看下模型和截图',
+    attachments: [
+      {
+        id: 'file-1', name: 'machine.glb', mimeType: 'model/gltf-binary', size: 2048, kind: 'file',
+        fileId: '17', url: '/infra/file/content/17', summary: '{"type":"glb","counts":{"meshes":2}}',
+      },
+      {
+        id: 'image-1', name: 'screen.png', mimeType: 'image/png', size: 68, kind: 'image',
+        dataUrl: `data:image/png;base64,${png}`,
+      },
+    ],
+  }
+  const service = new PiAgentChatService(runtime)
+  const sink = { text: () => {}, toolCall: () => {}, done: () => {}, error: () => {} }
+  await service.start('user:1', {
+    runId: 'attachment-run', pageKey: 'scene', messages: [message], tools: [],
+  }, sink)
+  assert.match(promptText, /"fileId": "17"/)
+  assert.match(promptText, /"summary": "\{\\"type\\":\\"glb\\"/)
+  assert.deepEqual(promptOptions.images, [{ mimeType: 'image/png', data: png }])
+})
+
+test('Pi 请求体只允许受支持图片内联，其他附件必须保留文件引用边界', () => {
+  const parsed = parsePiChatRequest({
+    runId: 'r', pageKey: 'p', tools: [], messages: [{
+      role: 'user', content: '', attachments: [{
+        id: 'file-1', name: 'machine.glb', mimeType: 'model/gltf-binary', size: 42, kind: 'file',
+        fileId: '9', url: '/infra/file/content/9', summary: '{"type":"glb"}',
+      }],
+    }],
+  })
+  assert.equal(parsed.messages[0].attachments[0].fileId, '9')
+  assert.throws(() => parsePiChatRequest({
+    runId: 'r', pageKey: 'p', messages: [{
+      role: 'user', content: 'hi', attachments: [{
+        id: 'file-1', name: 'x.glb', mimeType: 'model/gltf-binary', size: 3, kind: 'file',
+        dataUrl: 'data:model/gltf-binary;base64,AAAA',
+      }],
+    }],
+  }), /只有图片可以内联发送/)
+  assert.throws(() => parsePiChatRequest({
+    runId: 'r', pageKey: 'p', messages: [{
+      role: 'user', content: 'hi', attachments: [{
+        id: 'image-1', name: 'fake.png', mimeType: 'image/png', size: 3, kind: 'image',
+        dataUrl: 'data:image/png;base64,QUJD',
+      }],
+    }],
+  }), /图片内容无效/)
+})

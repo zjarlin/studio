@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { loadPagePrompt, runPiAgent, savePagePrompt } from '../frontend/components/page-agent/pi-transport.mjs'
+import { loadAgentModels, loadAgentSettings, loadPagePrompt, runPiAgent, saveAgentSettings, savePagePrompt } from '../frontend/components/page-agent/pi-transport.mjs'
 
 function streamOf(frames) {
   const encoder = new TextEncoder()
@@ -123,4 +123,46 @@ test('页面级提示词加载/保存走 /agent/page-prompt，模型为空时不
   assert.equal(saved.prompt, '新提示词')
   assert.equal(calls[1].init.method, 'PUT')
   assert.deepEqual(JSON.parse(calls[1].init.body), { pageKey: 'notice', prompt: '新提示词' })
+})
+
+test('Pi 通道原样提交附件，并保留空文本的附件消息', async () => {
+  let requestBody
+  const attachments = [{
+    id: 'file-1', name: 'machine.glb', mimeType: 'model/gltf-binary', size: 42, kind: 'file',
+    fileId: '9', url: '/infra/file/content/9', summary: '{"meshes":2}',
+  }]
+  await runPiAgent({
+    apiBase: '', runId: 'r', pageKey: 'p', prompt: '', context: undefined,
+    messages: [{ role: 'user', content: '', attachments }], tools: [], onToolCall: () => {},
+    fetchImpl: async (_url, init) => {
+      requestBody = JSON.parse(init.body)
+      return new Response(streamOf([{ event: 'done', data: { text: 'OK' } }]), { status: 200 })
+    },
+  })
+  assert.deepEqual(requestBody.messages, [{ role: 'user', content: '', attachments }])
+})
+
+
+test('页面助手运行时设置读取与保存走 /agent/settings，已保存的 Key 留空时不重发', async () => {
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    if (String(url).endsWith('/agent/models')) return Response.json([{ id: 'model-a' }])
+    return Response.json((init?.method ?? 'GET') === 'GET'
+      ? { baseUrl: 'https://runtime.example', apiKeyConfigured: true, apiKeyMasked: '••••1234' }
+      : { baseUrl: 'https://runtime.example/v2', apiKeyConfigured: true, apiKeyMasked: '••••1234' })
+  }
+  const loaded = await loadAgentSettings({
+    apiBase: '/admin-api', headers: { Authorization: 'Bearer token' }, fetchImpl,
+  })
+  assert.equal(loaded.baseUrl, 'https://runtime.example')
+  assert.equal(loaded.apiKeyConfigured, true)
+  const models = await loadAgentModels({ apiBase: '/admin-api', headers: {}, fetchImpl })
+  assert.deepEqual(models, [{ id: 'model-a' }])
+  await saveAgentSettings({ apiBase: '/admin-api', baseUrl: 'https://runtime.example/v2', apiKey: '', fetchImpl })
+  assert.equal(calls[0].url, '/admin-api/agent/settings')
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer token')
+  assert.equal(calls[1].url, '/admin-api/agent/models')
+  assert.equal(calls[2].init.method, 'PUT')
+  assert.deepEqual(JSON.parse(calls[2].init.body), { baseUrl: 'https://runtime.example/v2' })
 })

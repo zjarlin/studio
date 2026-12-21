@@ -98,21 +98,3 @@ test('敏感键按 _ 分段判定：中间出现敏感词也遮罩，布尔开�
     assert.equal(isSensitiveKey(key), false, key)
   }
 })
-
-test('Pi 配置归入「智能体 / Pi」组，API Key 按敏感键遮罩但不是引导期键', () => {
-  assert.equal(configCenterGroupIdOf('PI_BASE_URL'), 'pi')
-  assert.equal(configCenterGroupIdOf('PI_API_KEY'), 'pi')
-  assert.equal(configCenterGroupIdOf('PI_MODEL'), 'pi')
-  assert.equal(groupLabelOf('PI_MODEL'), '智能体 / Pi')
-  assert.equal(isSensitiveKey('PI_API_KEY'), true)
-  assert.equal(isBootstrapOnlyKey('PI_API_KEY'), false)
-  assert.deepEqual(
-    idsOf(groupConfigCenterEntries([
-      entry('PI_BASE_URL'),
-      entry('PI_API_KEY'),
-      entry('PI_MODEL'),
-      entry('TUNNEL_AGENT_URL'),
-    ])),
-    ['pi', 'tunnel'],
-  )
-})

@@ -52,7 +52,7 @@ interface Bindings {
 export class AgentStore {
   constructor(@inject(GRM_DB) private readonly db: AgentDb) {}
 
-  /** 当前服务商设置；没有行时返回 `null`（设置页仍要显示默认 Base URL）。 */
+  /** 当前运行时服务商设置；没有行时返回 `null`，由页面助手设置要求用户填写。 */
   async settings(): Promise<AgentProviderSettingsRow | null> {
     return this.findSettings(this.db.query.bind(this.db))
   }

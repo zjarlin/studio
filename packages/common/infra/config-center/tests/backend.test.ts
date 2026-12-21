@@ -134,12 +134,12 @@ test('敏感键留空保存时不发送 value，由后端保留旧值；显式�
   } as RequestClient
   const service = new HttpConfigCenterManagementServiceImpl(request)
   const kept = await service.save({
-    id: '12', key: 'PI_API_KEY', description: 'Pi 模型 API Key',
+    id: '12', key: 'EXAMPLE_API_KEY', description: '示例服务 API Key',
   })
-  expect(kept).toMatchObject({ id: '12', key: 'PI_API_KEY' })
+  expect(kept).toMatchObject({ id: '12', key: 'EXAMPLE_API_KEY' })
   expect(requests[0]?.data).not.toHaveProperty('value')
-  expect(requests[0]?.data).toMatchObject({ key: 'PI_API_KEY', remark: 'Pi 模型 API Key', visible: true })
+  expect(requests[0]?.data).toMatchObject({ key: 'EXAMPLE_API_KEY', remark: '示例服务 API Key', visible: true })
 
-  await service.save({ id: '12', key: 'PI_API_KEY', value: 'sk-new', description: '' })
+  await service.save({ id: '12', key: 'EXAMPLE_API_KEY', value: 'sk-new', description: '' })
   expect(requests[1]?.data).toMatchObject({ value: 'sk-new' })
 })

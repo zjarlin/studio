@@ -9,7 +9,7 @@ import type { MarketService, PluginVersion } from './index'
 import { iconFor } from '../layout/menuIcons'
 import MarketGraph from './MarketGraph.vue'
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
-const { data, busy, refresh, versions, activateVersion, loader } = service<MarketService>('std:market')
+const { data, busy, refresh, versions, activateVersion, setAutoUpdate, loader } = service<MarketService>('std:market')
 const route = useRoute()
 const router = useRouter()
 const localTerm = ref('')
@@ -134,6 +134,16 @@ async function switchVersion(item: Item, version: PluginVersion) {
   await activateVersion(item.id, version.version, version.sha256)
   await loadHistory(item.id)
 }
+async function onAutoUpdate(item: Item, value: boolean | string | number) {
+  const enabled = value === true
+  if (!item.installed || busy.value || enabled === item.autoUpdate) return
+  const text = enabled
+    ? `打开后，「${item.name}」会切到已入库的最新版本，之后上传也会自动更新。`
+    : `关闭后，「${item.name}」固定在 v${item.version}，新上传的制品不会自动替换。`
+  if (!(await confirm(text, enabled ? '打开自动更新' : '关闭自动更新'))) return
+  await setAutoUpdate(item.id, enabled)
+  if (focused.value === item.id) await loadHistory(item.id)
+}
 async function upload() {
   const archive = file.value?.files?.[0]
   if (!archive || !file.value) {
@@ -230,6 +240,7 @@ async function upload() {
     :safe="data?.safe ?? false"
     :errors="errors"
     @action="action"
+    @auto-update="onAutoUpdate"
   />
   <div v-else id="rows" :class="{ list }">
     <article v-for="item in results" :key="item.id" class="plugin">
@@ -239,6 +250,20 @@ async function upload() {
           {{ item.name }}
         </button>
         <ElTag size="small" type="info" effect="light" disable-transitions>v{{ item.version }}</ElTag>
+        <label
+          v-if="item.installed"
+          class="ml-auto inline-flex items-center gap-1.5 text-xs text-[var(--el-text-color-secondary)]"
+          :title="item.autoUpdate ? '上传新版本后自动切换' : '已固定当前版本'"
+        >
+          <span>自动更新</span>
+          <ElSwitch
+            size="small"
+            :model-value="item.autoUpdate"
+            :disabled="busy || data?.safe"
+            :aria-label="'自动更新 ' + item.name"
+            @change="(value) => onAutoUpdate(item, value)"
+          />
+        </label>
       </div>
       <p :class="{ problem: errorOf(item) }">{{ errorOf(item) || item.description || item.id }}</p>
       <span class="state" :class="{ running: item.active, problem: errorOf(item) }">{{ status(item) }}</span>
@@ -288,6 +313,20 @@ async function upload() {
         </div>
       </section>
       <section class="mt-5">
+        <div class="mb-3 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h4 class="m-0">自动更新</h4>
+            <small class="text-[var(--el-text-color-secondary)]">打开后上传新版本会自动切换；关闭则固定当前版本。</small>
+          </div>
+          <ElSwitch
+            v-if="detail.installed"
+            :model-value="detail.autoUpdate"
+            :disabled="busy || data?.safe"
+            :aria-label="'自动更新 ' + detail.name"
+            @change="(value) => detail && onAutoUpdate(detail, value)"
+          />
+          <small v-else class="shrink-0 text-[var(--el-text-color-secondary)]">安装后可设置</small>
+        </div>
         <div class="flex items-center justify-between mb-2">
           <h4 class="m-0">历史版本</h4>
           <small v-if="historyBusy" class="text-[var(--el-text-color-secondary)]">加载中…</small>
@@ -306,7 +345,7 @@ async function upload() {
               <ElTag size="small" effect="plain">{{ version.source }}</ElTag>
             </div>
             <small class="block mt-1 text-[var(--el-text-color-secondary)]">
-              {{ version.sha256.slice(0, 12) }} · {{ version.autoUpdate ? '自动更新' : '固定版本' }}
+              {{ version.sha256.slice(0, 12) }}
             </small>
           </div>
           <ElButton

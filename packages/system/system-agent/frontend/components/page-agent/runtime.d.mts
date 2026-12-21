@@ -8,7 +8,7 @@ export function createRegistry(onChange?: () => void): {
 export function endpoint(baseUrl: string, protocol: string): string
 export function runAgent(options: {
   config: { baseUrl: string; apiKey: string; model: string; protocol: string }
-  history: { role: string; content: string }[]
+  history: { role: string; content: string; images?: { mimeType: string; dataUrl: string }[] }[]
   getInstructions: () => string
   tools: PageAgentTool[]
   signal: AbortSignal

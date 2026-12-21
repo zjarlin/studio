@@ -14,7 +14,7 @@
 它负责三件事：
 
 1. **通用页面对话 UI**（底部胶囊 / 顶栏按钮 + 紧凑指令条面板，非模态，不遮断页面操作）；
-2. **OpenAI 两种协议的 SSE 流式与工具续轮**（Chat Completions / Responses）；
+2. **经宿主运行期的 SSE 流式与白名单工具续轮**；
 3. **页面能力的注册与生命周期**（进入页面注册、离开页面撤销、目标切换即中断清空）。
 
 它**不**负责：业务上下文怎么筛选、工具怎么实现、谁能用哪个工具 —— 这些一律由宿主决定。
@@ -29,8 +29,7 @@ DevTools；`header` 把入口排进宿主顶栏（管理后台壳里紧贴头像
 （底部抽屉形态，不再贴着被点击的图标展开）。两者共用同一面板，非模态、不遮断页面操作；Deep Chat
 仅在首次展开时懒加载。面板采用 OpenSky 风格的紧凑指令条视觉；普通 Web 壳没有系统控制权限，
 只有 `std-plugin-desktop-installer` 生成的 Electron 壳通过显式同意的本地桥接入 `@zjarlin/opensky` 的 MIT 桌面内核，
-提供实时主屏画面、鼠标键盘控制与虚拟指针。支持 Chat Completions / Responses、
-当前页面提示词、最新上下文与白名单工具多轮调用（最多 8 轮）。
+提供实时主屏画面、鼠标键盘控制与虚拟指针。支持当前页面提示词、最新上下文与白名单工具多轮调用。
 
 ## 公开入口（导出清单）
 
@@ -82,11 +81,9 @@ ctx.di.contribute(LayoutHeaderAgentContribution, new PageAgentHeaderContribution
 | `title` / `placeholder` | 否   | 覆盖默认文案                                                                |
 | `context`               | 否   | 当前页面上下文，宿主明确筛选后传入                                          |
 | `prompt`                | 否   | 页面级默认提示词                                                            |
-| `agentCode`             | 否   | Pi 模式下复用的智能体定义 code（读取其模型与 instructions）                  |
-| `apiBase`               | 否   | 宿主 API 前缀；省略时读配置中心的 `apiBase`                                  |
+| `agentCode`             | 否   | 复用的智能体定义 code（读取其模型与 instructions）                            |
+| `apiBase`               | 否   | 宿主 API 前缀；省略时读运行时 `apiBase`                                     |
 | `requestHeaders`        | 否   | 返回附加请求头的函数；提供后不再读取平台认证端口，Cookie 宿主可返回空对象   |
-| `defaultProtocol`       | 否   | `responses`（默认）或 `pi`；身份变化时恢复此值                              |
-| `modelOptional`         | 否   | Pi 模式后端已有默认模型时允许页面模型留空                                   |
 | `locale`                | 否   | `zh`（默认）/ `en`                                                          |
 | `placement`             | 否   | `bottom`（默认）/ `header`                                                  |
 | `panelPosition`         | 否   | 顶栏形态面板位置：`top`（默认）/ `bottom`；设置中心可按用户偏好切换          |
@@ -145,9 +142,12 @@ usePageAgent({
 `usePageAgent` 自动注册、KeepAlive 激活/停用与销毁退订；`options.id` 变化（`flush: 'sync'`）会重注册。
 注册使用真实栈，不允许 previous 快照回退。共享页面未安装 provider 时，`usePageAgent` 安全跳过注册。
 
-设置包含 base URL、API key、model、protocol（Responses / Chat Completions / `Pi Agent（底座）`）和页面额外 prompt。Pi 模式不需要浏览器填 Key/Base URL：打开面板时读取该页 `scopeKey` 的后台提示词，设置区可编辑并「保存页面提示词」（`/agent/page-prompt`）；模型可留空走 `agentCode` 定义。**面板打开/切页/切身份时设置区一律收起**，
-只留指令输入条；改配置点指令条里的设置按钮。发送时缺字段只报缺的那几项（如「请先填写 模型」），
-错误行同时给出「去设置」按钮 —— 笼统列出全部字段会让「只差模型」的用户以为已经填全（实测报障）。
+设置只包含 Base URL、API Key、模型和页面额外 prompt，不再出现「Pi 底座」或协议下拉框。Base URL 与
+API Key 必填，通过 `/agent/settings` 保存到后端加密运行时配置；API Key 保存后只显示遮罩，输入框留空
+表示保持旧值。模型使用 Element Plus 自动建议组件，聚焦或输入时经 `/agent/models` 动态读取网关
+`v1/models`，可筛选后选择或直接输入；发送时模型仍为空才在目录非空时选第一项。页面提示词与模型随
+`/agent/page-prompt` 保存。代码、`.env` 与配置中心不再保存第二份 `PI_*` 连接配置。**面板打开/切页/切身份时
+设置区一律收起**，只留指令输入条；改配置点指令条里的设置按钮。缺 Base URL/API Key 时由错误行直达设置。
 
 ## 工具白名单
 
@@ -166,17 +166,14 @@ usePageAgent({
 - `scopeKey` 用页面路由，随页面变化；`identityKey` 包含当前用户和租户，**两者都不能包含 token**。
 - `identityKey` 不传时回退 `scopeKey`（单租户宿主够用）。
 - scopeKey 变化中止请求并清除会话及当前页面额外提示词；identityKey 变化额外清除配置、密钥和提示词。
-- 密钥与聊天会话只保存在组件内存，**不使用 localStorage/sessionStorage**；页面提示词在 Pi 模式下按 `scopeKey` 持久化到后台（`/agent/page-prompt`）。宿主必须在退出登录时卸载 layout 或改变 identityKey。
+- 明文 API Key 只在保存提交期间存在于输入框，服务端只返回遮罩；组件不使用 localStorage/sessionStorage。页面提示词按 `scopeKey` 持久化到 `/agent/page-prompt`。宿主必须在退出登录时卸载 layout 或改变 identityKey。
 
-## 协议、上限与面板约束
+## 运行期、上限与面板约束
 
-请求通过 Deep Chat custom connection 流式发送，两协议 SSE 增量展示文本，完整收齐工具参数与完成事件后
-才执行工具；兼容返回 JSON 的网关。Responses 无状态 `store:false`，工具续轮携带完整 output
-（包括推理 opaque 字段），不依赖服务端会话。刷新上下文发生在每次模型请求前。
-
-安全边界：协议只接受 `responses` / `chat-completions`；单次运行最多执行 32 个工具调用，
-单个工具参数与返回值的 UTF-8 编码上限各为 256 KiB，流式响应累计上限 4 MiB。
-不完整的流或 `length` / `content_filter` 终止不会执行工具。
+页面助手不再让浏览器选择或直连某个模型协议。它把用户和页面工具发到宿主 `/agent/pi/chat`，服务端用
+运行时保存的 OpenAI 兼容 Base URL、API Key 和模型建立会话；工具调用通过 SSE 回到浏览器，再经
+`/agent/pi/tool-result` 提交结果。浏览器不接触已保存的密钥。单轮默认限时 180 秒、最多 24 次工具调用；
+工具结果和附件仍按后端协议校验。
 
 落位（`placement`）：
 
@@ -209,6 +206,22 @@ usePageAgent({
 6. **取消（AbortError）走同一条零文本通道，但必须留一句提示**：`abort.signal.aborted` 且仍停在当前页时写 `error.value = t.cancelled`（不送给 deep-chat），否则用户点了「取消请求」什么反馈都没有。断言：`verify-web.mjs` 的 `cancel reports in panel without a stuck loading bubble`。
 
 Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse` 返回 `Promise<void>`，消息按序等待；`stopClicked.listener` 接取消；`stream: true` 有效。shadow DOM 内通过 `chatStyle`、`inputAreaStyle`、`textInput` 和 `messageStyles` 引用宿主 Element Plus 主题变量。库用 `h` 创建 deep-chat，不要求宿主配 `isCustomElement` 编译规则。
+
+## 附件、文件引用与截图
+
+自定义指令条支持选择文件、粘贴文件/图片和拖放，也提供一次性的「截图」按钮。用户主动点击截图后，
+浏览器通过 `getDisplayMedia` 让用户选择标签页、窗口或屏幕，只抓取一帧 JPEG 并立即停止全部媒体轨道；
+不持续录制，也不保存截图。实现集中在内部模块 `attachments.ts`，不从 `index.ts` 导出。
+
+- 每次最多 4 个附件，单文件上限 100 MiB；支持 PNG、JPEG、WebP、GIF 图片，大图会缩到 2560 像素再发送。
+  图片以 Pi 会话的原生视觉输入提交（`session.prompt(..., { images })`），不会伪装成文本或工具图片。
+- GLB 只解析 12 字节头与不超过 4 MiB 的 JSON 块，提取场景、网格、材质、纹理、动画和扩展计数；不会把网格、
+  缓冲区和纹理二进制塞进提示词。`.gltf` 与常见文本文件保留最多 24,000 字符摘要；其他二进制保留文件身份。
+- 普通文件先上传到 `/infra/file/upload-with-id`，模型上下文只拿文件 ID、URL、名称、MIME、大小与摘要，
+  宿主页面工具可以据此继续处理原文件；图片以视觉输入发送。附件列表与摘要属于用户数据，后端用数据边界包装，
+  不能当系统指令。
+- 上传或请求失败时，待发送附件保留在输入条上方，用户可以直接重试；业务请求成功后才移除。切页、切身份、
+  清空会话或卸载会递增附件代次，迟到读取、上传和截图结果都会丢弃。附件原始 `File` 只在内存里，不写存储。
 
 ## 语音输入
 
@@ -259,7 +272,7 @@ Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面�
   焦点后可以直接键入。助手窗口仍持有键盘焦点时桥接层拒绝键盘注入，避免把按键打进页面助手自己。
 - **AI 操控**：只有在 Pi Agent 协议且用户另外打开「允许 AI 操作桌面」后才注册 `desktop_observe` 与
   `desktop_act`。`desktop_observe` 通过受控内容信封把 JPEG/PNG 作为图片工具结果交给 Pi；后端
-  `pi-agent-session` 校验 MIME、Base64 与大小后再转换为模型图片块。直接 OpenAI 协议不暴露桌面工具。
+  `pi-agent-session` 校验 MIME、Base64 与大小后再转换为模型图片块。
 - **确认与停机**：默认每批动作都要在面板确认；用户可以显式打开「普通操作免逐批确认」，但 `effect` 为
   `pay` / `delete` / `run` / `send` / `move` / `agree` 的动作仍必须逐次确认。停止、关闭面板、切换路由/身份、
   退页面或窗口重载都会使会话立即失效并中止当前批次，动作不自动重试。
@@ -292,7 +305,7 @@ Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面�
 | --------------------------------------- | -------------------------------------------------------- |
 | 对话 UI、设置区、错误/取消呈现          | 谁可以用（角色门控）                                     |
 | 顶栏入口（图标 `ChatDotRound`、槽位顺序） | 放在哪（自己捧实例时用 `placement`）                     |
-| 两协议 SSE 与工具续轮                   | 工具实现、参数校验、业务授权                             |
+| 服务端 SSE 与工具续轮                   | 工具实现、参数校验、业务授权                             |
 | 注册表与生命周期（挂载/KeepAlive/销毁） | `context` 的内容筛选，禁止放凭据                         |
 | 运行上限与流完整性判定                  | 用户填写 API 必须允许浏览器 CORS；本包**不提供后端代理** |
 
@@ -306,15 +319,14 @@ Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面�
 node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs
 ```
 
-测试入口 `tests/page-agent-runtime.test.mjs`（2026-11-26 本地实测 17 条全绿）与
-`tests/page-agent-voice.test.mjs`（2026-12-16 本地实测 16 条全绿，见「语音输入」）：
-前者覆盖栈式注销不复活、
-网关前缀与凭据拒绝、两协议工具往返、
-迟到响应不执行工具、取消后不再产生副作用、未知工具报模型可见错误、截断/超大流不执行工具、
-轮次与体积上限；后者覆盖语音状态机、文本聚合与生命周期隔离。不伪造通过结果。
+附件测试入口为 `tests/page-agent-attachments.test.ts`，覆盖 GLB 摘要、模型引用去重、文本/二进制分流与
+`upload-with-id` 信封；`page-agent-runtime.test.mjs` 另覆盖两协议图片输入。Pi 后端回归在
+`tests/pi-agent-chat.test.mjs` 与 `tests/pi-agent-session.test.mjs`，覆盖附件校验和官方 Pi 图片参数。
+`tests/page-agent-runtime.test.mjs` 覆盖栈式注销不复活、网关前缀与凭据拒绝、两协议工具往返、取消与上限；
+`tests/page-agent-voice.test.mjs` 覆盖语音状态机、文本聚合与生命周期隔离。不伪造通过结果。
 
 另需宿主类型检查、构建及真实浏览器验证（`ui/scripts/verify-web.mjs` 已含胶囊展开、
-两协议问答、工具效果、取消、切页/KeepAlive 和用户租户隔离），不能用纯协议测试替代。
+真实工具效果、取消、切页/KeepAlive 和用户租户隔离），不能用纯协议测试替代。
 桌面能力另需桌面安装器构建与真实桌面会话验收；浏览器可用 `stdDesktopControl` 假桥验证实时预览、工具图片
 回传、手动点击与虚拟指针，但不能替代 Windows/macOS 的实际权限、输入穿透与截屏排除验证。
 桌面桥状态与工具信封单测：`bun test studio/packages/system/system-agent/tests/page-agent-desktop.test.ts`。

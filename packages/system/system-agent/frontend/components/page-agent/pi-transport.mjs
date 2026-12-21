@@ -10,6 +10,49 @@ export function piEndpoints(apiBase = '') {
   }
 }
 
+/** 读取运行时保存的 OpenAI 兼容服务地址与密钥状态。 */
+export async function loadAgentSettings(options) {
+  const headers = { ...(options.headers ?? {}) }
+  const fetchImpl = options.fetchImpl ?? fetch
+  const response = await fetchImpl(`${String(options.apiBase ?? '').replace(/\/+$/, '')}/agent/settings`, {
+    headers,
+    credentials: 'same-origin',
+  })
+  if (!response.ok) throw new Error(await errorTextOf(response))
+  return await response.json()
+}
+
+/** 保存运行时服务地址；API Key 留空表示保留已加密保存的旧值。 */
+export async function saveAgentSettings(options) {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers ?? {}) }
+  const fetchImpl = options.fetchImpl ?? fetch
+  const response = await fetchImpl(`${String(options.apiBase ?? '').replace(/\/+$/, '')}/agent/settings`, {
+    method: 'PUT',
+    headers,
+    credentials: 'same-origin',
+    ...(options.signal ? { signal: options.signal } : {}),
+    body: JSON.stringify({
+      baseUrl: options.baseUrl,
+      ...(options.apiKey?.trim() ? { apiKey: options.apiKey.trim() } : {}),
+    }),
+  })
+  if (!response.ok) throw new Error(await errorTextOf(response))
+  return await response.json()
+}
+
+/** 读取当前运行时服务地址下的模型目录。 */
+export async function loadAgentModels(options) {
+  const headers = { ...(options.headers ?? {}) }
+  const fetchImpl = options.fetchImpl ?? fetch
+  const response = await fetchImpl(`${String(options.apiBase ?? '').replace(/\/+$/, '')}/agent/models`, {
+    headers,
+    credentials: 'same-origin',
+    ...(options.signal ? { signal: options.signal } : {}),
+  })
+  if (!response.ok) throw new Error(await errorTextOf(response))
+  return await response.json()
+}
+
 export function pagePromptEndpoint(apiBase = '') {
   return `${String(apiBase ?? '').replace(/\/+$/, '')}/agent/page-prompt`
 }
@@ -54,7 +97,7 @@ export function newRunId() {
  * @param {string} [options.agentCode] 已有智能体定义 code
  * @param {string} options.prompt 页面提示词
  * @param {unknown} options.context 页面上下文
- * @param {{role:string, content:string}[]} options.messages 含当前用户消息的历史
+ * @param {{role:string, content:string, attachments?:object[]}[]} options.messages 含当前用户消息与附件引用的历史
  * @param {{name:string, description:string, parameters:object}[]} options.tools 白名单工具描述
  * @param {(call:{id:string,name:string,arguments:unknown}, signal:AbortSignal) => unknown|Promise<unknown>} options.onToolCall
  * @param {(delta:string)=>void} [options.onText]

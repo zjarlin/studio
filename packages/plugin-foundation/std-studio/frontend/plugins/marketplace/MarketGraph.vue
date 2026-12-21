@@ -29,7 +29,10 @@ const props = withDefaults(
   },
 )
 
-const emit = defineEmits<{ action: [item: Item, op: string] }>()
+const emit = defineEmits<{
+  action: [item: Item, op: string]
+  autoUpdate: [item: Item, enabled: boolean]
+}>()
 
 const instanceId = useId().replace(/[^a-zA-Z0-9_-]/g, '')
 const requiredMarkerId = `market-graph-required-${instanceId}`
@@ -286,6 +289,20 @@ const graphAriaLabel = computed(
             <p class="m-0 mt-2 text-[12px] leading-[1.5] text-[var(--el-text-color-regular)]">
               {{ selectedItem.description || '暂无描述' }}
             </p>
+            <label
+              v-if="selectedItem.installed"
+              class="mt-2 inline-flex items-center gap-1.5 text-[12px] text-[var(--el-text-color-secondary)]"
+              :title="selectedItem.autoUpdate ? '上传新版本后自动切换' : '已固定当前版本'"
+            >
+              <span>自动更新</span>
+              <ElSwitch
+                size="small"
+                :model-value="selectedItem.autoUpdate"
+                :disabled="props.busy || props.safe"
+                :aria-label="'自动更新 ' + selectedItem.name"
+                @change="(value) => selectedItem && emit('autoUpdate', selectedItem, value === true)"
+              />
+            </label>
             <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--el-text-color-secondary)]">
               <span>v{{ selectedItem.version }}</span>
               <span v-if="selectedItem.active" class="text-[var(--el-color-success)]">运行中</span>

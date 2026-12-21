@@ -24,6 +24,7 @@ export const listing = z.object({
       active: z.boolean(),
       installed: z.boolean(),
       enabled: z.boolean(),
+      autoUpdate: z.boolean(),
       frontend: z.boolean(),
       icon: z.string().optional(),
       sha256: z

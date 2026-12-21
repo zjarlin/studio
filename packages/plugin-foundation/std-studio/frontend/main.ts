@@ -18,13 +18,22 @@ async function canUseDevTools(): Promise<boolean> {
 }
 
 const root = new Context()
-const allowed = await canUseDevTools()
-await root.plugin(devToolsPlugin({
-  allowed: () => allowed,
-  initialVisible: true,
-  editorLink: __STD_DEVTOOLS_EDITOR_LINK__ ?? undefined,
-  // Inspector 路径已由 Vite 插件归一成仓库根相对路径。
-  viteBase: '',
-}))
+// DevTools 装钩子的最后期限是页面启动后 3 秒，不能挡住业务首屏。
+// 先让角色可用时立刻装；查询慢或失败就后台补，不把整个应用停在这个请求上。
+let devToolsReady: Promise<void>
+try {
+  devToolsReady = Promise.resolve().then(async () => {
+    const allowed = await canUseDevTools()
+    if (allowed) await root.plugin(devToolsPlugin({
+      allowed: () => allowed,
+      initialVisible: true,
+      editorLink: __STD_DEVTOOLS_EDITOR_LINK__ ?? undefined,
+      // Inspector 路径已由 Vite 插件归一成仓库根相对路径。
+      viteBase: '',
+    }))
+  }).catch(() => undefined)
+} catch {
+  devToolsReady = Promise.resolve()
+}
 const { mountStudio } = await import('./bootstrap')
-await mountStudio(root)
+await mountStudio(root, devToolsReady)

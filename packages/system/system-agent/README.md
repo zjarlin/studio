@@ -14,7 +14,7 @@ JVM `/agent/*` 的兼容后端。它**没有页面** —— 模型配置页已�
 
 | 出口 | 是什么 | 落位 |
 | --- | --- | --- |
-| `./components/page-agent` | **通用页面助手**：跟当前页面走、由页面注册白名单工具、两种 OpenAI 协议（Chat Completions / Responses） | 底部胶囊或顶栏图标按钮 |
+| `./components/page-agent` | **通用页面助手**：跟当前页面走、由页面注册白名单工具、经运行时 OpenAI 兼容服务执行 | 底部胶囊或顶栏图标按钮 |
 | `./components/ai-agent-chat` | **系统域业务聊天面板**：模型配置、知识库引用、结构化写操作确认 | 入口按钮 + 面板，由宿主自己摆 |
 | `./layout-plugin` | 把上两者装进宿主：绑注册表 + 贡献顶栏入口 | Cordis 对象插件 |
 | `.` | 包根聚合，方便「拿一份 AI 能力」的宿主一次 import | — |
@@ -80,7 +80,7 @@ export type * from './types'
 
 ## 通用页面助手：`components/page-agent`
 
-导出 `PageAgent`、`providePageAgent()`、`usePageAgent(options)` 与三个类型。props、工具白名单、两协议上限、
+导出 `PageAgent`、`providePageAgent()`、`usePageAgent(options)` 与三个类型。props、工具白名单、运行期上限、
 面板布局与运行期硬约束**全部在[该目录 README](frontend/components/page-agent/README.md)**，此处不复制 ——
 那份文档里的六条「踩过坑」不要绕过。
 
@@ -107,7 +107,7 @@ node --test studio/packages/system/system-agent/tests/protocol.test.mjs \
 ```
 
 注意：`node --test` 对单文件的汇总行显示 `# tests 1`（整个文件算一个子测试）；直接 `node <file>` 才逐条列出
-（`page-agent-runtime` 是 17 条）。别把 `1` 当成「只剩一条测试」。
+（`page-agent-runtime` 是 20 条）。别把 `1` 当成「只剩一条测试」。
 
 ## Pi Agent 运行期（垂直领域页面助手）
 
@@ -135,32 +135,31 @@ try {
 }
 ```
 
-- `PiAgentRuntime.open()` 每次动态读取配置中心的 `PI_BASE_URL` / `PI_API_KEY` / `PI_MODEL`
-  （入口：设置中心 → 配置中心 → 智能体 / Pi；本包 `backend/environment.ts` 自注册这三个可选运行期键，
-  保存后立即生效，不需要写进 `.env`）。用 Pi 的 `ModelRuntime` 建立内存会话；模型优先级为
-  请求的 `model` > `PI_MODEL` > `agentCode` 定义的 `modelCode`。
-- 配置中心未配置 Base URL / API Key 时回退旧表 `platform_agent_provider_settings` 以兼容旧部署；
-  配置中心已有 `PI_API_KEY` 时不再解密旧表密钥。`PI_API_KEY` 在配置中心不回显旧值，编辑时留空表示保留旧值。
-- 页面提示词、上下文与白名单工具由调用方传入。Pi 内置的 `read/bash/edit/write` **始终关闭**
-  （`noTools: 'builtin'`），Pi 只能调用显式声明的工具。
-- 每轮 Pi 运行默认带硬边界：总时限 180 秒、白名单工具最多 24 次；任一超限立即中止底层会话并返回明确错误。单次浏览器工具仍受引擎工具超时约束，模型不能靠重复调用绕过总预算。
-- 依赖 `@earendil-works/pi-coding-agent` 是 optional peer；未安装时只在真正打开 Pi 会话时报明确错误。
+- `PiAgentRuntime.open()` 每次从 `platform_agent_provider_settings` 读取页面助手运行时设置：
+  Base URL、加密 API Key 由 `GET/PUT /agent/settings` 写入，保存后下一轮立即生效。代码、`.env` 和配置中心
+  不再保留 `PI_*` 第二份配置，也不硬编码默认 Base URL；模型优先级为请求的 `model` >
+  `agentCode` 定义的 `modelCode`。
+- 页面助手设置只要求填写 Base URL 与 API Key，API Key 保存后只回传遮罩并在输入框留空表示保持旧值；
+  模型留空时从运行时 `/agent/models` 的上游目录读取。设置里不再出现「Pi 底座」或协议下拉框。
+- 页面提示词、上下文与白名单工具由调用方传入。骨架运行时内置的 `read/bash/edit/write` **始终关闭**
+  （`noTools: 'builtin'`），只能调用显式声明的工具。
+- 每轮运行默认带硬边界：总时限 180 秒、白名单工具最多 24 次；任一超限立即中止底层会话并返回明确错误。
+  单次浏览器工具仍受引擎工具超时约束，模型不能靠重复调用绕过总预算。
+- 依赖 `@earendil-works/pi-coding-agent` 是 optional peer；未安装时只在真正打开会话时报明确错误。
 - 页面侧通过 `@zjarlin/plugin-sdk/frontend` 的 `std:page-agent` 服务注册能力：
-  `registerPageAgent(ctx, { id, prompt, getContext, tools })`；宿主把注册表与 `PiAgentRuntime` 接到一起。
+  `registerPageAgent(ctx, { id, prompt, getContext, tools })`；宿主把注册表与运行期服务接到一起。
 - 服务端领域工具走 `backend/service/agent-tool-registry-service.ts` 的 `AgentToolRegistry`（`@Single()`，
   `static provide = 'std:agent-tools'`）：插件后端用 `registerAgentTool(ctx, tool)` 注册，工具在宿主后端执行并拿到当前主体
-  `{ userId, tenantId, roles }`；`PiAgentChatService` 会把它们与浏览器页面工具合并（服务端同名优先）交给 Pi。
+  `{ userId, tenantId, roles }`；`PiAgentChatService` 会把它们与浏览器页面工具合并（服务端同名优先）交给模型。
 - 页面级提示词存 `platform_agent_definition`（`agent_code = page:<pageKey>`，不新增表/迁移）；
-  `PageAgent.vue` 在 Pi 模式下打开面板时读取当前页面的提示词，设置区可编辑并「保存页面提示词」，
-  发送时叠加在本次会话的页面提示词上。
-- `PageAgent.vue` 的协议选择里新增 `Pi Agent（底座）`：前端 POST `/agent/pi/chat`（SSE），
-  收到 `tool_call` 后在浏览器执行页面注册的白名单工具，再把结果 POST 到 `/agent/pi/tool-result`。
-  浏览器不接触模型密钥，提示词与上下文由当前页面提供，模型走配置中心的 `PI_*` 配置（旧表兼容回退）。
-  端点挂在 `@zjarlin/system-agent-ui/controllers` 的 `/agent` 路由下，需登录主体。
+  `PageAgent.vue` 打开设置时读取当前页提示词，可连同运行时连接一起保存。
+- `PageAgent.vue` 在浏览器内不保存或直连模型密钥：前端 POST `/agent/pi/chat`（SSE），收到 `tool_call`
+  后在浏览器执行页面注册的白名单工具，再把结果 POST 到 `/agent/pi/tool-result`。端点挂在
+  `@zjarlin/system-agent-ui/controllers` 的 `/agent` 路由下，需登录主体。
 
 不依赖 Inversify 和 Studio 表的 Cordis 宿主可直接用 `./backend/pi-agent-core`：它导出
 `PiAgentChatEngine`、`parsePiChatRequest`、`piChatSseResponse`、`createPiAgentSession`、`loadPiAgentSdk`
 与 `AgentToolStore`。宿主只需提供实现 `PiChatRuntime.open()` 的模型来源和按主体读写页面提示词的存储；
 `PiAgentChatEngine` 的页面提示词回调会收到当前 `tenantId` / `userId` / `roles`，因此多租户宿主不需要复制会话协议。
-前端同一套 `PageAgent` 可用 `apiBase`、`requestHeaders`、`defaultProtocol="pi"` 接自定义宿主；模型由宿主后端
-统一兜底时设置 `modelOptional`。
+前端同一套 `PageAgent` 用 `apiBase`、`requestHeaders` 接自定义宿主；Base URL、API Key、模型与页面提示词
+只存一份运行时配置。

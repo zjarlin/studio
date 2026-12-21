@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import Database from 'better-sqlite3'
 import { AgentStore } from '../backend/service/agent-store.ts'
 import { AgentService } from '../backend/service/agent-service.ts'
+import { AgentProviderClient } from '../backend/service/agent-provider-client.ts'
 
 function database() {
   const db = new Database(':memory:')
@@ -59,4 +60,29 @@ test('AgentService 校验页面标识、提示词长度并透传保存', async (
   expect(saved).toEqual({ pageKey: 'notice', prompt: '新', modelCode: 'm' })
   expect(calls).toEqual([['get', 'notice'], ['save', 'notice', '新', 'm', 2]])
   await expect(service.pagePrompt('x'.repeat(121))).rejects.toThrow('120')
+})
+
+test('运行时设置没有记录时返回空 Base URL，不注入任何代码默认连接', async () => {
+  const service = new AgentService({ settings: async () => null } as never, {} as never, {} as never)
+  expect(await service.settings()).toEqual({ baseUrl: '', apiKeyConfigured: false, apiKeyMasked: null })
+})
+
+
+test('模型目录始终从运行时 Base URL 的网关 v1/models 动态读取', async () => {
+  const originalFetch = globalThis.fetch
+  let requested = ''
+  let authorization = ''
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    requested = String(url)
+    authorization = new Headers(init?.headers).get('authorization') ?? ''
+    return Response.json({ data: [{ id: 'model-b' }, { id: 'model-a' }, { id: 'model-a' }] })
+  }) as typeof fetch
+  try {
+    const models = await new AgentProviderClient().models('https://gateway.example/v1/', 'sk-runtime')
+    expect(requested).toBe('https://gateway.example/v1/models')
+    expect(authorization).toBe('Bearer sk-runtime')
+    expect(models.map((model) => model.id)).toEqual(['model-a', 'model-b'])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

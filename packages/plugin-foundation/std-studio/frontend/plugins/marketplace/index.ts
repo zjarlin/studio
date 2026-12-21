@@ -77,7 +77,14 @@ function createMarket(ctx: Context) {
   async function activateVersion(id: string, version: string, sha256: string) {
     await refresh(`market/${id}/install`, JSON.stringify({ version, sha256 }))
   }
-  return { data, busy, error, refresh, versions, activateVersion, loader, initialized }
+  async function setAutoUpdate(id: string, enabled: boolean) {
+    await refresh(`market/${id}/auto-update`, JSON.stringify({ enabled }))
+    const current = data.value?.plugins.find((item) => item.id === id)
+    if (current?.autoUpdate === enabled) {
+      ElMessage.success(enabled ? '已打开自动更新' : '已固定当前版本')
+    }
+  }
+  return { data, busy, error, refresh, versions, activateVersion, setAutoUpdate, loader, initialized }
 }
 export type MarketService = ReturnType<typeof createMarket>
 export default {

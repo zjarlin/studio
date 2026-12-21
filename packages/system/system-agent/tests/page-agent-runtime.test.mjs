@@ -180,3 +180,32 @@ test('oversized tool results never reach the model', async () => {
   }), /Tool output too large/)
   assert.equal(requests, 1)
 })
+
+test('responses 与 chat-completions 都把用户图片转换成协议的视觉输入', async () => {
+  const image = { mimeType: 'image/png', dataUrl: 'data:image/png;base64,iVBORw0KGgo=' }
+  for (const protocol of ['responses', 'chat-completions']) {
+    let body
+    const result = await runAgent({
+      ...options(protocol),
+      history: [{ role: 'user', content: '看看截图', images: [image] }],
+      fetchImpl: async (_url, request) => {
+        body = JSON.parse(request.body)
+        return response(protocol === 'responses'
+          ? { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '看到了' }] }] }
+          : { choices: [{ message: { role: 'assistant', content: '看到了' } }] })
+      },
+    })
+    assert.equal(result, '看到了')
+    if (protocol === 'responses') {
+      assert.deepEqual(body.input[0].content, [
+        { type: 'input_text', text: '看看截图' },
+        { type: 'input_image', image_url: image.dataUrl },
+      ])
+    } else {
+      assert.deepEqual(body.messages[1].content, [
+        { type: 'text', text: '看看截图' },
+        { type: 'image_url', image_url: { url: image.dataUrl } },
+      ])
+    }
+  }
+})

@@ -37,9 +37,16 @@ export interface PiAgentSessionConfig {
   readonly maxToolCalls?: number
 }
 
+/** Pi 官方 SDK 接受的内联视觉输入。 */
+export interface PiAgentInputImage {
+  readonly data: string
+  readonly mimeType: string
+}
+
 export interface PiAgentRunOptions {
   readonly signal?: AbortSignal
   readonly onText?: (text: string) => void
+  readonly images?: readonly PiAgentInputImage[]
 }
 
 export interface PiAgentSessionHandle {
@@ -65,7 +72,7 @@ interface PiSdkModelRuntime {
 
 interface PiSdkSession {
   subscribe(listener: (event: PiSessionEvent) => void): () => void
-  prompt(text: string): Promise<void>
+  prompt(text: string, options?: { images?: PiAgentInputImage[] }): Promise<void>
   abort?(): Promise<void>
   getLastAssistantText?(): string | null
   dispose?(): void | Promise<void>
@@ -201,7 +208,8 @@ export async function createPiAgentSession(
           if (typeof delta === 'string' && delta !== '') options.onText?.(delta)
         })
         try {
-          await Promise.race([session.prompt(text), stoppedPromise])
+          const promptOptions = options.images?.length ? { images: [...options.images] } : undefined
+          await Promise.race([session.prompt(text, promptOptions), stoppedPromise])
           if (stopped) throw stopped
           return session.getLastAssistantText?.() ?? ''
         } finally {

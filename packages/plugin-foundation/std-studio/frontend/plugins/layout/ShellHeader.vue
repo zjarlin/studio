@@ -96,8 +96,8 @@ const pageAgentContext = computed(() => ({
 const pageAgentHeaders = () => ({})
 const pageAgentPanelStyle = computed(() => ({
   '--page-agent-panel-top': settings.showTagsView
-    ? 'calc(var(--top-tool-height, 56px) + var(--tags-view-height, 40px) + 12px + env(safe-area-inset-top, 0px))'
-    : 'calc(var(--top-tool-height, 56px) + 12px + env(safe-area-inset-top, 0px))',
+    ? 'calc(var(--top-tool-height, 40px) + var(--tags-view-height, 40px) + 12px + env(safe-area-inset-top, 0px))'
+    : 'calc(var(--top-tool-height, 40px) + 12px + env(safe-area-inset-top, 0px))',
 }))
 const fullscreen = ref(false)
 const canFullscreen = document.fullscreenEnabled
@@ -150,8 +150,6 @@ async function toggleFullscreen() {
         :page-title="currentPageTitle"
         :context="pageAgentContext"
         api-base="/api"
-        default-protocol="pi"
-        :model-optional="true"
         :request-headers="pageAgentHeaders"
       />
       <Contribution v-for="item in headerContributions" :key="item.id" :entry="item" />

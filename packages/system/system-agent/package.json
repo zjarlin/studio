@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "系统 Agent 能力包：通用页面助手（page-agent，两种 OpenAI 协议 + 白名单工具）、业务聊天面板（ai-agent-chat）与宿主 /agent/* 后端契约。",
+  "description": "系统 Agent 能力包：通用页面助手（page-agent，运行时模型设置 + 白名单工具）、业务聊天面板（ai-agent-chat）与宿主 /agent/* 后端契约。",
   "exports": {
     ".": "./frontend/index.ts",
     "./components/ai-agent-chat": "./frontend/components/ai-agent-chat/index.ts",
@@ -14,8 +14,7 @@
     "./backend/pi-agent": "./backend/service/pi-agent-runtime.ts",
     "./backend/agent-tools": "./backend/service/agent-tool-registry-service.ts",
     "./shared": "./shared/index.ts",
-    "./backend/pi-agent-core": "./backend/service/pi-agent-core.ts",
-    "./environment": "./backend/environment.ts"
+    "./backend/pi-agent-core": "./backend/service/pi-agent-core.ts"
   },
   "files": [
     "package.json",

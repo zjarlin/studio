@@ -118,6 +118,15 @@ export class ExternalMarket {
     }
   }
 
+  // 打开时立即切到本库最新版；关闭时固定当前制品，不升级。
+  setAutoUpdate(id: string, enabled: boolean) {
+    return this.enqueue(async () => {
+      if (!this.selected.has(id)) throw new Error('插件未安装，无法设置自动更新')
+      if (this.safe) throw new Error('安全模式禁止更改自动更新')
+      await this.install(id, !this.disabled.has(id), { autoUpdate: enabled })
+    })
+  }
+
   change(id: string, action: 'install' | 'disable' | 'uninstall', options: { version?: string; sha256?: string } = {}) {
     return this.enqueue(async () => {
       if (action === 'install') {
@@ -149,7 +158,7 @@ export class ExternalMarket {
     })
   }
 
-  private async candidate(id: string, requested: { version?: string; sha256?: string } = {}) {
+  private async candidate(id: string, requested: { version?: string; sha256?: string; autoUpdate?: boolean } = {}) {
     if (requested.version) {
       const ref = await this.db.find(id, requested.version, requested.sha256)
       if (!ref) throw new Error(`找不到指定版本：${id}@${requested.version}`)
@@ -162,7 +171,9 @@ export class ExternalMarket {
     if (current && target && current.sha256 === target.sha256 && current.manifest.version !== target.version) {
       throw new Error(`索引版本与制品摘要不匹配：${id}`)
     }
-    if (current && (this.autoUpdate.get(id) === false || !target || compareStable(current.manifest.version, target.version) > 0 || current.sha256 === target.sha256)) {
+    // 显式关闭，或未指定且安装记录已固定时，留在当前制品，不因本库有更新而升级。
+    const pinned = requested.autoUpdate === false || (requested.autoUpdate === undefined && this.autoUpdate.get(id) === false)
+    if (current && (pinned || !target || compareStable(current.manifest.version, target.version) > 0 || current.sha256 === target.sha256)) {
       return current
     }
     if (!target) {
@@ -178,12 +189,14 @@ export class ExternalMarket {
   private async install(
     id: string,
     enabled: boolean,
-    requested: { version?: string; sha256?: string } = {},
+    requested: { version?: string; sha256?: string; autoUpdate?: boolean } = {},
   ) {
     const current = this.selected.get(id)
-    const primaryAutoUpdate = requested.version !== undefined
-      ? false
-      : current ? (this.autoUpdate.get(id) ?? true) : true
+    const primaryAutoUpdate = requested.autoUpdate !== undefined
+      ? requested.autoUpdate
+      : requested.version !== undefined
+        ? false
+        : current ? (this.autoUpdate.get(id) ?? true) : true
     const plan = new Map<string, { artifact: Artifact; autoUpdate: boolean }>()
     const needed = new Set([id])
     for (const key of needed) {
@@ -316,7 +329,8 @@ export class ExternalMarket {
         icon: typeof info.icon === 'string' ? info.icon : undefined, requires: info.requires ?? [], optional: info.optional ?? [],
         enabled: !!current && !this.disabled.has(id),
         installed: !!current, active: this.active.has(id), sha256: current?.sha256,
-        frontend: !!current?.manifest.entry.frontend, error: admin ? this.errors.get(id) : undefined }
+        frontend: !!current?.manifest.entry.frontend, autoUpdate: this.autoUpdate.get(id) === true,
+        error: admin ? this.errors.get(id) : undefined }
     })
   }
 

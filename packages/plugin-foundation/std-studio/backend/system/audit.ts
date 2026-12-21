@@ -21,7 +21,7 @@ function routeOf(kind: Event, path: string): [string, string] {
   if (path === '/api/plugin-roles') { return ['插件角色', path] }
   if (path === '/api/department-memberships') { return ['直属部门', path] }
   if (path === '/api/check' || path === '/api/upload') { return ['插件市场', path] }
-  const market = /^\/api\/market\/[^/]+\/(install|disable|uninstall)$/.exec(path)
+  const market = /^\/api\/market\/[^/]+\/(install|disable|uninstall|auto-update)$/.exec(path)
   if (market) { return ['插件市场', `/api/market/:id/${market[1]}`] }
   if (/^\/api\/plugins\/system\/(dept|post|tenant|tenant-package|role)\/(create|update|delete)$/.test(path)) {
     return ['系统管理', path]

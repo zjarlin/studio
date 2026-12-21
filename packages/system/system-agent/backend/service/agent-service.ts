@@ -22,7 +22,6 @@ import { AgentCredentialCipher } from './agent-credential-cipher.ts'
 import { AgentProviderClient, normalizeBaseUrl } from './agent-provider-client.ts'
 import { AgentStore, type AgentDefinitionRow, type AgentProviderSettingsRow } from './agent-store.ts'
 
-const DEFAULT_BASE_URL = 'https://api.openai.com'
 const OUTPUT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
 const MAX_MODEL_CODE_LENGTH = 255
 
@@ -34,11 +33,11 @@ export class AgentService {
     @inject(AgentCredentialCipher) private readonly cipher: AgentCredentialCipher,
   ) {}
 
-  /** GET /agent/settings：没有行时仍返回默认 Base URL，前端据此渲染表单。 */
+  /** GET /agent/settings：没有运行时配置时返回空字段，由用户在当前设置中填写。 */
   async settings(): Promise<AgentProviderSettings> {
     const row = await this.store.settings()
     if (row === null) {
-      return { baseUrl: DEFAULT_BASE_URL, apiKeyConfigured: false, apiKeyMasked: null }
+      return { baseUrl: '', apiKeyConfigured: false, apiKeyMasked: null }
     }
     try {
       const apiKey = await this.cipher.decrypt(row.encryptedApiKey)

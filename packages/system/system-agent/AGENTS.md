@@ -4,7 +4,7 @@
 
 仓库里**所有 AI 助手能力**都归这里，没有第二处：
 
-- `frontend/components/page-agent/` —— 通用页面助手（跟页面走、页面注册白名单工具、两种 OpenAI 协议）；
+- `frontend/components/page-agent/` —— 通用页面助手（跟页面走、页面注册白名单工具、经后端运行期执行）；
 - `frontend/components/ai-agent-chat/` —— 系统域业务聊天面板（模型配置、知识库、写操作确认）；
 - `frontend/layout/page-agent-contribution.ts` —— 往宿主容器里装注册表 + 顶栏入口。
 
@@ -13,12 +13,12 @@
 
 **后端半边**（2026-12-12 起）：`backend/` 提供 JVM `/agent/*` 的兼容管理端点
 （settings / models / definitions / structured-output），见下方「后端半边」。
-它不是聊天代理，也不改变两套前端协议的边界。
+它不是聊天代理，也不改变两套前端消息协议的边界。
 
 ## 三个不许
 
-1. **不许合并两套协议实现。** `page-agent/runtime.mjs` 与 `ai-agent-chat/{protocol,responses}.mjs`
-   是两份独立的 OpenAI 协议实现，各自的坑都写在各自 README 里（页面的六条布局/流约束、面板的帧协议）。
+1. **不许合并两套协议实现。** `page-agent` 与 `ai-agent-chat` 各自维护消息协议和状态，
+   各自的坑都写在各自 README 里（页面的布局/流约束、面板的帧协议）。
    合并是**行为改动**，要单独提案、单独验收；不要在做别的事时「顺手统一」。
 2. **不许搬回 `common`。** 布局契约（`common` 的 `@zjarlin/layout`）只声明顶栏槽位抽象类，壳实现归 `std-studio` 底座
    `LayoutHeaderAgentContribution`，由本包 `./layout-plugin` 贡献实现。壳 import 本包，
@@ -79,10 +79,10 @@ Pi 会话每轮默认总时限 180 秒、白名单工具最多 24 次；这是�
 node --test studio/packages/system/system-agent/tests/*.test.mjs
 ```
 
-三个文件：`protocol` / `responses`（`ai-agent-chat`）、`page-agent-runtime`（页面助手，17 条）。
+三个文件：`protocol` / `responses`（`ai-agent-chat`）、`page-agent-runtime`（页面助手，20 条）。
 `node --test` 对单文件的汇总行显示 `# tests 1`（整个文件算一个子测试）—— 别把 `1` 当成「只剩一条测试」；
 要看逐条结果就直接 `node <file>`。
 
 改 `runtime.mjs` / `protocol.mjs` / `responses.mjs` 必须同步 `.d.mts`。协议纯函数才有单测；
-浏览器行为（两协议真实工具交互、取消、切页/KeepAlive、用户租户隔离）要宿主
+浏览器行为（真实工具交互、取消、切页/KeepAlive、用户租户隔离）要宿主
 `ui/scripts/verify-web.mjs` 验收，**纯协议测试不能替代真实浏览器证据**。

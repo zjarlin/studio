@@ -6,7 +6,13 @@
  */
 import { randomUUID } from 'node:crypto'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import type { PiAgentTool } from './pi-agent-session.ts'
+import {
+  PAGE_AGENT_ATTACHMENT_LIMITS,
+  pageAgentAttachmentImage,
+  pageAgentAttachmentPrompt,
+  type PageAgentAttachment,
+} from '../../shared/page-agent-attachments.ts'
+import type { PiAgentInputImage, PiAgentTool } from './pi-agent-session.ts'
 import type { AgentTool, AgentToolContext } from './agent-tool-registry.ts'
 
 export interface PiChatToolDescriptor {
@@ -18,6 +24,7 @@ export interface PiChatToolDescriptor {
 export interface PiChatMessage {
   readonly role: 'user' | 'assistant'
   readonly content: string
+  readonly attachments?: readonly PageAgentAttachment[]
 }
 
 export interface PiChatRequest {
@@ -55,7 +62,10 @@ interface ActiveRun {
   readonly runKey: string
   readonly abort: AbortController
   readonly pending: Map<string, PendingCall>
-  session?: { prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void }): Promise<string>; dispose(): Promise<void> } | undefined
+  session?: {
+    prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void; images?: PiAgentInputImage[] }): Promise<string>
+    dispose(): Promise<void>
+  } | undefined
   onToolCall?: (call: PiChatToolCall) => void
   disposed: boolean
 }
@@ -84,7 +94,7 @@ export interface PiChatRuntime {
 }
 
 interface PiAgentSessionHandleLike {
-  prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void }): Promise<string>
+  prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void; images?: PiAgentInputImage[] }): Promise<string>
   dispose(): Promise<void>
 }
 
@@ -127,7 +137,10 @@ export class PiAgentChatEngine {
     }
     if (lastIndex < 0) throw platformError('validation', '缺少当前用户消息')
     const last = request.messages[lastIndex]!
-    const history = request.messages.slice(0, lastIndex).map((message) => ({ role: message.role, content: message.content }))
+    const history = request.messages.slice(0, lastIndex).map((message) => ({
+      role: message.role,
+      content: pageAgentAttachmentPrompt(message.content, message.attachments),
+    }))
     const run: ActiveRun = {
       runKey,
       abort: new AbortController(),
@@ -175,8 +188,9 @@ export class PiAgentChatEngine {
       if (run.disposed) { await session.dispose(); return }
       run.session = session
       let text = ''
-      const final = await session.prompt(last.content, {
+      const final = await session.prompt(pageAgentAttachmentPrompt(last.content, last.attachments), {
         signal: run.abort.signal,
+        images: imageInputsOf(last.attachments),
         onText: (delta) => {
           text += delta
           if (!run.disposed) sink.text(delta)
@@ -269,10 +283,23 @@ export function parsePiChatRequest(body: Record<string, unknown>): PiChatRequest
   if (messages.length === 0 || messages.length > MAX_MESSAGES) throw platformError('validation', '消息数量超出范围')
   const parsedMessages: PiChatMessage[] = messages.map((raw) => {
     if (raw === null || typeof raw !== 'object') throw platformError('validation', '消息格式无效')
-    const message = raw as { role?: unknown; content?: unknown }
+    const message = raw as { role?: unknown; content?: unknown; attachments?: unknown }
     if (message.role !== 'user' && message.role !== 'assistant') throw platformError('validation', '消息角色无效')
-    const content = text(message.content, '消息内容', MAX_MESSAGE_CHARS)
-    return { role: message.role, content }
+    const attachments = parseAttachments(message.attachments)
+    if (message.role === 'assistant' && attachments.length > 0) {
+      throw platformError('validation', '助手消息不能携带附件')
+    }
+    if (message.content !== null && typeof message.content !== 'string') {
+      throw platformError('validation', '消息内容必须是文本')
+    }
+    const content = typeof message.content === 'string' ? message.content : ''
+    if (content.length > MAX_MESSAGE_CHARS) throw platformError('validation', '消息内容过长')
+    if (content.trim() === '' && attachments.length === 0) throw platformError('validation', '消息内容不能为空')
+    return {
+      role: message.role,
+      content,
+      ...(attachments.length === 0 ? {} : { attachments }),
+    }
   })
   if (!parsedMessages.some((message) => message.role === 'user')) {
     throw platformError('validation', '缺少当前用户消息')
@@ -300,6 +327,105 @@ export function parsePiChatRequest(body: Record<string, unknown>): PiChatRequest
     ...(body.prompt === undefined ? {} : { prompt: text(body.prompt, 'prompt', MAX_MESSAGE_CHARS) }),
     ...(body.context === undefined ? {} : { context: body.context }),
   }
+}
+
+/** 仅接受受支持图片的 Base64 内联内容，其他文件必须走平台文件引用。 */
+function parseAttachments(value: unknown): PageAgentAttachment[] {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > PAGE_AGENT_ATTACHMENT_LIMITS.count) {
+    throw platformError('validation', '附件数量超出范围')
+  }
+  return value.map((raw) => {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw platformError('validation', '附件格式无效')
+    }
+    const item = raw as Record<string, unknown>
+    const id = text(item.id, '附件标识', PAGE_AGENT_ATTACHMENT_LIMITS.idChars)
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) throw platformError('validation', '附件标识格式无效')
+    const name = text(item.name, '附件名称', PAGE_AGENT_ATTACHMENT_LIMITS.nameChars)
+    if (/[\u0000-\u001f\u007f]/.test(name)) throw platformError('validation', '附件名称包含控制字符')
+    const mimeType = optionalText(item.mimeType, '附件类型', PAGE_AGENT_ATTACHMENT_LIMITS.idChars)
+      || 'application/octet-stream'
+    if (!/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(mimeType)) {
+      throw platformError('validation', '附件类型无效')
+    }
+    const kind = mimeType.toLowerCase().startsWith('image/') ? 'image' : 'file'
+    if (item.kind !== kind) throw platformError('validation', '附件类型与内容不一致')
+    if (!Number.isInteger(item.size) || (item.size as number) < 0 || (item.size as number) > PAGE_AGENT_ATTACHMENT_LIMITS.fileBytes) {
+      throw platformError('validation', '附件大小无效')
+    }
+    const summary = optionalText(item.summary, '附件摘要', PAGE_AGENT_ATTACHMENT_LIMITS.summaryChars)
+    const dataUrl = optionalText(item.dataUrl, '图片内容', PAGE_AGENT_ATTACHMENT_LIMITS.imageDataUrlChars + 128)
+    const fileId = optionalText(item.fileId, '文件标识', PAGE_AGENT_ATTACHMENT_LIMITS.idChars)
+    if (fileId !== '' && !/^[A-Za-z0-9_-]+$/.test(fileId)) throw platformError('validation', '文件标识格式无效')
+    const url = optionalText(item.url, '文件地址', PAGE_AGENT_ATTACHMENT_LIMITS.urlChars)
+    if (url !== '' && !validAttachmentUrl(url)) throw platformError('validation', '文件地址无效')
+    const attachment: PageAgentAttachment = {
+      id,
+      name,
+      mimeType,
+      size: item.size as number,
+      kind,
+      ...(fileId === '' ? {} : { fileId }),
+      ...(url === '' ? {} : { url }),
+      ...(summary === '' ? {} : { summary }),
+    }
+    if (dataUrl === '') return attachment
+    if (kind !== 'image') throw platformError('validation', '只有图片可以内联发送')
+    const image = pageAgentAttachmentImage({ ...attachment, dataUrl })
+    if (image === undefined || !supportedImage(image.mimeType) || !validImageBytes(image.dataUrl)) {
+      throw platformError('validation', '图片内容无效')
+    }
+    return { ...attachment, dataUrl: image.dataUrl }
+  })
+}
+
+function imageInputsOf(attachments: readonly PageAgentAttachment[] | undefined): PiAgentInputImage[] {
+  return (attachments ?? []).flatMap((attachment) => {
+    const image = pageAgentAttachmentImage(attachment)
+    if (image === undefined) return []
+    return [{ data: image.dataUrl.slice(image.dataUrl.indexOf(',') + 1), mimeType: image.mimeType }]
+  })
+}
+
+function supportedImage(mimeType: string): boolean {
+  return ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mimeType)
+}
+
+function validImageBytes(dataUrl: string): boolean {
+  const mimeType = dataUrl.slice(5, dataUrl.indexOf(';base64,'))
+  const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
+  if (mimeType === 'image/png') {
+    return bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  }
+  if (mimeType === 'image/jpeg') {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  }
+  if (mimeType === 'image/gif') {
+    const signature = bytes.subarray(0, 6).toString('ascii')
+    return signature === 'GIF87a' || signature === 'GIF89a'
+  }
+  if (mimeType === 'image/webp') {
+    return bytes.length >= 12 && bytes.subarray(0, 4).toString('ascii') === 'RIFF'
+      && bytes.subarray(8, 12).toString('ascii') === 'WEBP'
+  }
+  return false
+}
+
+function validAttachmentUrl(url: string): boolean {
+  if (url.startsWith('/')) return !url.startsWith('//')
+  try {
+    return ['http:', 'https:'].includes(new URL(url).protocol)
+  } catch {
+    return false
+  }
+}
+
+function optionalText(value: unknown, what: string, max: number): string {
+  if (value === undefined) return ''
+  if (typeof value !== 'string') throw platformError('validation', `${what}必须是文本`)
+  if (value.length > max) throw platformError('validation', `${what}过长`)
+  return value
 }
 
 function text(value: unknown, what: string, max: number): string {

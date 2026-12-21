@@ -1,10 +1,12 @@
 # Page Agent 使用与维护
 
-职责：通用页面对话 UI、OpenAI 两协议 SSE 和页面能力生命周期。业务上下文、工具实现、授权与参数校验均由消费方负责。
+职责：通用页面对话 UI、服务端 OpenAI 兼容会话 SSE 和页面能力生命周期。业务上下文、工具实现、授权与参数校验均由消费方负责。
 
 **归属**：本组件原先是 `common/components/page-agent`（包名 `@zjarlin/page-agent`），现已并入本包。它是平台内置的 AI 能力，本来就该在 `system`；当初放进 `common` 只是为了避免 `common → system` 的反向依赖。搬到 system 后这份别扭消失：壳（`common` 的 `@zjarlin/layout`）只声明顶栏槽位抽象类 `LayoutHeaderAgentContribution`，由本包 `./layout-plugin` 往里 `contribute()`，**壳绝不 import 本包**。
 
-**与同包 `ai-agent-chat` 的关系**：两个组件、两套 `.mjs` 协议实现，**没有融合** —— 合并只是搬家，融合是行为改动，必须单独评估。改一边不要顺手改另一边。
+**与同包 `ai-agent-chat` 的关系**：两个组件、各自消息协议与状态，**没有融合** —— 合并只是搬家，融合是行为改动，必须单独评估。改一边不要顺手改另一边。
+
+设置只走 `/agent/settings` 运行时加密存储，Base URL/API Key 必填；禁止显示 Pi/协议选项，禁止代码默认或 `PI_*` .env/配置中心副本。
 
 **不要把它搬回 `common`**：那会让 `common` 需要 import `system` 才能渲染顶栏助手，或者又要在壳里实现一份 AI 能力。
 
@@ -24,8 +26,10 @@ Browser Use 同样只在桌面壳预加载 `window.stdBrowserControl` 后出现�
 
 注册使用真实栈，不允许 previous 快照回退；更改 runtime.mjs 同步 runtime.d.mts。onActivated / onDeactivated / onScopeDispose 与 id watcher 不可省略。切页/目标变化时取消并清空，迟到网络结果不得再触发工具。
 
+附件：`attachments.ts` 处理选择/粘贴/拖放与单帧截图；细节见 README。禁止内联任意二进制，丢弃取消/切页后的迟到结果；失败保留待发附件。
+
 语音输入：新增内部模块 `voice.ts`（浏览器 Web Speech API 的 `SpeechRecognition` / `webkitSpeechRecognition` 薄封装，状态机 `idle | listening | stopping | error | unsupported`），**不从 `index.ts` 导出**，宿主不要 import；**不启用** deep-chat 内置 `speechToText`。独立语音工具条放在 `Chat` 之外（不得在 `Chat` 渲染函数里读取语音状态，见面板约束第 4 条），识别完成后用 deep-chat `submitUserMessage({ text })` 复用现有发送/工具续轮路径。能力检测必须同时满足安全上下文、`SpeechRecognition` 与 `navigator.mediaDevices.getUserMedia`；明文页面与仅暴露构造器的情况必须禁用，原因只放在麦克风按钮的 `title` / `aria-label` 中，不常驻渲染说明小字。用户点击后先由 `getUserMedia` 申请权限并立即停止音轨，再启动识别；权限拒绝/无语音/麦克风不可用/网络错误分别映射到可读错误行。语音内容、中间结果与配置**禁止持久化**。`scopeKey` / `revision` / `generation` / `voiceSubmitVersion` 守卫必须保留：换页、目标/身份切换、取消、清空、卸载时停止并丢弃迟到结果。改动 `voice.ts` 同步单测。
 
-在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs`（2026-11-26 本地实测 17 条全绿）、`node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs`（2026-12-16 本地实测 16 条全绿，覆盖 locale 映射、能力检测、interim/final 聚合、`stop()` 去重、错误映射与 session 隔离）与 `node --test studio/packages/system/system-agent/tests/page-agent-pi-transport.test.mjs`（覆盖 Pi 请求、工具回传与可选页面提示词）。浏览器验收由消费宿主负责，两种协议、真实工具交互与麦克风权限均需证据。测试入口 `tests/page-agent-runtime.test.mjs`、`tests/page-agent-voice.test.mjs`、`tests/page-agent-pi-transport.test.mjs`，不伪造通过结果。
+在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs`、`node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs`与 `node --test studio/packages/system/system-agent/tests/page-agent-pi-transport.test.mjs`（覆盖 Pi 请求、工具回传与可选页面提示词）。浏览器验收由消费宿主负责，真实工具交互与麦克风权限均需证据。测试入口 `tests/page-agent-runtime.test.mjs`、`tests/page-agent-voice.test.mjs`、`tests/page-agent-pi-transport.test.mjs`，不伪造通过结果。
 
-注意 `node --test` 对单文件的汇总行会显示 `# tests 1`（把整个文件算一个子测试），真实条数是 17 —— 直接 `node <file>` 才逐条列出。别把 `1` 当成「只剩一条测试」。
+注意 `node --test` 对单文件的汇总行会显示 `# tests 1`（把整个文件算一个子测试），真实条数以直接 `node <file>` 列出的子测试为准。别把 `1` 当成「只剩一条测试」。

@@ -29,8 +29,9 @@ function fakeSdk(overrides = {}) {
       return {
         session: {
           subscribe(listener) { deliver = listener; return () => { deliver = undefined } },
-          async prompt(text) {
+          async prompt(text, options) {
             state.lastPrompt = text
+            state.lastPromptOptions = options
             if (state.promptHook) await state.promptHook()
             if (state.promptImpl) await state.promptImpl(text)
             deliver?.({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: '你好，' } })
@@ -226,4 +227,18 @@ test('非法运行上限在创建会话前拒绝，避免把无限循环配置�
     baseUrl: 'http://127.0.0.1:1234', apiKey: 'k', model: 'm', prompt: 'p', maxToolCalls: 257,
   }), /工具调用上限/)
   assert.equal(state.created, undefined)
+})
+
+test('用户图片通过 Pi 官方 images 选项进入视觉模型', async () => {
+  const { sdk, state } = fakeSdk()
+  const handle = await createPiAgentSession(sdk, {
+    baseUrl: 'http://127.0.0.1:1234',
+    apiKey: 'k',
+    model: 'vision-model',
+    prompt: '看图助手',
+  })
+  const images = [{ data: 'QUJD', mimeType: 'image/png' }]
+  await handle.prompt('看这张图', { images })
+  assert.deepEqual(state.lastPromptOptions, { images })
+  await handle.dispose()
 })

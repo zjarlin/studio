@@ -20,8 +20,10 @@ import settings from './plugins/settings'
 import theme from './plugins/theme'
 import marketplace from './plugins/marketplace'
 
-/** Vue 与业务插件延迟到 DevTools 钩子安装后再求值。 */
-export async function mountStudio(root: Context): Promise<void> {
+/** Vue 与业务插件延迟到 DevTools 准备完成后再求值；DevTools 自身不得阻塞首屏。 */
+export async function mountStudio(root: Context, devToolsReady?: Promise<unknown>): Promise<void> {
+  // DevTools 允许在后台补装；session 慢时不能让业务首屏一直等它。
+  void devToolsReady
   configureMessages({ 'account.logout': '退出登录', 'account.logoutConfirm': '确定退出登录吗？' })
   for (const plugin of [auth, router, layout, views, menuCatalog, pageAgent, settings, theme, marketplace]) {
     await root.plugin(plugin)

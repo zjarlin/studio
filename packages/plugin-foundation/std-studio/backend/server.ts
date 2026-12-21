@@ -130,6 +130,7 @@ const files = new Map([
 ])
 
 import { archiveLimit } from './model/artifact.ts'
+import { encodeDynamicResponse, encodeImmutable, immutableHeaders } from './static-body.ts'
 const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxRequestBodySize: archiveLimit, idleTimeout: 120,
   async fetch(req, socket): Promise<Response> {
     const url = new URL(req.url)
@@ -143,7 +144,11 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (/^\/assets\/[\w.-]+\.(js|css|woff2|svg)$/.test(path)) {
       const asset = Bun.file('dist'+path)
       if (!await asset.exists()) { return json('资源不存在',404) }
-      return new Response(asset,{headers:{'Cache-Control':'public, max-age=31536000, immutable'}})
+      const bytes = new Uint8Array(await asset.arrayBuffer())
+      const encoded = await encodeImmutable(bytes, req.headers.get('accept-encoding'), path)
+      return new Response(encoded.body, {headers: immutableHeaders({
+        'Content-Type': asset.type || 'application/octet-stream',
+      }, encoded.encoding)})
     }
     if (/^\/devtools\/(?:[\w.-]+\/)*[\w.-]+$/.test(path)) {
       const asset = Bun.file('dist'+path)
@@ -317,7 +322,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
         const response = await route.handler(req,effective)
         const headers = new Headers(response.headers)
         headers.set('Cache-Control','private, no-store')
-        return new Response(response.body,{status:response.status,headers})
+        return encodeDynamicResponse(req, new Response(response.body,{status:response.status,headers}))
       }
       return json('资源不存在',404)
     }
@@ -332,18 +337,28 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     }
     const module = /^\/modules\/([a-z0-9-]+)\/([a-f0-9]{64})(?:\.mjs|\/index\.mjs)$/.exec(path)
     const asset = /^\/modules\/([a-z0-9-]+)\/([a-f0-9]{64})\/assets\/([\w-]+\.\w+)$/.exec(path)
-    const action = /^\/api\/market\/([a-z0-9-]+)\/(install|uninstall|disable)$/.exec(path)
+    const action = /^\/api\/market\/([a-z0-9-]+)\/(install|uninstall|disable|auto-update)$/.exec(path)
     try {
-      if (!post && module) return js(market.frontend(module[1]!,module[2]!))
+      if (!post && module) {
+        const bytes = new TextEncoder().encode(market.frontend(module[1]!, module[2]!))
+        const encoded = await encodeImmutable(bytes, req.headers.get('accept-encoding'), `module:${module[1]}:${module[2]}`)
+        return new Response(encoded.body, {headers: immutableHeaders({
+          'Content-Type': 'text/javascript;charset=utf-8',
+        }, encoded.encoding)})
+      }
       if (!post && asset) {
-        const bytes = market.asset(asset[1]!,asset[2]!,asset[3]!)
-        return new Response(bytes,{headers:{
-          'Content-Type': Bun.file(asset[3]!).type || 'application/octet-stream',
-          'Content-Security-Policy': asset[3]!.endsWith('.js')
+        const name = asset[3]!
+        const bytes = market.asset(asset[1]!, asset[2]!, name)
+        const encoded = await encodeImmutable(bytes, req.headers.get('accept-encoding'), `asset:${asset[1]}:${asset[2]}:${name}`)
+        const type = name.endsWith('.wasm') ? 'application/wasm'
+          : name.endsWith('.glb') ? 'model/gltf-binary'
+          : Bun.file(name).type || 'application/octet-stream'
+        return new Response(encoded.body, {headers: immutableHeaders({
+          'Content-Type': type,
+          'Content-Security-Policy': name.endsWith('.js')
             ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data:"
             : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-          'X-Content-Type-Options':'nosniff', 'Cache-Control':'private, no-store',
-        }})
+        }, encoded.encoding)})
       }
       if (!post) return json('资源不存在',404)
       let options: { version?: string; sha256?: string } | undefined
@@ -363,6 +378,19 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
             return json('版本参数必须是 JSON',400)
           }
         }
+      }
+      if (action?.[2] === 'auto-update') {
+        const raw = await req.text()
+        let enabled: boolean
+        try {
+          const body = JSON.parse(raw) as { enabled?: unknown }
+          if (typeof body.enabled !== 'boolean') return json('自动更新参数格式不正确',400)
+          enabled = body.enabled
+        } catch {
+          return json('自动更新参数必须是 JSON',400)
+        }
+        await market.setAutoUpdate(action[1]!, enabled)
+        return json(true)
       }
       if (action) await market.change(action[1]!,action[2] as 'install'|'uninstall'|'disable',options)
       else if (path === '/api/check') await market.check()

@@ -29,7 +29,7 @@ HTTP 实现 `HttpDatabaseConnectionServiceImpl` 在 `shared/database-connection-
   不会将内置值写入数据库。部署环境未提供的前端构建键不展示。
 - 目录按 `listEnv()` 的顺序合并可见覆盖行，保留动态键和显式空值。首次编辑走新增，后续按 id 更新；
   「恢复内置」删除可删除的覆盖行，不改 `.env`。启动时合并进 `Env` 的键仍需重启后重新读取；
-  每次请求直接读 `ConfigCenterService` 的动态配置（如 Pi Agent 的 `PI_*`）保存后立即生效。
+  每次请求直接读 `ConfigCenterService` 的动态配置，保存后立即生效；业务服务的用户凭据不要复制到这里。
 - 引导键与构建键只读。敏感项（密码、密钥、数据库连接串等）允许编辑，但目录只返回 `masked` /
   `configured` 与空值，不回显旧值；已有行编辑时留空表示保留旧值（更新请求不带 `value`），
   输入新值才覆盖。该脱敏仅适用于目录接口，不改变旧 `/infra/config` CRUD 的响应契约。
@@ -74,9 +74,8 @@ HTTP 实现 `HttpDatabaseConnectionServiceImpl` 在 `shared/database-connection-
   于是 `env.get('JWT_SECRET')` 有补全与精确类型、写错键名是编译错误，**没有生成物**。
 - **装包 = 注册键**：包的 `backend/index.ts` 与 `backend/controllers.ts` 都副作用 import 自己的
   `environment.ts`（生成物直接 import `controllers`，会绕过 barrel），宿主不维护包名清单。
-  例如 `@zjarlin/system-agent-ui` 在 `backend/environment.ts` 自注册 `PI_BASE_URL` / `PI_API_KEY` /
-  `PI_MODEL`（均为可选运行期键），管理页按 `PI_` 前缀归入「智能体 / Pi」组，
-  `PiAgentRuntime` 每次 `open()` 直接读 `ConfigCenterService.listEnv()`。
+  功能包只注册自己真正需要的运行期键；页面助手等需要独立保存用户凭据的服务走自己的加密业务设置，
+  不把 Base URL、API Key 再复制进配置中心。
   注册按包名幂等；同名键被两个包（或与宿主核心键）声明时**当场抛错**，不静默覆盖。
 - `shared/environment/env.ts` 提供同一个 `Env` 契约的三种**多态实现 bean**：`BunEnv`（`Bun.env`）、
   `RuntimeEnv`（配置中心 / 覆盖文件 / 契约夹具）、`ViteEnv`（`import.meta.env` 的 `VITE_*`）。
