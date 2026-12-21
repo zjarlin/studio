@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+
 import { Context, Service } from "@deepseek-ai/cordis"
 import { z } from "zod"
 
@@ -22,6 +24,7 @@ import type { PlcConnection, PlcDriver, PlcDriverDescriptor } from "./contract.t
 import type { PlcLogFields, PlcLogLevel, PlcLogger } from "./log.ts"
 import { DriverRegistry, describeDriver } from "./registry.ts"
 import { createTransport } from "./transport.ts"
+import { parseSshTunnelOptions } from "./ssh-tunnel.ts"
 import { listSerialPorts } from "./serial-ports.ts"
 import type { SerialPortInfo } from "../shared/serial.ts"
 import { BUILTIN_DRIVERS } from "./drivers/index.ts"
@@ -303,7 +306,7 @@ export class Plc4x extends Service {
       reconnect: parsed.reconnect,
       ...(auth === undefined ? {} : { auth }),
     }))
-    return { id, driver, options: parsed, uri, protocolParams, auth }
+    return { id, driver, options: parsed, uri, protocolParams, auth, passthrough: {} }
   }
 
   private resolveUri(
@@ -368,6 +371,7 @@ export class Plc4x extends Service {
       uri: parsed.redacted,
       protocolParams: parsed.protocolParams,
       auth: parsed.auth,
+      passthrough: parsed.passthrough,
     }
   }
 
@@ -398,6 +402,18 @@ export class Plc4x extends Service {
 
   private build(resolved: ResolvedConnection): PlcConnection {
     const { options: parsed, driver, id } = resolved
+    const hasSshTunnel = Object.keys(resolved.passthrough).some((key) => key.startsWith("ssh."))
+    if (hasSshTunnel && driver.transportKind !== "tcp") {
+      throw new PlcError({ code: "CONNECT_FAILED", message: "SSH 隧道只能转发 TCP 连接" })
+    }
+    const sshTunnel = hasSshTunnel
+      ? parseSshTunnelOptions(
+          resolved.passthrough,
+          parsed.connectTimeoutMs,
+          parsed.host,
+          parsed.port,
+        )
+      : undefined
     const transport = createTransport({
       kind: driver.transportKind,
       log: (level, message, detail) => this.log(level, message, detail),
@@ -405,6 +421,7 @@ export class Plc4x extends Service {
       connectTimeoutMs: parsed.connectTimeoutMs,
       ...(parsed.host === undefined ? {} : { host: parsed.host }),
       ...(parsed.port === undefined ? {} : { port: parsed.port }),
+      ...(sshTunnel === undefined ? {} : { sshTunnel }),
       ...(parsed.serialPath === undefined ? {} : { serialPath: parsed.serialPath }),
       baudRate: parsed.baudRate,
       dataBits: parsed.dataBits,
@@ -457,11 +474,20 @@ interface ResolvedConnection {
   readonly protocolParams: ParsedPlcUri["protocolParams"] | undefined
   /** 协议层认证原文（只进握手帧，不进日志）。 */
   readonly auth: ParsedPlcUri["auth"]
+  /** URI 平台透传项；目前由 SSH 传输包装消费。 */
+  readonly passthrough: ParsedPlcUri["passthrough"]
 }
 
 function defaultUriConnectionId(parsed: ParsedPlcUri): string {
   if (parsed.serialPath !== undefined) return `serial://${parsed.serialPath}`
-  return `${parsed.protocol}://${parsed.host ?? "127.0.0.1"}:${parsed.port ?? 0}`
+  const target = `${parsed.protocol}://${parsed.host ?? "127.0.0.1"}:${parsed.port ?? 0}`
+  const tunnel = Object.entries(parsed.passthrough)
+    .filter(([key]) => key.startsWith("ssh."))
+    .sort(([left], [right]) => left.localeCompare(right))
+  if (tunnel.length === 0) return target
+  // 同一设备直连与经不同跳板机必须落到不同连接；只放摘要，避免凭据出现在连接 id。
+  const digest = createHash("sha256").update(JSON.stringify(tunnel)).digest("hex").slice(0, 12)
+  return `${target}#ssh-${digest}`
 }
 
 /** 三个凭据键都为空时返回 `undefined`：空对象比「没有认证」更容易被误判成「配了认证」。 */

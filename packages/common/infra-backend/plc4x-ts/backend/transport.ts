@@ -4,6 +4,7 @@
 // `Cannot find module 'serialport'`。一条显式引用让两个编译单元看到同一份声明。
 /// <reference path="./serialport.d.ts" />
 import { PlcError, toPlcError } from "../shared/errors.ts"
+import { openSshTunnel, type SshTunnelSettings } from "./ssh-tunnel.ts"
 import type { PlcLogger } from "./log.ts"
 
 /**
@@ -53,6 +54,8 @@ export interface PlcTransportOptions {
   readonly connectTimeoutMs?: number
   readonly timeoutMs?: number
   readonly log?: PlcLogger
+  /** TCP 专用：所有字节先经 SSH 跳板机转发，驱动仍只看见普通字节流。 */
+  readonly sshTunnel?: SshTunnelSettings
 }
 
 export function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
@@ -122,6 +125,8 @@ export class TcpTransport implements PlcTransport {
   readonly kind = "tcp" as const
   readonly label: string
   private socket: SocketLike | undefined
+  /** 非直连 socket 的宿主持有资源（SSH 会话）；链路关闭时必须一并释放。 */
+  private releaseSocket: (() => void) | undefined
   private buffer: Uint8Array = new Uint8Array(0)
   /** 正在等待响应的那一条 transact；断线时必须立刻让它失败，不能干等到超时。 */
   private activeReject: ((error: PlcError) => void) | undefined
@@ -144,6 +149,7 @@ export class TcpTransport implements PlcTransport {
       readonly host: string
       readonly port: number
     },
+    private readonly openSocket?: () => Promise<{ socket: SocketLike; close?: () => void }>,
   ) {
     this.label = `tcp://${options.host}:${options.port}`
     this.log = options.log ?? (() => {})
@@ -157,6 +163,41 @@ export class TcpTransport implements PlcTransport {
 
   async open(): Promise<void> {
     if (this.socket !== undefined) return
+    let opened: { socket: SocketLike; close?: () => void }
+    try {
+      opened = this.openSocket ? await this.openSocket() : await this.openDirectSocket()
+    } catch (error) {
+      if (error instanceof PlcError) throw error
+      const message = error instanceof Error ? error.message : String(error)
+      throw new PlcError({
+        code: "CONNECT_FAILED",
+        message: `${this.label} 建链失败：${message}`,
+        cause: error,
+      })
+    }
+    const socket = opened.socket
+    this.socket = socket
+    this.releaseSocket = opened.close
+    // 建链之后的错误必须有人接管，否则 Node 会把它当成未捕获异常。
+    socket.on("error", (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error)
+      this.log("warn", `${this.label} 链路错误`, { message })
+      this.drop(new PlcError({ code: "CONNECTION_LOST", message, cause: error }))
+    })
+    socket.on("close", () => {
+      if (this.socket === undefined) return
+      this.drop(new PlcError({ code: "CONNECTION_LOST", message: `${this.label} 被对端关闭` }))
+    })
+    socket.on("data", (chunk: unknown) => {
+      if (this.socket === undefined || this.socket !== socket || !(chunk instanceof Uint8Array)) return
+      this.buffer = concatBytes(this.buffer, chunk)
+      // 先累积再通知：等待方拿到的一定是「已并入缓冲」的最新状态。
+      this.notifyData?.()
+    })
+  }
+
+  /** 直连仍沿用 node:net；抽出来是为了让 SSH 通道复用同一套切帧与超时语义。 */
+  private async openDirectSocket(): Promise<{ socket: SocketLike }> {
     const net = await import("node:net")
     const socket = new net.Socket()
     socket.setNoDelay(true)
@@ -189,34 +230,25 @@ export class TcpTransport implements PlcTransport {
       })
       socket.connect(this.options.port, this.options.host)
     })
-    this.socket = socket
-    // 建链之后的错误必须有人接管，否则 Node 会把它当成未捕获异常。
-    socket.on("error", (error: Error) => {
-      this.log("warn", `${this.label} 链路错误`, { message: error.message })
-      this.drop(new PlcError({ code: "CONNECTION_LOST", message: error.message, cause: error }))
-    })
-    socket.on("close", () => {
-      if (this.socket === undefined) return
-      this.drop(new PlcError({ code: "CONNECTION_LOST", message: `${this.label} 被对端关闭` }))
-    })
-    socket.on("data", (chunk: Uint8Array) => {
-      if (this.socket === undefined || this.socket !== socket) return
-      this.buffer = concatBytes(this.buffer, chunk)
-      // 先累积再通知：等待方拿到的一定是「已并入缓冲」的最新状态。
-      this.notifyData?.()
-    })
+    return { socket }
   }
 
   close(): void {
     const socket = this.socket
+    const release = this.releaseSocket
     this.socket = undefined
+    this.releaseSocket = undefined
     this.buffer = new Uint8Array(0)
     this.notifyData = undefined
-    if (socket === undefined) return
     try {
-      socket.destroy()
+      socket?.destroy()
     } catch {
       // 关闭失败没有补救动作；状态已经置空，调用方重连即可。
+    }
+    try {
+      release?.()
+    } catch {
+      // SSH 会话可能已随通道断开，释放动作保持幂等。
     }
   }
 
@@ -229,8 +261,15 @@ export class TcpTransport implements PlcTransport {
     this.socket = undefined
     this.buffer = new Uint8Array(0)
     const reject = this.activeReject
+    const release = this.releaseSocket
+    this.releaseSocket = undefined
     this.activeReject = undefined
     this.notifyData = undefined
+    try {
+      release?.()
+    } catch {
+      // 对端已断开时 SSH 客户端可能已经关闭。
+    }
     // 先唤醒等待中的 transact：链路已经没了，等到超时只是白白拖慢业务。
     reject?.(error)
     for (const listener of [...this.listeners]) listener(error)
@@ -313,10 +352,8 @@ export class TcpTransport implements PlcTransport {
 
 /** `node:net` 的 Socket 在本模块用到的那一小部分；直接依赖具体类型会让测试难替身。 */
 interface SocketLike {
-  connect(port: number, host: string): void
   write(data: Uint8Array, callback?: (error?: Error | null) => void): boolean
   destroy(): void
-  setNoDelay(noDelay?: boolean): void
   on(event: string, listener: (...args: unknown[]) => void): void
   once(event: string, listener: (...args: unknown[]) => void): void
   off(event: string, listener: (...args: unknown[]) => void): void
@@ -702,7 +739,20 @@ export function createTransport(
       detail: { kind: options.kind },
     })
   }
-  return options.kind === "udp"
-    ? new UdpTransport({ ...options, host: options.host, port: options.port })
-    : new TcpTransport({ ...options, host: options.host, port: options.port })
+  if (options.kind === "udp") {
+    if (options.sshTunnel) {
+      throw new PlcError({ code: "CONNECT_FAILED", message: "SSH 隧道只能转发 TCP 连接" })
+    }
+    return new UdpTransport({ ...options, host: options.host, port: options.port })
+  }
+  const tunnel = options.sshTunnel
+  return new TcpTransport(
+    { ...options, host: options.host, port: options.port },
+    tunnel
+      ? async () => {
+          const opened = await openSshTunnel(tunnel)
+          return { socket: opened.stream as unknown as SocketLike, close: opened.close }
+        }
+      : undefined,
+  )
 }

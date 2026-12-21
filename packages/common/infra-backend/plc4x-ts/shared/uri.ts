@@ -712,11 +712,13 @@ export function parsePlcUri(
   let station: number | undefined
 
   for (const [key, value] of shape.params) {
-    const spec = lookup(key)
-    if (spec === undefined && isPassthrough(key)) {
+    // 平台透传必须先于协议参数别名匹配：`ssh.user` 去掉点后的 `user` 可能恰好
+    // 是认证别名，若先查驱动就会被误当成协议认证并从隧道参数中消失。
+    if (isPassthrough(key)) {
       passthrough[key] = value
       continue
     }
+    const spec = lookup(key)
     if (spec === undefined) {
       if (options.unknown === "collect") {
         ignored.push(key)

@@ -77,6 +77,23 @@ await ctx.plc.close(line.id)
    被接受的凭据会随 `PlcSessionContext.auth` 进握手，**不**留在 `uri` 里；
    扁平入口的 `auth: { username, password, token }` 与 URI query 完全同义（同一条校验、同一份打码）。
 
+### 经 SSH 跳板机或 EasyTier 连接
+
+TCP 设备在内网时，可在同一条 URI 里追加 `ssh.*` 参数。目标主机地址也可以直接填写
+EasyTier 虚拟 IP 或主机名；EasyTier 只负责提供可达路由，不需要改动协议连接串。
+
+```ts
+const line = await ctx.plc.connect(
+  "modbus-tcp://10.0.0.5:502?unit-id=1" +
+    "&ssh.host=gateway.example.com&ssh.port=22&ssh.user=iot&ssh.password=secret",
+)
+```
+
+认证支持 `ssh.password` 或 `ssh.private-key`（可配 `ssh.passphrase`），并用可选的
+`ssh.fingerprint` 固定主机公钥（OpenSSH `SHA256:…` 格式）。隧道只支持 TCP；串口与 UDP
+不能经端口转发。SSH 客户端使用可选依赖 `ssh2`，宿主执行 `bun add ssh2` 后才会在首次建立
+隧道时动态装载；不安装不影响直连和其它协议。
+
 两种写法都认，但**只产生一种**：
 
 | 写法 | 例子 | 用途 |
@@ -574,7 +591,7 @@ modbusReferenceOf(0, "holding-register", "modicon") // → 40001（只用于显�
 - 驱动**不自己建 socket**：一律用 `context.transport`（`open/close/transact/send/onLoss`），
   所以同一份协议代码能跑 TCP、UDP、串口和测试假传输。
 - 一条连接上的所有往返串行（`AsyncLock`）：PLC 的一问一答不允许并发，并发会让事务号串台。
-- 依赖：`@deepseek-ai/cordis`（服务与插件生命周期）、`zod`（配置与点表校验）。串口另装 `serialport`。
+- 依赖：`@deepseek-ai/cordis`（服务与插件生命周期）、`zod`（配置与点表校验）。串口另装 `serialport`，SSH 跳板机另装 `ssh2`。
   日志是**本包自己的函数端口**（`PlcLogger`，四档 + 消息 + 结构化明细），不依赖任何日志库：
   宿主用自己的 logger 适配一次即可（`plc.onLog = (level, message, detail) => …`）。
 

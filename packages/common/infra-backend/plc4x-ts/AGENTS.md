@@ -43,6 +43,8 @@
 - 串口是**可选**依赖：只在真正用串口时才 `await import("serialport")`，而它**不写进本包清单**
   ——写进去 `bun run install` 就会连原生绑定一起装，无串口的 CI 白付编译代价。需要串口的宿主
   自己 `bun add serialport`；类型用包内的最小声明 `backend/serialport.d.ts`，不引 `@types/serialport`。
+- SSH 跳板机同样按可选依赖处理：首次出现带 `ssh.host` 的连接才动态装载 `ssh2`，不写进本包清单；
+  需要它的宿主（当前为 SCADA 插件）自己声明依赖，类型只用包内 `backend/ssh2.d.ts` 的最小表面。
 
 ## 最小使用
 
