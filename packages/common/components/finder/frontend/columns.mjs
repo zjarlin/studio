@@ -113,6 +113,17 @@ export function edgeSelection(items, edge) {
   return index < 0 ? null : list[index].id
 }
 
+/**
+ * Finder 的删除快捷键：macOS 是 Cmd+Delete（浏览器键值为 Backspace），Windows 是 Delete。
+ *
+ * 只认这两个组合，不接受 Ctrl/Alt/Shift 混用；宿主收到 `delete` 事件后再做权限判断与二次确认。
+ */
+export function isDeleteShortcut(event) {
+  if (!event || event.repeat || event.ctrlKey || event.altKey || event.shiftKey) return false
+  if (event.metaKey) return event.key === 'Backspace' || event.key === 'Delete'
+  return event.key === 'Delete'
+}
+
 /** 右方向键：进入选中节点的下一层；没有子节点时返回 null。 */
 export function descendSelection(items, currentId) {
   const node = nodeAt(normalizeItems(items), currentId)

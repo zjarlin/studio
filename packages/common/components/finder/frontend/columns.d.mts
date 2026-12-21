@@ -18,6 +18,10 @@ export function moveSelection(
   delta: number
 ): string | null
 export function edgeSelection(items: FinderNode[], edge: 'first' | 'last'): string | null
+/** Cmd+Delete（macOS）/ Delete（Windows）是否触发 Finder 删除。 */
+export function isDeleteShortcut(
+  event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'repeat'>
+): boolean
 export function descendSelection(items: FinderNode[], currentId: string | null): string | null
 export function selectedNodes(items: FinderNode[], path: readonly string[]): FinderNode[]
 

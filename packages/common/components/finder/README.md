@@ -78,6 +78,7 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 | `update:path` | `(path)`               | 选中路径变化                              |
 | `select`      | `(node, depth, path)`  | 用户改变选中项（鼠标或键盘）              |
 | `open`        | `(node, depth, path)`  | 双击或 Enter                              |
+| `delete`      | `(node, depth, path)`  | Cmd+Delete（macOS）或 Delete（Windows）；确认与删除由宿主处理 |
 | `contextmenu` | `(node, event, depth)` | 右键（已 `preventDefault`，菜单由宿主画） |
 
 | 插槽            | 作用域                  | 说明                                 |
@@ -105,7 +106,8 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 ## 键盘
 
 `↑ ↓` 在本栏移动（跳过 `disabled`，到页边界自动翻页），`← →` 在栏之间移动，`Home / End` 到首尾，
-`Enter / Space` 触发 `open`。
+`Enter / Space` 触发 `open`，`Cmd+Delete`（macOS）或 `Delete`（Windows）触发 `delete`。
+组件只发删除意图并阻止浏览器默认行为，权限判断与二次确认由宿主处理。
 漫游 `tabindex`：每栏只有选中项可 Tab 到，避免 20 个图元占 20 个 Tab 位。
 
 ## 与 IconRail 组合（根级 + 分栏）

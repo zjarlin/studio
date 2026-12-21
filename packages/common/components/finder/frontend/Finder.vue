@@ -16,6 +16,7 @@ import {
   buildColumns,
   descendSelection,
   edgeSelection,
+  isDeleteShortcut,
   isExpandable,
   moveSelection,
   pageOf,
@@ -70,6 +71,8 @@ const emit = defineEmits<{
   select: [node: FinderNode, depth: number, path: string[]]
   /** 双击或 Enter：叶子项进入、目录项默认动作由宿主决定。 */
   open: [node: FinderNode, depth: number, path: string[]]
+  /** Cmd+Delete（macOS）/ Delete（Windows）；确认与真正的删除由宿主处理。 */
+  delete: [node: FinderNode, depth: number, path: string[]]
   contextmenu: [node: FinderNode, event: MouseEvent, depth: number]
 }>()
 
@@ -207,6 +210,12 @@ async function onKeydown(event: KeyboardEvent, depth: number, node: FinderNode) 
   // 焦点落在未选中的行上（脚本聚焦、读屏漫游）时先把选中拉回来：
   // 否则方向键会拿「当前选中项」的祖先链去定位另一个节点的子节点，结果无处安放。
   if (column.selectedId !== node.id) selectNode(depth, node)
+  if (isDeleteShortcut(event)) {
+    event.preventDefault()
+    event.stopPropagation()
+    emit('delete', node, depth, [...innerPath.value])
+    return
+  }
   switch (event.key) {
     case 'ArrowDown':
     case 'ArrowUp': {

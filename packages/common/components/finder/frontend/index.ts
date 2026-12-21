@@ -3,6 +3,7 @@ export {
     buildColumns,
     descendSelection,
     edgeSelection,
+    isDeleteShortcut,
     isExpandable,
     moveSelection,
     pageOf,

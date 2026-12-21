@@ -6,6 +6,7 @@ import {
   buildColumns,
   descendSelection,
   edgeSelection,
+  isDeleteShortcut,
   isExpandable,
   moveSelection,
   pageOf,
@@ -223,4 +224,33 @@ test('pageOf 给出条目所在页；不在本栏返回 0', () => {
   assert.equal(pageOf(items, 'missing'), 0)
   assert.equal(pageOf(items, 'n20', 5), 4)
   assert.equal(pageOf([], 'n1'), 0)
+})
+
+test('删除快捷键区分 macOS 的 Cmd+Delete 与 Windows 的 Delete', () => {
+  const key = (key, modifiers = {}) => ({
+    key,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    shiftKey: false,
+    repeat: false,
+    ...modifiers
+  })
+
+  // macOS 的删除键在浏览器里上报 Backspace，Finder 的约定是 Cmd+Delete。
+  assert.equal(isDeleteShortcut(key('Backspace', { metaKey: true })), true)
+  // 也接受扩展键盘/外接键盘上报的 Delete + Cmd。
+  assert.equal(isDeleteShortcut(key('Delete', { metaKey: true })), true)
+  // Windows / Linux 直接按 Delete。
+  assert.equal(isDeleteShortcut(key('Delete')), true)
+
+  // 单选 Backspace 是编辑文本，不能删条目；带其它修饰键也不触发。
+  assert.equal(isDeleteShortcut(key('Backspace')), false)
+  assert.equal(isDeleteShortcut(key('Delete', { ctrlKey: true })), false)
+  assert.equal(isDeleteShortcut(key('Delete', { altKey: true })), false)
+  assert.equal(isDeleteShortcut(key('Delete', { shiftKey: true })), false)
+  assert.equal(isDeleteShortcut(key('Backspace', { metaKey: true, shiftKey: true })), false)
+  // 长按产生的重复 keydown 不能连续弹确认框。
+  assert.equal(isDeleteShortcut(key('Backspace', { metaKey: true, repeat: true })), false)
+  assert.equal(isDeleteShortcut(null), false)
 })
