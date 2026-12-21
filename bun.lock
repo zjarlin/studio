@@ -1136,6 +1136,7 @@
         "@zjarlin/navigation": "workspace:*",
         "@zjarlin/plugin-sdk": "workspace:*",
         "@zjarlin/system-agent-ui": "workspace:*",
+        "@zjarlin/system-job": "workspace:*",
         "@zjarlin/ui-ports": "workspace:*",
         "deep-chat": "2.5.1",
         "fflate": "0.8.3",
@@ -1447,6 +1448,18 @@
         "@zjarlin/entity-model": "workspace:*",
         "pg": "catalog:backend",
         "typescript": "catalog:tooling",
+      },
+    },
+    "packages/system/system-job": {
+      "name": "@zjarlin/system-job",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "typescript": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
       },
     },
     "packages/system/system-llm": {
@@ -2636,6 +2649,8 @@
     "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:packages/system/system-file"],
 
     "@zjarlin/system-foundation-ui": ["@zjarlin/system-foundation-ui@workspace:packages/system/system-foundation"],
+
+    "@zjarlin/system-job": ["@zjarlin/system-job@workspace:packages/system/system-job"],
 
     "@zjarlin/system-llm-ui": ["@zjarlin/system-llm-ui@workspace:packages/system/system-llm"],
 

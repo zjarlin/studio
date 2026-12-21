@@ -1,0 +1,33 @@
+{
+  "name": "@zjarlin/system-job",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "底座全局异步任务：阶段进度、日志、取消、可观测快照与操作日志事件。",
+  "exports": {
+    ".": "./shared/index.ts",
+    "./shared": "./shared/index.ts",
+    "./backend": "./backend/index.ts",
+    "./frontend/*": "./frontend/*"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "shared",
+    "backend",
+    "frontend",
+    "!tests"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling"
+  }
+}
