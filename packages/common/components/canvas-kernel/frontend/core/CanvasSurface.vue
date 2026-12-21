@@ -20,7 +20,7 @@ import { CANVAS_EVENT_TYPES, toCanvasEvent, type CanvasEventType } from '../even
 import { canvasPalette, detectCanvasTheme } from '../theme/canvas-theme.mjs'
 import type { CanvasEventPayload, CanvasSurfaceHandle } from './types.ts'
 import { useCanvasViewport, type CanvasViewportLayer } from './useCanvasViewport.ts'
-import { fitCanvasView, focusCanvasView } from './viewport.mjs'
+import { canvasViewFillsViewport, fitCanvasView, focusCanvasView } from './viewport.mjs'
 
 // 通用 Leafer 画布底座：只负责 App / world / editor / 缩放 / 坐标 / 生命周期 / ResizeObserver。
 // 它不认识图元、连线、量程等任何业务概念；上层通过 render 回调把自己的元素画进 world，
@@ -65,6 +65,8 @@ const emit = defineEmits<{
     ready: []
     /** 运行态图元事件；设计态不派发，动作语义由宿主或插件解释。 */
     viewport: [value: { x: number; y: number; scale: number }]
+    /** 当前页面是否从四边完全覆盖视口；留出舞台底色时为 false。 */
+    fillChange: [filled: boolean]
     event: [payload: CanvasEventPayload]
     /** 设计态双击图元：宿主打开属性面板，不把双击当成运行期动作。 */
     open: [nodeId: string]
@@ -77,6 +79,7 @@ let world: Group | undefined
 let observer: ResizeObserver | undefined
 let rebuilding = false
 let lastViewport = ''
+let lastFilled: boolean | undefined
 // 原生缩放、平移和程序化 fit/zoom 共同驱动组件层。
 function emitViewport() {
     const layer = app?.tree.zoomLayer
@@ -90,6 +93,18 @@ function emitViewport() {
     if (key !== lastViewport) {
         lastViewport = key
         emit('viewport', value)
+    }
+    if (!surface.value?.clientWidth || !surface.value.clientHeight) return
+    const filled = canvasViewFillsViewport({
+        viewportWidth: surface.value.clientWidth,
+        viewportHeight: surface.value.clientHeight,
+        contentWidth: props.width,
+        contentHeight: props.height,
+        view: value
+    })
+    if (filled !== lastFilled) {
+        lastFilled = filled
+        emit('fillChange', filled)
     }
 }
 const objects = new Map<string, Group>()
@@ -218,6 +233,11 @@ function fit() {
     applyFit('contain')
 }
 
+/** 用户动作「铺满窗口」：按 cover 放大到至少覆盖整个视口。 */
+function fill() {
+    applyFit('cover')
+}
+
 /** 把世界坐标里的矩形聚焦到视口中央；业务层只提供几何，不重复算缩放/平移。 */
 function focus(bounds: { x: number; y: number; width: number; height: number }, options?: { gap?: number; maxScale?: number }) {
     if (!app?.tree || !surface.value || !surface.value.clientWidth) return
@@ -342,6 +362,7 @@ watch(
     [() => props.fitMode, () => props.fitGap],
     () => autoFit()
 )
+watch([() => props.width, () => props.height], emitViewport)
 watch(
     [() => props.selectedId, () => props.selectedIds],
     syncSelection,
@@ -355,6 +376,7 @@ onBeforeUnmount(() => {
 
 const handle = {
     fit,
+    fill,
     focus,
     zoom,
     point,

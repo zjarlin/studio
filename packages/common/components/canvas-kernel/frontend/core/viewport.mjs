@@ -36,6 +36,40 @@ export function wheelCanvasZoomFactor(deltaY) {
 /** 自动适配模式：contain 整页居中；cover 铺满并左上对齐；width 只按宽度铺满。 */
 export const CANVAS_FIT_MODES = ['contain', 'cover', 'width']
 
+/** 画布四周与视口的最大可容忍误差（像素），吸收缩放后的浮点舍入。 */
+export const CANVAS_FILL_TOLERANCE = 1
+
+/**
+ * 判断当前视图里画布是否覆盖整个视口。
+ *
+ * 这里检查的是页面矩形的四条边，而不是内容对象：只要任意一边仍露出舞台底色，
+ * 就说明当前只是 contain、缩小或平移后的视图，需要提示用户铺满窗口。
+ */
+export function canvasViewFillsViewport(options) {
+  const viewportWidth = Number(options?.viewportWidth)
+  const viewportHeight = Number(options?.viewportHeight)
+  const contentWidth = Number(options?.contentWidth)
+  const contentHeight = Number(options?.contentHeight)
+  const x = Number(options?.view?.x)
+  const y = Number(options?.view?.y)
+  const scale = Number(options?.view?.scale)
+  if (
+    !(viewportWidth > 0) || !(viewportHeight > 0) ||
+    !(contentWidth > 0) || !(contentHeight > 0) ||
+    !Number.isFinite(x) || !Number.isFinite(y) ||
+    !(scale > 0) || !Number.isFinite(scale)
+  ) {
+    return false
+  }
+  const tolerance = CANVAS_FILL_TOLERANCE
+  return (
+    x <= tolerance &&
+    y <= tolerance &&
+    x + contentWidth * scale >= viewportWidth - tolerance &&
+    y + contentHeight * scale >= viewportHeight - tolerance
+  )
+}
+
 /**
  * 把 contentWidth×contentHeight 的页面适配到视口，返回 zoomLayer 的 `{ x, y, scale }`。
  * - contain：整页可见，`gap` 是四周合计留白（保持原有 32px 行为），结果居中；

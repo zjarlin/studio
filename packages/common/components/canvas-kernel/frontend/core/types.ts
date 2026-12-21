@@ -34,6 +34,8 @@ export interface CanvasFocusOptions {
 
 export interface CanvasSurfaceHandle {
   fit(): void
+  /** 按 cover 等比铺满当前视口；超出的部分可通过平移查看。 */
+  fill(): void
   focus(bounds: CanvasFocusBounds, options?: CanvasFocusOptions): void
   zoom(factor: number): void
   point(clientX: number, clientY: number): { x: number; y: number }

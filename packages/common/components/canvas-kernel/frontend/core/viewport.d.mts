@@ -33,6 +33,17 @@ export interface CanvasFitOptions {
 }
 
 export const CANVAS_FIT_MODES: CanvasFitMode[]
+export const CANVAS_FILL_TOLERANCE: number
+
+export interface CanvasFillCheckOptions {
+  viewportWidth: number
+  viewportHeight: number
+  contentWidth: number
+  contentHeight: number
+  view: CanvasViewport
+}
+
+export function canvasViewFillsViewport(options: CanvasFillCheckOptions): boolean
 export function fitCanvasView(options: CanvasFitOptions): CanvasViewport
 
 export interface CanvasFocusOptions {

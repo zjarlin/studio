@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fitCanvasView, focusCanvasView } from '../frontend/core/viewport.mjs'
+import { canvasViewFillsViewport, fitCanvasView, focusCanvasView } from '../frontend/core/viewport.mjs'
 
 const page = { contentWidth: 1440, contentHeight: 900 }
 
@@ -100,4 +100,51 @@ test('聚焦的非法视口或矩形退回单位视图', () => {
         focusCanvasView({ viewportWidth: 1200, viewportHeight: 800, bounds: { x: 0, y: 0, width: 0, height: 10 } }),
         { x: 0, y: 0, scale: 1 }
     )
+})
+
+test('铺满检测：cover 覆盖视口，contain、缩小和平移露出舞台底色都算未铺满', () => {
+  const cover = fitCanvasView({
+    ...page,
+    viewportWidth: 2000,
+    viewportHeight: 1200,
+    mode: 'cover'
+  })
+  assert.equal(canvasViewFillsViewport({
+    ...page,
+    viewportWidth: 2000,
+    viewportHeight: 1200,
+    view: cover
+  }), true)
+
+  const contain = fitCanvasView({
+    ...page,
+    viewportWidth: 2000,
+    viewportHeight: 1200,
+    mode: 'contain'
+  })
+  assert.equal(canvasViewFillsViewport({
+    ...page,
+    viewportWidth: 2000,
+    viewportHeight: 1200,
+    view: contain
+  }), false)
+
+  assert.equal(canvasViewFillsViewport({
+    ...page,
+    viewportWidth: 2000,
+    viewportHeight: 1200,
+    view: { ...cover, x: -40, y: 0 }
+  }), false)
+  assert.equal(canvasViewFillsViewport({
+    ...page,
+    viewportWidth: 2000,
+    viewportHeight: 1200,
+    view: { ...cover, scale: cover.scale * 0.9 }
+  }), false)
+  assert.equal(canvasViewFillsViewport({
+    ...page,
+    viewportWidth: 2000,
+    viewportHeight: 1200,
+    view: { x: 0, y: 0, scale: 0 }
+  }), false)
 })
