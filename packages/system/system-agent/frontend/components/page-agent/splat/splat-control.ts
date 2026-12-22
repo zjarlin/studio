@@ -40,6 +40,8 @@ export interface SplatSnapshot {
   id: string
   name: string
   png: string
+  /** 主体抠图后生成的高斯 PLY，供页面助手保存成 3DGS 图元时上传模型资产。 */
+  ply: ArrayBuffer
   gaussians: number
   createdAt: number
 }
@@ -239,7 +241,7 @@ export function createSplatControl(options: SplatControlOptions) {
   const generateTool: PageAgentTool = {
     name: 'generate_gaussian_splat_from_image',
     description:
-      '用 Depth Anything V2 从用户上传的单张图片生成可旋转的高斯溅射 .ply，并在页面助手里打开。' +
+      '先从用户上传的单张图片抠出主体（U2Netp），再用 Depth Anything V2 生成主体的可旋转高斯溅射 .ply，并在页面助手里打开。' +
       '这是单图 2.5D 深度反投影，不是多视角 3DGS 训练；需要真实环绕视角时应使用外部多图重建。',
     parameters: generateSchema,
     execute: async (raw) => {
@@ -269,7 +271,7 @@ export function createSplatControl(options: SplatControlOptions) {
             // 等第一帧真正画出来再截：loaded 事件在首帧渲染之前发出。
             await new Promise((resolve) => setTimeout(resolve, 250))
             const png = options.capture?.()
-            if (png) snapshotStore().set(splatId, { id: splatId, name: generated.name, png, gaussians: generated.count, createdAt: Date.now() })
+            if (png) snapshotStore().set(splatId, { id: splatId, name: generated.name, png, ply: generated.bytes, gaussians: generated.count, createdAt: Date.now() })
           } catch {
             // 快照失败不影响查看结果；没有 splatId 时图元工坊工具会报错说明。
           }

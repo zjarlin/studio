@@ -8,3 +8,7 @@
 
 替换模型时保持文件名或同步修改
 `frontend/components/page-agent/splat/depth.ts` 里的 `DEPTH_MODEL_URL`。
+
+- `u2netp.onnx`：U2Netp 显著图/前景分割模型（4.4 MiB），来源
+  <https://github.com/danielgatis/rembg/releases/tag/v0.0.0>，Apache-2.0。
+  页面助手生成 3DGS 前先用它抠出主体，背景 alpha=0 不进入高斯点云。

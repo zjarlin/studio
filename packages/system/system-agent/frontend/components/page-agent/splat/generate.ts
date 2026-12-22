@@ -1,5 +1,6 @@
 import { depthToGaussians, encodeGaussianPly, type GaussianCloud } from './gaussian.ts'
 import { estimateDepth, type DepthStatus } from './depth.ts'
+import { estimateMatte } from './matte.ts'
 
 export type SplatQuality = 'fast' | 'balanced' | 'high'
 
@@ -26,7 +27,13 @@ export async function generateSplatFromImage(
   status?: DepthStatus,
 ): Promise<GeneratedSplat> {
   const depth = await estimateDepth(source, status)
-  status?.('生成高斯点云…')
+  status?.('提取主体（抠图）…')
+  const alpha = await estimateMatte(depth.rgba, depth.width, depth.height, status)
+  for (let index = 0; index < alpha.length; index += 1) {
+    const offset = index * 4 + 3
+    depth.rgba[offset] = Math.round(depth.rgba[offset] * alpha[index])
+  }
+  status?.('生成主体高斯点云…')
   const cloud: GaussianCloud = depthToGaussians({
     rgba: depth.rgba,
     width: depth.width,
