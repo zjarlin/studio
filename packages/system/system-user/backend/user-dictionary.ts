@@ -1,7 +1,7 @@
 /**
  * `/system/user` 用到的两个字典码：`value → label`，读侧与写侧共用一份。
  *
- * ## 为什么这里**复制**了 `system-tenant/backend/tenant-dictionary.ts` 的形状
+ * ## 为什么这里**复制**了 已删除的 `system-tenant/backend/tenant-dictionary.ts` 的形状
  *
  * 功能包之间不允许互相依赖（`studio/AGENTS.md` 的分包纪律），而
  * `@zjarlin/system-user-ui` 的依赖里没有 `@zjarlin/system-tenant-ui` —— 引入它会

@@ -82,8 +82,8 @@ const row = {
 
 ## 现状（2026-11 收口后）
 
-已在 10 个包落地：`system-api`、`system-auth`、`system-foundation`、`system-user`、`system-message`、
-`system-logger`、`system-runtime-crud`、`system-sms`、`biz/scada/scada-asset`，以及 `entity-model`
+已在 9 个包落地：`system-api`、`system-auth`、`system-user`、`system-message`、`system-runtime-crud`、
+`system-sms`、`biz/scada/scada-asset`，以及 `entity-model`
 （`codec.ts` 保留同名薄导出）。`system-auth` 的 `optionalInteger` 与 `system-user` 的
 `nullableBoolean` 是**有意保留的本地包装**，理由见 [AGENTS.md](./AGENTS.md) 的「真实消费入口」。
 

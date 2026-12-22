@@ -299,6 +299,37 @@ Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面�
 普通浏览器没有 `window.stdBrowserControl`，不会出现浏览器操控按钮。这条链路只负责浏览器内的 DOM 操作，
 页面视觉和 DOM 文本仍会作为工具结果发送给当前模型，因此开启前必须提示用户不要在受控浏览器里登录敏感账号。
 
+## 3D 高斯溅射（3DGS）
+
+页面助手内置两种高斯溅射能力，全部在浏览器本地完成，不把 PLY/SPLAT 二进制送进模型上下文：
+
+- **查看**：`view_gaussian_splat` 打开 `.ply/.splat/.ksplat/.spz`；聊天附件条上的 `3D` 按钮也直接打开。
+  渲染使用 [`@sparkjsdev/spark`](https://github.com/sparkjsdev/spark)（MIT，Three.js 渲染器），
+  支持标准 3DGS PLY、压缩 PLY、SPLAT、KSPLAT、SPZ、SOG。
+- **单图生成**：`generate_gaussian_splat_from_image` 用 Depth Anything V2 Small（Apache-2.0，ONNX）
+  估计单图深度，再把像素反投影成各向异性高斯并写出标准 3DGS PLY。
+  这是 **单图 2.5D 深度反投影**，不是多视角训练：转动幅度过大时会看到单侧空洞，
+  不能声称已经完成真实环绕重建；需要真实环绕视角时应使用 COLMAP/gsplat 等多图训练流程。
+
+模型与运行时资源随前端静态目录提供：
+
+```text
+frontend/public/models/depth-anything-v2-small-q4f16.onnx   # 18 MB
+frontend/public/ort/ort-wasm-simd-threaded.{wasm,mjs}       # ONNX Runtime Web
+```
+
+深度推理在独立 Worker 中运行，主线程只接收 `Float32Array` 深度图；高斯 PLY 的写出逻辑在
+`splat/gaussian.ts`，不依赖浏览器 API，单测用合成深度图覆盖。格式统计/转换用
+[`@playcanvas/splat-transform`](https://github.com/playcanvas/splat-transform)（MIT）在测试与命令行验收中校验，
+例如：
+
+```sh
+node_modules/.bin/splat-transform /tmp/out.ply --stats null
+```
+
+已知边界：浏览器端生成的是单张图片的正面深度层，背面没有数据；`view_gaussian_splat` 只接受
+http(s) 或本地上传附件，不执行任意脚本；模型下载、推理和高斯数量上限在 Worker/UI 状态行中可见。
+
 ## 与宿主的关系 / 边界
 
 | 归本包                                  | 归宿主                                                   |

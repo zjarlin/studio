@@ -2,8 +2,6 @@
 import { computed, inject, ref, watch } from 'vue'
 import { Setting } from '@element-plus/icons-vue'
 import LayoutSettingsFields from '../layout/LayoutSettingsFields.vue'
-import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
-import { SettingsTabContribution } from '@zjarlin/layout'
 import { contextKey, service } from '../../kernel/registry'
 import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
 import type { Settings } from './model'
@@ -17,13 +15,20 @@ const root = inject(contextKey)
 const devtools = root?.get('std:devtools')
 const open = ref(false)
 const section = ref('appearance')
-// 设置中心是插件页签宿主：外观/布局属于壳，其余页签由已装载插件贡献。
-const extensions = useAll(SettingsTabContribution)
-// 市场插件与壳分开打包，类 token 会变成两份类；稳定 Symbol 才是跨 chunk 的共享身份。
-const SETTINGS_TAB_TOKEN = Symbol.for('zjarlin.layout.settings-tab')
-const symbolExtensions = useAll(SETTINGS_TAB_TOKEN as never)
+// 设置中心是插件页签宿主：壳与市场插件通过 Cordis 服务共享页签目录。
+type SettingsTab = {
+  readonly id: string
+  readonly title: string
+  readonly description?: string
+  readonly order?: number
+  readonly visible?: () => boolean
+  readonly component: unknown
+}
+const registry = root?.get('std:settings-tabs') as
+  | { readonly tabs?: { readonly value?: readonly SettingsTab[] } }
+  | undefined
 const pluginTabs = computed(() =>
-  [...extensions.value, ...symbolExtensions.value]
+  [...(registry?.tabs?.value ?? [])]
     .filter((tab) => tab.visible?.() ?? true)
     .sort((left, right) => Number(left.order ?? 0) - Number(right.order ?? 0)),
 )

@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue'
+import { reactive, shallowRef, watch } from 'vue'
 import type { Context } from '@deepseek-ai/cordis'
 import { contribute } from '../../kernel/registry'
 import SettingsDrawer from './SettingsDrawer.vue'
@@ -9,6 +9,15 @@ export { defaultSettings, normalizeSettings, type Settings } from './model'
 
 const legacyStorageKey = 'studio.settings'
 const legacyThemeKey = 'studio.theme'
+
+interface SettingsTab {
+  readonly id: string
+  readonly title: string
+  readonly description?: string
+  readonly order?: number
+  readonly visible?: () => boolean
+  readonly component: unknown
+}
 
 type SettingsAuth = {
   principal: { value: unknown }
@@ -49,6 +58,16 @@ export default {
       { dirty },
     )
     ctx.provide('std:settings', settings)
+    // std-studio 不使用 Inversify 容器；设置页签通过 Cordis 服务共享一份响应式目录。
+    const tabs = shallowRef<readonly SettingsTab[]>([])
+    ctx.provide('std:settings-tabs', {
+      tabs,
+      register(tab: SettingsTab) {
+        tabs.value = [...tabs.value.filter((item) => item.id !== tab.id), tab]
+          .sort((left, right) => Number(left.order ?? 0) - Number(right.order ?? 0))
+        return () => { tabs.value = tabs.value.filter((item) => item !== tab) }
+      },
+    })
 
     ctx.effect(() => {
       const sync = () => { void preferences.sync() }

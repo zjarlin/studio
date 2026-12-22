@@ -53,8 +53,6 @@ for (const source of storageReads) {
 
 const trustedHostAuth = fs.readFileSync(path.join(root, HOST_AUTH_IMPLEMENTATION), 'utf8')
 assert.deepEqual(inspect(trustedHostAuth, HOST_AUTH_IMPLEMENTATION), [])
-const tenantSelect = fs.readFileSync(path.join(root, 'studio/packages/system/system-tenant/frontend/components/TenantSelect.vue'), 'utf8')
-assert.deepEqual(inspect(tenantSelect, 'studio/packages/system/system-tenant/frontend/components/TenantSelect.vue'), [])
 
 const hostAuthTarget = HOST_AUTH_IMPLEMENTATION
 assert.equal(privateContextImportBlocked([{ target: 'studio/packages/system/system-auth/frontend/session.ts', names: ['getSessionState'] }]), true)

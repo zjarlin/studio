@@ -121,7 +121,7 @@ cd studio && bun run test:tree-kit
 ```
 
 用例 38 条（含 `dropUnreachable` 的孤儿/环/长链/不改入参，`eachTree` 的上下文，`removeNode` 的引用保持）。
-消费方（ui-kit 的 `useCrudSchemas`、system-user / system-tenant / system-area / system-auth、
+消费方（ui-kit 的 `useCrudSchemas`、system-user / system-auth、
 IoT 分类页与 standalone store）一并回归：
 
 ```bash

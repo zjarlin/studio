@@ -105,5 +105,5 @@ cd studio && bun run test:date-kit
 `timeText` 的 1970 占位日期。
 
 消费方一并回归：`system-api` / `system-auth` / `system-foundation` / `system-post` /
-`system-runtime-crud` / `system-sms` / `system-tenant` / `system-user` / `system-file` 九个 `system` 包，
+`system-runtime-crud` / `system-sms` / `system-user` / `system-file` 等 `system` 包，
 加上 `common/infra-backend/entity-model`（`dateTimeText` / `dateText` 的同名薄导出）。

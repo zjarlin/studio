@@ -1187,39 +1187,6 @@
         "@zjarlin/json-kit": "workspace:*",
       },
     },
-    "../../system/system-area": {
-      "name": "@zjarlin/system-area-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/entity-model": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-        "@zjarlin/tree-kit": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/http",
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
-    },
     "../../system/system-auth": {
       "name": "@zjarlin/system-auth",
       "version": "0.1.0",
@@ -1388,56 +1355,6 @@
         "vue": "catalog:peer",
       },
     },
-    "../../system/system-logger": {
-      "name": "@zjarlin/system-logger-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/system-user-ui": "workspace:*",
-        "@zjarlin/ui-compose": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/http",
-        "@zjarlin/system-user-ui",
-        "@zjarlin/ui-foundation",
-      ],
-    },
-    "../../system/system-mail": {
-      "name": "@zjarlin/system-mail-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "typescript": "catalog:tooling",
-      },
-    },
     "../../system/system-message": {
       "name": "@zjarlin/system-message-ui",
       "version": "0.1.0",
@@ -1493,27 +1410,6 @@
         "@zjarlin/ui-kit": "workspace:*",
         "@zjarlin/ui-ports": "workspace:*",
         "vue": "catalog:peer",
-      },
-    },
-    "../../system/system-plugin-registry": {
-      "name": "@zjarlin/system-plugin-registry",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/plugin-loader": "workspace:*",
-        "@zjarlin/plugin-market": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-        "fflate": "catalog:backend",
-        "zod": "catalog:backend",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
       },
     },
     "../../system/system-post": {
@@ -1611,55 +1507,6 @@
         "vue",
       ],
     },
-    "../../system/system-tenant": {
-      "name": "@zjarlin/system-tenant-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@ts-grm/core": "catalog:backend",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/entity-model": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/i18n": "workspace:*",
-        "@zjarlin/layout": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-auth": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/system-user-ui": "workspace:*",
-        "@zjarlin/tree-kit": "workspace:*",
-        "@zjarlin/ui-compose": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/cordis-ext",
-        "@zjarlin/http",
-        "@zjarlin/i18n",
-        "@zjarlin/layout",
-        "@zjarlin/system-auth",
-        "@zjarlin/system-user-ui",
-        "@zjarlin/tree-kit",
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
-    },
     "../../system/system-user": {
       "name": "@zjarlin/system-user-ui",
       "version": "0.1.0",
@@ -1718,24 +1565,6 @@
         "@zjarlin/ui-kit",
         "element-plus",
         "vue",
-      ],
-    },
-    "../../system/system-user-profile": {
-      "name": "@zjarlin/system-user-profile-ui",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "@zjarlin/i18n": "workspace:*",
-        "@zjarlin/navigation": "workspace:*",
-        "@zjarlin/system-auth": "workspace:*",
-        "@zjarlin/system-user-ui": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/i18n",
-        "@zjarlin/system-auth",
-        "@zjarlin/ui-foundation",
       ],
     },
     "../std-plugin-sdk": {
@@ -2658,7 +2487,6 @@
 
     "@zjarlin/system-api": ["@zjarlin/system-api@workspace:../../system/system-api"],
 
-    "@zjarlin/system-area-ui": ["@zjarlin/system-area-ui@workspace:../../system/system-area"],
 
     "@zjarlin/system-auth": ["@zjarlin/system-auth@workspace:../../system/system-auth"],
 
@@ -2670,15 +2498,12 @@
 
     "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:../../system/system-file"],
 
-    "@zjarlin/system-logger-ui": ["@zjarlin/system-logger-ui@workspace:../../system/system-logger"],
 
-    "@zjarlin/system-mail-ui": ["@zjarlin/system-mail-ui@workspace:../../system/system-mail"],
 
     "@zjarlin/system-message-ui": ["@zjarlin/system-message-ui@workspace:../../system/system-message"],
 
     "@zjarlin/system-permission": ["@zjarlin/system-permission@workspace:../../system/system-permission"],
 
-    "@zjarlin/system-plugin-registry": ["@zjarlin/system-plugin-registry@workspace:../../system/system-plugin-registry"],
 
     "@zjarlin/system-post-ui": ["@zjarlin/system-post-ui@workspace:../../system/system-post"],
 
@@ -2686,9 +2511,7 @@
 
     "@zjarlin/system-sms-ui": ["@zjarlin/system-sms-ui@workspace:../../system/system-sms"],
 
-    "@zjarlin/system-tenant-ui": ["@zjarlin/system-tenant-ui@workspace:../../system/system-tenant"],
 
-    "@zjarlin/system-user-profile-ui": ["@zjarlin/system-user-profile-ui@workspace:../../system/system-user-profile"],
 
     "@zjarlin/system-user-ui": ["@zjarlin/system-user-ui@workspace:../../system/system-user"],
 

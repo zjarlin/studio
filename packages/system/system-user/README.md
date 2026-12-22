@@ -39,7 +39,7 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 `frontend/views/Profile/` 是**给宿主装配的两份实现**，都要求宿主注入能力，不绑定认证 Store：
 
 - [Index.vue](frontend/views/Profile/Index.vue)：`ProfileUser`（摘要卡）+ `BasicInfo`（基本资料）+ `ResetPwd`（改密码）的整页布局，通过 `UserProfileService` 获取资料与改密接口。文件头有 `TODO 收敛个人资料页布局与表单状态`，其中 `UserSocial` 标签页已注释掉。
-- [PersonalCenter.vue](frontend/views/Profile/PersonalCenter.vue)：无 store 依赖的纯受控编辑器，props 为 `profile`、`demo`、`t`、`readAvatar(file)`、`saveProfile(changes)`、`changePassword(old, new)`；演示模式不渲染密码框。固定路由页由 `@zjarlin/system-user-profile-ui` 装配，组件约束见 [Profile/README.md](frontend/views/Profile/README.md)。
+- [PersonalCenter.vue](frontend/views/Profile/PersonalCenter.vue)：无 store 依赖的纯受控编辑器，props 为 `profile`、`demo`、`t`、`readAvatar(file)`、`saveProfile(changes)`、`changePassword(old, new)`；演示模式不渲染密码框。固定路由页由底座 `std-studio` 的认证插件装配，组件约束见 [Profile/README.md](frontend/views/Profile/README.md)。
 
 ## 后端接口
 
@@ -60,7 +60,7 @@ glob 只覆盖 `frontend/views/system/<模块>/index.vue`，因此 **`frontend/v
 
 动态视图来源可通过 `@zjarlin/system-user-ui/view-catalog` 的 `createViewCatalogWriter(api)` 取得 `sync(catalog)`；它先执行宿主目录校验，再调用既有 `MenuCatalogApi.synchronize()`。宿主可把它注册为 Cordis 的 `host:view-catalog`，无需开放数据库或另写一套菜单同步。
 
-包名里的 `-ui` 是历史名，**现在这个包也承载后端半边**（与 `system-area` 同一个做法：包名保持不变，
+包名里的 `-ui` 是历史名，**现在这个包也承载后端半边**（包名保持不变，
 免得与 `ui/package.json` 的依赖、后端菜单的 `component`、`pages.ts` 的既有接线脱钩）。
 
 对应 Kotlin `studio/lib/system/user` 的 `menu/` 五个文件（`MenuCatalog.kt` / `MenuCatalogService.kt`

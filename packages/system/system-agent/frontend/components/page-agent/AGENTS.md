@@ -33,3 +33,12 @@ Browser Use 同样只在桌面壳预加载 `window.stdBrowserControl` 后出现�
 在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs`、`node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs`与 `node --test studio/packages/system/system-agent/tests/page-agent-pi-transport.test.mjs`（覆盖 Pi 请求、工具回传与可选页面提示词）。浏览器验收由消费宿主负责，真实工具交互与麦克风权限均需证据。测试入口 `tests/page-agent-runtime.test.mjs`、`tests/page-agent-voice.test.mjs`、`tests/page-agent-pi-transport.test.mjs`，不伪造通过结果。
 
 注意 `node --test` 对单文件的汇总行会显示 `# tests 1`（把整个文件算一个子测试），真实条数以直接 `node <file>` 列出的子测试为准。别把 `1` 当成「只剩一条测试」。
+
+3D 高斯溅射：`splat/` 下的查看器使用 `@sparkjsdev/spark`（MIT），单图生成使用
+`frontend/public/models/depth-anything-v2-small-q4f16.onnx`（Apache-2.0）+ ONNX Runtime Web；
+模型与 `frontend/public/ort/` 的 wasm 必须同源静态提供，不能改成第三方无 CORS 推理地址。
+生成结果必须明确标为「单图 2.5D 深度反投影」，不得声称是多视角 3DGS 训练或真实环绕重建。
+PLY/SPLAT 二进制只能作为附件引用或本地 Blob，不得塞进模型 prompt；工具只返回统计信息。
+`splat/gaussian.ts` 保持无 DOM 依赖，便于 `node --test tests/page-agent-splat.test.mjs`；
+Worker 推理改动要同步 `tests/page-agent-splat.test.mjs`，并用真实图片跑一次浏览器生成与
+`splat-transform --stats` 校验，不能只测纯函数。

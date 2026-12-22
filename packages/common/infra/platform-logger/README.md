@@ -148,7 +148,7 @@ logger.warn('路由计划有一条告警', { path: '/system' })
 | 后端进程 / worker 的结构化日志 | `platform-logger/backend` | NDJSON 可被采集端按行切分 |
 | 浏览器里的运行期日志 | `platform-logger/console` | 没有 `process`，只能走 console |
 | HTTP 访问日志的字段与脱敏 | `@zjarlin/platform-http/backend` | 那是路由层的知识：请求头白名单、请求体摘要、敏感键 |
-| 审计日志（访问 / 错误 / 登录 / 操作四张表） | `@zjarlin/system-logger-ui/backend` | 那是**业务数据**，要落库、要分页、要导出 |
+| 审计日志（访问 / 错误 / 登录 / 操作四张表） | 底座 `std-studio` 的 `Audit` | 那是**业务数据**，要落库、要分页、要导出 |
 | PLC 驱动日志 | `plc4x-ts` 的 `PlcLogger` | 领域端口：要带结构化地址与驱动上下文 |
 
 ## 验证

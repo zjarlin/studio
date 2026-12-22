@@ -1,0 +1,261 @@
+import { markRaw, reactive } from 'vue'
+import type { PageAgentTool } from '../registry'
+import type { PageAgentLocalAttachment } from '../attachments'
+import { generateSplatFromImage, type SplatQuality } from './generate.ts'
+import { isSplatAttachment, splatFormatOf, type SplatFormat } from './formats.ts'
+
+export interface SplatSource {
+  kind: 'bytes' | 'url'
+  name: string
+  fileType?: SplatFormat
+  bytes?: ArrayBuffer
+  url?: string
+}
+
+export interface SplatStats {
+  count: number
+  size: [number, number, number]
+  center: [number, number, number]
+}
+
+export interface SplatViewerState {
+  open: boolean
+  loading: boolean
+  error: string
+  title: string
+  status: string
+  autoRotate: boolean
+  source: SplatSource | null
+  stats: SplatStats | null
+}
+
+export interface SplatControlOptions {
+  attachments: () => readonly PageAgentLocalAttachment[]
+}
+
+interface ToolArgs {
+  attachmentId?: string
+  name?: string
+  url?: string
+  title?: string
+  autoRotate?: boolean
+  quality?: SplatQuality
+}
+
+const viewSchema = {
+  type: 'object',
+  properties: {
+    attachmentId: { type: 'string', description: '附件 id；与 name 二选一' },
+    name: { type: 'string', description: '附件文件名' },
+    url: { type: 'string', description: '可公开访问的 http(s) 高斯溅射地址' },
+    title: { type: 'string' },
+    autoRotate: { type: 'boolean' },
+  },
+  additionalProperties: false,
+} as const
+
+const generateSchema = {
+  type: 'object',
+  properties: {
+    attachmentId: { type: 'string', description: '图片附件 id；省略时使用最近上传的图片' },
+    name: { type: 'string', description: '图片文件名' },
+    url: { type: 'string', description: '图片 http(s) 地址' },
+    quality: { type: 'string', enum: ['fast', 'balanced', 'high'] },
+  },
+  additionalProperties: false,
+} as const
+
+export function createSplatControl(options: SplatControlOptions) {
+  const state = reactive<SplatViewerState>({
+    open: false,
+    loading: false,
+    error: '',
+    title: '',
+    status: '',
+    autoRotate: false,
+    source: null,
+    stats: null,
+  })
+
+  function findAttachment(args: ToolArgs, predicate: (attachment: PageAgentLocalAttachment) => boolean) {
+    const list = options.attachments()
+    const byId = args.attachmentId
+      ? list.find((attachment) => attachment.id === args.attachmentId || attachment.name === args.attachmentId)
+      : undefined
+    if (byId) return byId
+    const byName = args.name ? list.find((attachment) => attachment.name === args.name) : undefined
+    if (byName) return byName
+    return [...list].reverse().find(predicate)
+  }
+
+  function openSource(source: SplatSource, title = source.name) {
+    state.open = true
+    state.loading = true
+    state.error = ''
+    state.title = title || source.name || '高斯溅射'
+    state.status = '加载高斯溅射…'
+    state.stats = null
+    state.source = markRaw(source)
+  }
+
+  function close() {
+    state.open = false
+    state.loading = false
+    state.error = ''
+    state.status = ''
+    state.source = null
+    state.stats = null
+  }
+
+  function markLoaded(stats: SplatStats) {
+    state.loading = false
+    state.status = ''
+    state.stats = markRaw(stats)
+  }
+
+  function markError(message: string) {
+    state.loading = false
+    state.status = ''
+    state.error = message
+  }
+
+  /** 工具调用等查看器真正解析完再回复模型，避免只返回「窗口打开了」。 */
+  function waitForLoad(timeout = 30_000): Promise<SplatStats> {
+    if (state.stats) return Promise.resolve(state.stats)
+    return new Promise((resolve, reject) => {
+      const started = Date.now()
+      const timer = setInterval(() => {
+        if (state.stats) {
+          clearInterval(timer)
+          resolve(state.stats)
+          return
+        }
+        if (state.error) {
+          clearInterval(timer)
+          reject(new Error(state.error))
+          return
+        }
+        if (Date.now() - started > timeout) {
+          clearInterval(timer)
+          reject(new Error('高斯溅射加载超时'))
+        }
+      }, 120)
+    })
+  }
+
+  async function openAttachment(attachment: PageAgentLocalAttachment, title?: string) {
+    const fileType = splatFormatOf(attachment.name)
+    if (!fileType) throw new Error(`不是高斯溅射文件：${attachment.name}`)
+    const bytes = await attachment.rawFile.arrayBuffer()
+    openSource({ kind: 'bytes', name: attachment.name, fileType, bytes }, title || attachment.name)
+    return { name: attachment.name, format: fileType }
+  }
+
+  function openUrl(value: string, title?: string) {
+    let url: URL
+    try {
+      url = new URL(value, typeof document === 'undefined' ? 'http://localhost/' : document.baseURI)
+    } catch {
+      throw new Error('高斯溅射地址无效')
+    }
+    if (!['http:', 'https:'].includes(url.protocol)) {
+      throw new Error('只允许打开 http(s) 高斯溅射地址')
+    }
+    const name = title || url.pathname.split('/').pop() || 'splat'
+    openSource({ kind: 'url', name, url: url.href, fileType: splatFormatOf(name) }, name)
+    return { name, url: url.href }
+  }
+
+  function download() {
+    const source = state.source
+    if (!source) return
+    if (source.kind === 'url' && source.url) {
+      window.open(source.url, '_blank', 'noopener,noreferrer')
+      return
+    }
+    if (source.kind !== 'bytes' || !source.bytes) return
+    const url = URL.createObjectURL(new Blob([source.bytes], { type: 'application/octet-stream' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = source.name || 'splat.ply'
+    anchor.click()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  }
+
+  const viewTool: PageAgentTool = {
+    name: 'view_gaussian_splat',
+    description:
+      '在页面助手里打开 3D 高斯溅射查看器。用户上传 .ply/.splat/.ksplat/.spz 后，优先按 attachmentId 或文件名打开；也可以传 http(s) URL。',
+    parameters: viewSchema,
+    execute: async (raw) => {
+      const args = (raw ?? {}) as ToolArgs
+      if (args.url) {
+        state.autoRotate = args.autoRotate === true
+        const opened = openUrl(args.url, args.title)
+        const stats = typeof window === 'undefined' ? undefined : await waitForLoad()
+        return { ok: true, ...opened, ...(stats ? { gaussians: stats.count, size: stats.size } : {}), message: '查看器已打开' }
+      }
+      const attachment = findAttachment(args, (item) => isSplatAttachment(item))
+      if (!attachment) throw new Error('没有找到高斯溅射附件；请先上传 .ply/.splat/.ksplat/.spz 文件')
+      const opened = await openAttachment(attachment, args.title)
+      state.autoRotate = args.autoRotate === true
+      const stats = typeof window === 'undefined' ? undefined : await waitForLoad()
+      return { ok: true, ...opened, ...(stats ? { gaussians: stats.count, size: stats.size } : {}), message: '查看器已打开' }
+    },
+  }
+
+  const generateTool: PageAgentTool = {
+    name: 'generate_gaussian_splat_from_image',
+    description:
+      '用 Depth Anything V2 从用户上传的单张图片生成可旋转的高斯溅射 .ply，并在页面助手里打开。' +
+      '这是单图 2.5D 深度反投影，不是多视角 3DGS 训练；需要真实环绕视角时应使用外部多图重建。',
+    parameters: generateSchema,
+    execute: async (raw) => {
+      const args = (raw ?? {}) as ToolArgs
+      const quality: SplatQuality = args.quality === 'fast' || args.quality === 'high' ? args.quality : 'balanced'
+      const attachment = args.url ? undefined : findAttachment(args, (item) => item.kind === 'image')
+      if (!attachment && !args.url) throw new Error('没有找到图片附件；请先上传一张图片')
+      state.open = true
+      state.loading = true
+      state.error = ''
+      state.title = attachment?.name || args.url?.split('/').pop() || '单图高斯溅射'
+      state.status = '准备深度模型…'
+      state.stats = null
+      state.source = null
+      try {
+        const generated = await generateSplatFromImage(
+          attachment?.rawFile ?? args.url!,
+          quality,
+          (message) => { state.status = message },
+        )
+        openSource({ kind: 'bytes', name: generated.name, fileType: 'ply', bytes: generated.bytes }, generated.name)
+        return {
+          ok: true,
+          name: generated.name,
+          gaussians: generated.count,
+          quality,
+          width: generated.width,
+          height: generated.height,
+          message: '已生成并打开单图高斯溅射；这是 2.5D 深度反投影，不是多视角训练。',
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        markError(message)
+        throw new Error(message)
+      }
+    },
+  }
+
+  return {
+    state,
+    openAttachment,
+    openUrl,
+    close,
+    download,
+    markLoaded,
+    markError,
+    agentTools: () => [viewTool, generateTool],
+  }
+}
+
+export type SplatControl = ReturnType<typeof createSplatControl>

@@ -139,6 +139,10 @@ export async function summarizeFile(
 ): Promise<string | undefined> {
   const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
   if (extension === 'glb' || mimeType === 'model/gltf-binary') return summarizeGlb(file)
+  if (extension === 'ply') return summarizePly(file)
+  if (extension === 'splat' || extension === 'ksplat' || extension === 'spz') {
+    return JSON.stringify({ type: 'gaussian-splat', format: extension, bytes: file.size }, null, 2)
+  }
   if (
     mimeType.startsWith('text/') ||
     mimeType === 'application/json' ||
@@ -152,6 +156,25 @@ export async function summarizeFile(
     return JSON.stringify({ type: 'text', truncated, content }, null, 2)
   }
   return undefined
+}
+
+/** 只读 PLY 文本头，识别 3DGS 文件并取出高斯点数量；不把二进制顶点送进模型上下文。 */
+export async function summarizePly(file: File): Promise<string> {
+  const bytes = await file.slice(0, 16 * 1024).arrayBuffer()
+  const text = new TextDecoder().decode(bytes)
+  const end = text.indexOf('end_header')
+  const header = end >= 0 ? text.slice(0, end) : text
+  const valid = header.trimStart().startsWith('ply')
+  const count = /element\s+vertex\s+(\d+)/i.exec(header)
+  const gaussian = /property\s+float\s+f_dc_0/i.test(header) && /property\s+float\s+opacity/i.test(header)
+  return JSON.stringify({
+    type: gaussian ? 'gaussian-splat' : 'ply',
+    format: 'ply',
+    valid,
+    gaussians: count ? Number(count[1]) : undefined,
+    headerComplete: end >= 0,
+    bytes: file.size,
+  }, null, 2)
 }
 
 /** 解析 GLB 头部与 JSON 块，避免把大体积网格和缓冲区送入模型上下文。 */

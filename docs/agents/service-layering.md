@@ -104,10 +104,8 @@ export class PostController extends ApiController {
 | 包                      | 形态                                                               | 证明的点                                                                                             |
 | ----------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `system/system-post`    | 读写拆两个 Service，Controller 串联 14 端点 + 3 条 `reserved`      | 通用 CRUD 形态、`@unmanaged()` 可选参数、Excel 未实现端点走 `reserved`                               |
-| `system/system-area`    | 一个 Service 承载五个端点，树/命令形状全在 `model/`                | 依赖方向能压到最简（Controller → Service → `GRM_DB`），无 `repository/` 也成立                       |
 | `common/infra/config-center`（`backend/connection/`） | Controller → Service 单链，Service 自己 `@inject(GRM_DB)` 复核账号 | 宿主**可选端口**的唯一正确形态：`available` / `routeApp` 都是 getter，端口调用期解析（绑定顺序无关） |
 
-`system-area` 还多一条：Service 用 `@Single()` 登记后，**进程内端口**（业务插件读 `ctx.system.area`）与 **REST 路由**（`AreaController` 注入的同一个 token）拿到的是同一个单例。宿主里不许再写第二处 `new AreaService(db)`。
 
 ### 宿主装配（组合根唯一写法）
 

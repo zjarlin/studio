@@ -129,10 +129,10 @@ const row = {
 
 ## 真实消费入口
 
-仓内消费点（2026-11 收口后，共 10 个包）：`system-api` 的 `legacy-rows`（`optionalText` / `optionalInt` / `boolOf`）、
+仓内消费点（2026-12 清理后）：`system-api` 的 `legacy-rows`（`optionalText` / `optionalInt` / `boolOf`）、
 `system-auth` 的 `database-repository`（`trimmedTextOrUndefined` / `trimmedOrNull` / `boolOr` / `safeIntegerOf`）、
-`system-foundation` 的 `rows`、`system-user` 的 `user-write` / `role-write` / `role-read` / `service` /
-`menu-overrides`、`system-message` 的 `message-dictionary`、`system-logger` 的 `logger-page`、
+`system-user` 的 `user-write` / `role-write` / `role-read` / `service` /
+`menu-overrides`、`system-message` 的 `message-dictionary`、
 `system-runtime-crud` 的 `database-runtime`、`system-sms` 的 `sms-service`、`scada-asset` 的
 `asset-repository` / `page-repository` / `runtime-repository` / `asset-flow` / `asset-variable-table`，
 以及 `entity-model` 的 `codec`（同名薄导出，40 个使用方的 import 不动）。
@@ -146,7 +146,7 @@ const row = {
 
 - `ui-foundation/value/id.ts`：`toIntText` 改成 `integerTextOrUndefined` 的薄别名 ——
   「编号是不是十进制整数」这条判据不再在 UI 侧另存一份正则。
-- `iot-alert` / `iot-device` / `system-file` / `system-mail`：与 `textOf` / `optionalText`
+- `iot-alert` / `iot-device` / `system-file`：与 `textOf` / `optionalText`
   **逐字相同**的本地实现已删掉，改成同名薄导出（`const textOf = optionalTextOf`）。
   清点时其余 49 处同名函数**故意没动**：它们是取参包装（`optionalText(body, field)`）、
   带业务文案的断言（`throw platformError('validation', '请求参数 X 不能为空')`）、

@@ -54,17 +54,12 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | 包 | 目录 | 职责 / 页面 | 接口来源 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
 | `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | 本包 `shared`（用户/部门/角色/菜单/授权） | ✅ | ✅ |
-| `@zjarlin/system-user-profile-ui` | `system/system-user-profile` | 个人中心固定路由页，装配账号资料、改密和头像操作 | `@zjarlin/system-auth/account/profile`、`@zjarlin/system-user-ui` | ✅ | — |
 | `@zjarlin/system-dict-ui` | `system/system-dict` | 字典领域**能力包**（页面已迁到 `runtime-crud` 的 Avue 资源）：读模型与 `DICT_TYPE`（`@zjarlin/system-dict-ui/dict`）、端口契约与解析（`/shared`、`/dict-data`）、标签组件（`/DictTag.vue`）与取数插件 | `@zjarlin/system-dict-ui/shared`、`/dict`、`/DictTag.vue` | — | — |
 | `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理；**同时承载 `/system/post` 十六个路径 / 十七个「方法 × 路径」**（一读一写两个服务，零手写 SQL，Excel 三条是 404 占位） | `@zjarlin/system-post-ui/shared`（浏览器侧）+ `@zjarlin/system-post-ui/backend`（宿主装配） | — | ✅ |
 | `@zjarlin/system-auth` | `system/system-auth` | 浏览器会话、认证编排、账号状态、个人资料、请求策略与 Cordis 认证插件 | `.`、`./session`、`./account`、`./request/transport`、`./permission`、`./di` | ✅ | — |
-| `@zjarlin/system-tenant-ui` | `system/system-tenant` | 租户、租户套餐；含顶栏 `TenantSelect` | 本包 `shared`（租户/套餐） | ✅ | ✅ |
-| `@zjarlin/system-logger-ui` | `system/system-logger` | API 访问/错误日志、登录日志、操作日志 | 本包 `shared`（访问/错误/登录/操作日志） | ✅ | ✅ |
 | `@zjarlin/system-message-ui` | `system/system-message` | 通知公告、站内信模板/列表/我的消息 | 本包 `shared`（公告/站内信模板与消息） | — | ✅ |
 | `@zjarlin/system-sms-ui` | `system/system-sms` | 短信渠道、模板、发送日志 | 本包 `shared`（短信渠道/模板/日志） | — | ✅ |
-| `@zjarlin/system-oauth2-ui` | `system/system-oauth2` | OAuth2 客户端/令牌、第三方登录绑定 | 本包 `shared` | — | ✅ |
 | `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | 本包 `./shared`、`./di`；为通用上传控件提供 `UploadFileApi` | ✅ | ✅ |
-| `@zjarlin/system-area-ui` | `system/system-area` | 地区树维护 | 本包 `shared`（地区） | — | ✅ |
 | `@zjarlin/system-agent-ui` | `system/system-agent` | **平台 AI 能力的唯一归属**：`components/page-agent` 通用页面助手（两种 OpenAI 协议 + 白名单工具，顶栏入口由本包 `./layout-plugin` 贡献）× `components/ai-agent-chat` 系统域业务聊天面板 | 自身协议实现 | ✅ | — |
 
 ### biz —— 业务域
@@ -88,7 +83,7 @@ Studio 只保留公共能力包。依赖方向仍只允许向下 `scada-kernel �
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
 | **页面包** | 有 `frontend/views/**`（`pages.ts` 可选），宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些 |
-| **能力包** | 无 `frontend/views/`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`navigation`（含兜底页）、`layout`、`login-ui`、`system-user-profile`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
+| **能力包** | 无 `frontend/views/`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`navigation`（含兜底页）、`layout`、`login-ui`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
 | **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `frontend/` | `platform-bus`、`platform-http`、`platform-http-contract`（只 `shared/`，浏览器可安全 import）、`platform-wire`（只 `backend/`）、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`grm-db-core`（只 `shared/`：纯类型，浏览器与后端共用）、`flyway-ts`（只 `backend/`：Flyway 引擎与迁移 CLI）、`tgm-ext`（`shared/` + `backend/`：驱动表、连接、端口与 `save` 一族）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
 | **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |

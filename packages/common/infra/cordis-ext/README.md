@@ -106,14 +106,13 @@ root.di.contribute(HeaderAction, new TenantSwitchAction())
 
 | 槽位 | 贡献方 | `id` / `order` |
 | --- | --- | --- |
-| 顶栏租户切换器 | `system-tenant/frontend/layout-plugin.ts`（市场条目） | `system-tenant/tenant-selector` / 100 |
 | 顶栏插件市场入口 | `plugin-market/frontend/header-entry.ts` 的入口插件（中性槽位 `@zjarlin/ui-ports/host` 的 `HeaderContribution`） | `plugin-market/header-entry` / 120 |
 | 顶栏主题切换 | `std-studio` 底座的 `frontend/plugins/theme`（旧宿主的布局实现已收口） | `std:header:theme` |
 | 设置页签 | 运行底座 `std-studio` 的设置插件；旧宿主由 `login-ui` 等贡献 `SettingsTabContribution` | 各自包名 |
 
 **`Contribution` 子类**用形态一登记的，本仓目前只有后端 —— `@Single(EntityContribution)`
 （`entity-model/backend/entities-contribution.ts`、`iot-device`、`iot-assembly`、
-`scada-asset`、`system-tenant`）。它要求「类在容器构造之前就求值」，所以只能写在
+`scada-asset`）。它要求「类在容器构造之前就求值」，所以只能写在
 宿主启动时静态 import 的模块里；前端槽位都是可装卸的，走形态二。
 
 （`@Single(CompiletimePlugin)` 同样是模块求值期登记，但那是**插件清单**的 token，

@@ -141,7 +141,7 @@ const app = defineRouteApp('/system/area', (elysia) => elysia
 而那种漂移不会有任何报错。
 
 **每个键只在有值时出现**。多份用例对 `routes` 做逐字断言（`route-app.test.ts` 与
-`system-post` / `system-area` / `system-auth` 的路由表用例），塞一个 `summary: undefined`
+`system-post` / `system-auth` 的路由表用例），塞一个 `summary: undefined`
 进去会让它们全部变红，而报错看起来像「路由表变了」。
 
 ### `input` 来自 Elysia，不从 `detail` 抄

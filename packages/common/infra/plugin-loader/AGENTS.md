@@ -17,8 +17,7 @@
   授权、购买、分类、卡片、URL 参数都是市场的事。
 - **不认识配置文件**：Cordis loader 里那一整套插值、`disabled` 表达式、拦截器补丁在这里一条都没有 ——
   我们没有配置文件，那些只会变成没有调用方的死路径。
-- **不碰数据库**：`EntryChange` 只是**变更的形状**。落表是
-  `@zjarlin/system-plugin-registry/backend`（Service、Controller 与
+- **不碰数据库**：`EntryChange` 只是**变更的形状**。落表由宿主的插件注册表实现负责（Service、Controller 与
   `runtime_plugin` 持久化端口），本包不持有任何表结构或方言分支。
 - **不校验配置**：本包比的是**原始输入**，不 `schema.parse()`、不补默认值。默认值属于插件自己的 zod schema。
 

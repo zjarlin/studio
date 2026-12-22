@@ -126,8 +126,6 @@ const ASSOCIATION_FORMS = Object.freeze({
   'studio/packages/common/infra/runtime-crud/frontend/views/registration/index.vue':
     '运行时资源登记表单：它写的是 `runtime_resource.definition`（Avue option 原文），' +
     '不是业务实体 —— 用 `MetadataForm` 渲染它等于让 option 描述它自己。',
-  'studio/packages/system/system-area/frontend/views/system/area/AreaForm.vue':
-    'IP 归属地查询工具：输入一个 IP、只读展示结果，不落任何业务表（`/system/area` 的 `enabledOperations` 为空）。',
   'studio/packages/system/system-user/frontend/views/system/role/RoleAssignMenuForm.vue':
     '分配角色菜单：菜单树的勾选结果直接写 `role_menu_mapping`，没有「字段表」可言。',
   'studio/packages/system/system-user/frontend/views/system/role/RoleDataPermissionForm.vue':

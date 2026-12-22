@@ -111,6 +111,6 @@ cd backend-ts && bun test tests/database/entity-model-bridge.test.ts
 
 ```bash
 cd studio/packages/common/infra-backend/tgm-ext && bun test tests && bun x tsc --noEmit -p tsconfig.json
-cd studio/packages/system/system-area && bun test tests && bun x tsc --noEmit -p tsconfig.json
+cd studio/packages/system/system-user && bun test tests && bun x tsc --noEmit -p tsconfig.json
 cd backend-ts && bun run typecheck && bun test tests
 ```

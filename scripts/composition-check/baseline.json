@@ -1415,13 +1415,6 @@
       "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
     },
     {
-      "rule": "page-static-style",
-      "file": "studio/packages/system/system-area/frontend/views/system/area/index.vue",
-      "symbol": "style=\"width: 100%; height: 700px\" x1",
-      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
-      "plan": "批次 1–5 改为原子类或数据驱动样式"
-    },
-    {
       "rule": "page-deep-element",
       "file": "studio/packages/system/system-dbx/frontend/views/infra/sql-workbench/index.vue",
       "symbol": ":deep(.el- x3",
@@ -1455,41 +1448,6 @@
       "symbol": "layout=8;skin=4",
       "reason": "该 <style> 块仍有可原子化声明，按批次迁移到原子类 / 高阶件",
       "plan": "按 docs/features/page-composition 的批次迁移到原子类 / 高阶件"
-    },
-    {
-      "rule": "page-static-style",
-      "file": "studio/packages/system/system-logger/frontend/views/infra/api-access-log/ApiAccessLogDetail.vue",
-      "symbol": "style=\"margin-top: 4px; white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow: auto\" x1",
-      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
-      "plan": "批次 1–5 改为原子类或数据驱动样式"
-    },
-    {
-      "rule": "page-static-style",
-      "file": "studio/packages/system/system-logger/frontend/views/infra/api-access-log/ApiAccessLogDetail.vue",
-      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto\" x2",
-      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
-      "plan": "批次 1–5 改为原子类或数据驱动样式"
-    },
-    {
-      "rule": "page-static-style",
-      "file": "studio/packages/system/system-logger/frontend/views/infra/api-error-log/ApiErrorLogDetail.vue",
-      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto\" x1",
-      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
-      "plan": "批次 1–5 改为原子类或数据驱动样式"
-    },
-    {
-      "rule": "page-static-style",
-      "file": "studio/packages/system/system-logger/frontend/views/system/operatelog/OperateLogDetail.vue",
-      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto\" x1",
-      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
-      "plan": "批次 1–5 改为原子类或数据驱动样式"
-    },
-    {
-      "rule": "page-static-style",
-      "file": "studio/packages/system/system-logger/frontend/views/system/operatelog/OperateLogDetail.vue",
-      "symbol": "style=\"white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto\" x1",
-      "reason": "页面仍有字面量 style，尚未改原子类或数据驱动样式",
-      "plan": "批次 1–5 改为原子类或数据驱动样式"
     },
     {
       "rule": "page-static-style",

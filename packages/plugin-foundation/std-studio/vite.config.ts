@@ -122,6 +122,8 @@ export default defineConfig(({ command }) => ({
   },
   optimizeDeps: {
     include: ['deep-chat'],
+    // onnxruntime-web 在 Worker 里按静态 wasm 路径加载，不能被预打包改写成 blob URL。
+    exclude: ['onnxruntime-web'],
   },
   build: {
     outDir: '../dist',

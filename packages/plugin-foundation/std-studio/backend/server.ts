@@ -201,6 +201,13 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
         'Content-Type': asset.type || 'application/octet-stream',
       }, encoded.encoding)})
     }
+    // 页面助手 3DGS：深度模型与 ONNX Runtime wasm 由前端 public 目录静态提供，
+    // 只放行这两个目录，不能把 /assets 之外的任意文件暴露出去。
+    if (/^\/(?:models|ort)\/[\w.-]+$/.test(path)) {
+      const asset = Bun.file('dist'+path)
+      if (!await asset.exists()) { return json('资源不存在',404) }
+      return new Response(asset,{headers:{'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}})
+    }
     if (/^\/devtools\/(?:[\w.-]+\/)*[\w.-]+$/.test(path)) {
       const asset = Bun.file('dist'+path)
       if (!await asset.exists()) { return json('资源不存在',404) }

@@ -118,7 +118,7 @@ cd studio && bun run test:tree-kit
 ```
 
 消费方回归：`@zjarlin/ui-kit` 的 `useCrudSchemas`、`packages/system/system-user`、
-`packages/system/system-tenant` 的页面都直接依赖本包，改公共 API 时一并跑
+`packages/system/system-user` 的部门树直接依赖本包，改公共 API 时一并跑
 `cd ui && bun x --no-install vue-tsc --noEmit` 与 `cd ui && bun run test`。
 
 ## 不能做的事

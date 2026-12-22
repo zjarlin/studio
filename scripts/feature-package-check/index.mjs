@@ -1060,9 +1060,7 @@ const TREE_KIT_SCOPE = [
   'packages/plugin-foundation/std-studio/frontend/plugins/layout',
   'packages/system/system-user/backend',
   'packages/system/system-user/frontend',
-  'packages/system/system-area/backend',
   'packages/system/system-auth/backend',
-  'packages/system/system-tenant/frontend',
   'packages/biz/iot/iot-device/frontend',
   'packages/biz/iot/iot-device/standalone'
 ]

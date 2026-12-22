@@ -47,7 +47,7 @@ export const pages = import.meta.glob('./frontend/views/**/*.{vue,tsx}')
 | `./controllers` | 宿主 `bundle:controllers` 的副作用 import | `StoredFileController`（`@Single(ApiController)`） |
 | `./backend` | 想按名字取服务的调用方与用例 | `FileApplicationServiceImpl` / `PlatformFileStorageServiceImpl` / 参数与归一函数 |
 
-`./backend` 与 `system-user` / `system-post` / `system-foundation` / `system-tenant` 同形
+`./backend` 与 `system-user` / `system-post` 同形
 （这几个包一直都有，本包先前漏了）。宿主 `scripts/bundle-controllers.ts` **只看
 `./controllers`**，所以补这个出口不会改变 Controller 清单。
 

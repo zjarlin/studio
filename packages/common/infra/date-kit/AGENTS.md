@@ -137,7 +137,7 @@ cd studio && bun run test:date-kit
 「不退一天」、`epochMillisOf` 的往返与 `NaN`、`plusSeconds` / `plusMinutes` 跨分跨时跨日、
 `isBefore` / `isAfter` 的等值边界、`calendarDateOf` 判同一天、`timeText` 的 1970 占位日期。
 改公共 API 时同步跑消费方类型检查：`system-api` / `system-auth` / `system-foundation` / `system-post` /
-`system-runtime-crud` / `system-sms` / `system-tenant` / `system-user` / `system-file` 共 9 个 `system` 包，加上
+`system-runtime-crud` / `system-sms` / `system-user` / `system-file` 等 `system` 包，加上
 `common/infra-backend/entity-model`（`dateTimeText` / `dateText` 的同名薄导出）直接依赖本包。
 
 ## 扩展规则

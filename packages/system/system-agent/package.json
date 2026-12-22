@@ -60,5 +60,14 @@
     "@earendil-works/pi-coding-agent": {
       "optional": true
     }
+  },
+  "dependencies": {
+    "@sparkjsdev/spark": "^2.4.0",
+    "onnxruntime-web": "^1.24.2",
+    "three": "catalog:frontend"
+  },
+  "devDependencies": {
+    "@playcanvas/splat-transform": "^3.13.1",
+    "@types/three": "0.187.0"
   }
 }
