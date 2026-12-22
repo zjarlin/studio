@@ -61,6 +61,7 @@ const repository = new ArtifactRepository(db)
 const audit = new Audit(db, { ttlMs: env.STD_OPERATION_LOG_TTL_DAYS * 86_400_000 })
 await audit.init()
 const jobStore = new CacheJobStore(db)
+await jobStore.init()
 const jobLifecycleLabels: Record<string, string> = {
   created: '已创建',
   started: '开始执行',

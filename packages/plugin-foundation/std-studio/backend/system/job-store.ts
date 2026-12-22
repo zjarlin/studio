@@ -31,6 +31,26 @@ function parseJob(value: unknown): JobSnapshot | null {
 export class CacheJobStore implements JobStore {
   constructor(private readonly db: HostDatabase) {}
 
+  /** 底座自带的任务表；平台缓存表在部分部署里没有迁移，启动时补一次幂等 DDL。 */
+  async init(): Promise<void> {
+    const sql = this.db.dialect === 'postgres'
+      ? `CREATE TABLE IF NOT EXISTS ${TABLE} (
+          namespace TEXT NOT NULL,
+          cache_key TEXT NOT NULL,
+          cache_value TEXT,
+          expires_at TIMESTAMPTZ,
+          PRIMARY KEY (namespace, cache_key)
+        )`
+      : `CREATE TABLE IF NOT EXISTS ${TABLE} (
+          namespace TEXT NOT NULL,
+          cache_key TEXT NOT NULL,
+          cache_value TEXT,
+          expires_at INTEGER,
+          PRIMARY KEY (namespace, cache_key)
+        )`
+    await this.db.query(sql)
+  }
+
   async save(job: JobSnapshot): Promise<void> {
     if (job.expiresAt <= Date.now()) {
       await this.delete(job.tenant, job.id)

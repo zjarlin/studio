@@ -31,14 +31,9 @@ function snapshot(id: string, overrides: Partial<JobSnapshot> = {}): JobSnapshot
 
 async function openStore() {
   const db = await openDatabase('sqlite::memory:', runtime)
-  await db.query(`CREATE TABLE IF NOT EXISTS platform_cache_entry (
-    namespace TEXT NOT NULL,
-    cache_key TEXT NOT NULL,
-    cache_value TEXT,
-    expires_at INTEGER,
-    PRIMARY KEY(namespace, cache_key)
-  )`)
-  return { db, store: new CacheJobStore(db) }
+  const store = new CacheJobStore(db)
+  await store.init()
+  return { db, store }
 }
 
 describe('CacheJobStore', () => {
