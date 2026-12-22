@@ -79,7 +79,12 @@ interface TemplateElement {
 export interface SourceLocatorOptions {
   /** 属性名覆盖；一般不需要改。 */
   attribute?: string
-  /** 路径基准；默认取 Vite root。 */
+  /**
+   * 路径基准。
+   *
+   * 默认 `process.cwd()`，与 `markSourceElements` 相同：标记与清单必须同一个基准，
+   * 否则拾取器对不上文件，只能退化成 `file:1:1`。
+   */
   root?: string
   /** 额外排除的路径（node_modules 已默认排除）。 */
   exclude?: RegExp
@@ -161,8 +166,8 @@ export function sourceLocatorPlugin(options: SourceLocatorOptions = {}): SourceL
 
   return {
     name: 'element-picker:source-locator-manifest',
-    configResolved(config) {
-      files = collectVueFiles(options.root ?? config.root, directories)
+    configResolved() {
+      files = collectVueFiles(options.root ?? process.cwd(), directories)
     },
     transformIndexHtml(html) {
       if (!emitManifest) return html

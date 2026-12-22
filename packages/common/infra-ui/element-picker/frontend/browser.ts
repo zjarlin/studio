@@ -11,7 +11,7 @@ import {
     filesNamed,
     formatLocation,
     instanceProps,
-    locateElement,
+    locateAnchor,
     normalizeFile,
     type ComponentFrame,
     type FileResolver,
@@ -58,6 +58,13 @@ export interface PickerLabels {
 
 export interface PickedDetail {
     location: SourceLocation | null
+    /**
+     * 标记所属的标签名（`div`/`button`…），仅当它不是被拾取的元素时给出。
+     *
+     * 模板标记只写在原生元素上，组件标签（`<ElButton>`）拿不到自己的行列，
+     * 只能借用最近的祖先；不说明这一点，提示条就会把祖先的行列冒充成组件的。
+     */
+    markerTag: string | null
     chain: ComponentFrame[]
     /** 组件链上出现过的 schema key（配置驱动的页面把页面定义写在 `page-key` 里）。 */
     schemaKeys: string[]
@@ -418,7 +425,8 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
     }
 
     function pick(element: Element): PickedDetail {
-        const marker = locateElement(element, SOURCE_ATTRIBUTE)
+        const anchor = locateAnchor(element, SOURCE_ATTRIBUTE)
+        const marker = anchor?.location ?? null
         const chain = componentChain(element, { resolve: resolver() })
         // 最近标记可能落在动态挂载宿主（如 <component :is> / mount 节点）上；
         // 组件链里没有这个文件时，改认最内层本地实现组件。
@@ -441,6 +449,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
 
         return {
             location,
+            markerTag: anchor && anchor.element !== element ? anchor.element.tagName.toLowerCase() : null,
             chain,
             schemaKeys: [...keys],
             routeNames: [...names],
@@ -479,7 +488,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         box.style.height = `${rect.height}px`
 
         const detail = hoverDetail
-        const where = detail.location ? formatLocation(detail.location) : labels.empty
+        const where = formatDetail(detail)
         // 优先显示「与这段 DOM 同文件」的组件：那才是真正写这行模板的地方；
         // 最外层组件（App/Layout）对定位没有帮助。
         const owner = detail.chain.find((frame) => frame.file && frame.file === detail.location?.file) ?? detail.chain[0]
@@ -561,6 +570,13 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
         disable()
     }
 
+    /** 提示条与结果卡片共用：祖先标记要说清「这是哪个标签的行列」。 */
+    function formatDetail(detail: PickedDetail): string {
+        if (!detail.location) return labels.empty
+        const where = formatLocation(detail.location)
+        return detail.markerTag ? `↑${detail.markerTag} ${where}` : where
+    }
+
     function renderCard(detail: PickedDetail): void {
         ensureLayer()
         editorLinks = orderEditorLinks(declaredLinks)
@@ -587,7 +603,7 @@ export function createSourcePicker(options: SourcePickerOptions = {}): SourcePic
             const code = document.createElement('div')
             code.className = 'code'
             const text = document.createElement('span')
-            text.textContent = formatLocation(detail.location)
+            text.textContent = formatDetail(detail)
             code.append(text)
             panel.append(code)
 

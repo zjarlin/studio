@@ -117,7 +117,7 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 - `/vite`：`markSourceElements(options)`（交给 `@vitejs/plugin-vue` 的 `nodeTransforms`）、`sourceLocatorPlugin(options)`（Vite 插件，注入 `.vue` 清单）。
 后者返回结构化的 `SourceLocatorVitePlugin`（`name` + `configResolved` + `transformIndexHtml`），**不 `import type { Plugin } from 'vite'`**：
 宿主常常直接引用 `frontend/vite.ts` 源码，而 `studio/` 树下没有 `node_modules/vite`，一 import 就会在宿主的 `vue-tsc` 里报 TS2307。
-- `/location`：`parseLocation`、`formatLocation`、`locateElement`、`normalizeFile`、`componentChain`、`choosePrimaryLocation`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `ComponentFrame` / `PickedElement` 等类型。
+- `/location`：`parseLocation`、`formatLocation`、`locateAnchor`、`locateElement`、`normalizeFile`、`componentChain`、`choosePrimaryLocation`、`createFileResolver`、`filesNamed`、`instanceProps`，以及 `SOURCE_ATTRIBUTE` / `SourceLocation` / `SourceAnchor` / `ComponentFrame` / `PickedElement` 等类型。
 - `/browser`：`createSourcePicker(options)` 返回 `{ enable, disable, toggle, active, destroy }`；`readManifest`、`describePath`、`repoUrl`、`orderEditorLinks` / `rememberEditorProject`（记住上次用的工程路径）、`editorLinkUrl` / `editorFolderUrl`（深链构造）、`isEditorProtocolBase` / `remoteFromBase`（区分编辑器自带协议与扩展处理器）也被导出。
 - `/editor-bridge`：`installInspectorEditorBridge({ editorLink, viteBase })` —— 把官方 `vite-plugin-vue-inspector` 的「打开编辑器」从 dev server 侧换到浏览器侧。
 
@@ -139,9 +139,12 @@ picker.enable()          // ⌘⇧E / Ctrl⇧E 切换
 ## 约定
 
 - 只标 **原生元素**：`<el-button>` 这类组件不标（多根组件会丢属性、属性会透传到第三方 DOM），
-  它们的来源由组件链回答。
+  它们的来源由组件链回答。所以悬停组件标签时，提示条给的是**最近原生祖先**的行列，
+  并用 `↑div` 前缀说明这个行列属于哪个标签——它不是被悬停那个组件自己的位置。
 - 属性值是**仓库内相对路径**，所以生产构建、压缩、分块都不影响；`line:column` 是 1 基。
 - 生产构建的 `__file` 只是 basename，`componentChain` 用清单还原目录；同名文件会给出候选而不是猜一个。
+- 标记（仓库根）、清单（`process.cwd()`）、`__file`（basename）可能落在不同基准上：`choosePrimaryLocation`
+  按路径后缀认「同一份文件」，不会因为基准不同把精确行列丢成 `file:1:1`。
 - 生产站点上 `/__open-in-editor` 不存在，拾取器会**先探测再显示**按钮（不可用就只保留「复制位置」）。
 - 动态创建的 DOM（弹窗、`v-html`）没有标记，卡片会明说「没有源码标记」，不瞎猜位置。
 

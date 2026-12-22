@@ -30,6 +30,12 @@ export interface PickedElement {
   chain: ComponentFrame[]
 }
 
+/** 最近的模板标记：`element` 是标记所写的那个标签，可能不是被拾取的元素本身。 */
+export interface SourceAnchor {
+  element: Element
+  location: SourceLocation
+}
+
 /** `src/a.vue:12:3` → `{ file, line, column }`；不合法返回 null。 */
 export function parseLocation(text: string | null | undefined): SourceLocation | null {
   if (!text) return null
@@ -45,11 +51,17 @@ export function formatLocation(location: SourceLocation): string {
   return `${location.file}:${location.line}:${location.column}`
 }
 
-/** 从元素自身或最近的祖先读源位置：文本节点落在元素内也能定位到所属标签。 */
-export function locateElement(element: Element, attribute: string = SOURCE_ATTRIBUTE): SourceLocation | null {
+/** 从元素自身或最近的祖先取标记，并告诉调用方标记落在哪个标签上。 */
+export function locateAnchor(element: Element, attribute: string = SOURCE_ATTRIBUTE): SourceAnchor | null {
   const host = element.closest(`[${attribute}]`)
   if (!host) return null
-  return parseLocation(host.getAttribute(attribute))
+  const location = parseLocation(host.getAttribute(attribute))
+  return location ? { element: host, location } : null
+}
+
+/** 从元素自身或最近的祖先读源位置：文本节点落在元素内也能定位到所属标签。 */
+export function locateElement(element: Element, attribute: string = SOURCE_ATTRIBUTE): SourceLocation | null {
+  return locateAnchor(element, attribute)?.location ?? null
 }
 
 /** 路径归一：统一分隔符、去掉 `./`；不做任何「猜目录」的动作。 */
@@ -237,6 +249,15 @@ export function componentChain(element: Element, options: ChainOptions = {}): Co
 }
 
 /**
+ * 同一份文件在两侧可能挂在不同基准上：标记由 `markSourceElements` 按仓库根写，
+ * `__file` 则由清单/`cwd`/basename 还原。基准不同不等于文件不同，按路径后缀认同一份；
+ * 否则精确的模板行列会被丢掉，退化成 `file:1:1`。
+ */
+function sameFile(a: string, b: string): boolean {
+  return a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`)
+}
+
+/**
  * 选一个最终对外的源位置。
  *
  * 模板标记（`data-source-loc`）只描述「离元素最近的模板节点」，而动态挂载的宿主容器
@@ -256,7 +277,7 @@ export function choosePrimaryLocation(
   if (marker) {
     if (!local) return marker
     const markerFile = normalizeFile(marker.file)
-    if (markerFile && chain.some((frame) => frame.local && frame.file === markerFile)) return marker
+    if (markerFile && chain.some((frame) => frame.local && frame.file && sameFile(markerFile, frame.file))) return marker
     return { file: local.file as string, line: 1, column: 1 }
   }
   return local?.file ? { file: local.file, line: 1, column: 1 } : null

@@ -14,8 +14,8 @@ export {
 export type { PageOrigin, PickedDetail, PickerLabels, SourcePicker, SourcePickerOptions } from './browser.js'
 export { installInspectorEditorBridge } from './editor-bridge.js'
 export type { InspectorEditorBridgeOptions } from './editor-bridge.js'
-export { choosePrimaryLocation, componentChain, createFileResolver, filesNamed, formatLocation, instanceProps, locateElement, normalizeFile, parseLocation, repoRelativeFromInspector, SOURCE_ATTRIBUTE } from './location.js'
-export type { ChainOptions, ComponentFrame, FileResolver, PickedElement, SourceLocation } from './location.js'
+export { choosePrimaryLocation, componentChain, createFileResolver, filesNamed, formatLocation, instanceProps, locateAnchor, locateElement, normalizeFile, parseLocation, repoRelativeFromInspector, SOURCE_ATTRIBUTE } from './location.js'
+export type { ChainOptions, ComponentFrame, FileResolver, PickedElement, SourceAnchor, SourceLocation } from './location.js'
 export { markSourceElements, SOURCE_LOCATOR_ATTRIBUTE, SOURCE_LOCATOR_MANIFEST_ID, sourceLocatorPlugin } from './vite.js'
 export type { SourceLocatorOptions } from './vite.js'
 
