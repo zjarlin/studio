@@ -73,6 +73,10 @@ export interface PropertyContribution {
    * `json` 表示「一整段 JSON 文档」：表单 schema、图表配置这类结构无法拆成固定字段，
    * 值本身就是校验单位（仍是纯 JSON，不允许函数与脚本）。
    */
+  /**
+   * `id` 用于标识类字段：字符串与数字都合法（接口返回的雪花 id 常常是数字），
+   * 统一按字符串归一化，避免同一份配置因为写入方式不同而校验失败。
+   */
   kind: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding' | 'list' | 'id' | 'json'
   default?: unknown
   options?: Array<{ label: string; value: string | number }>
@@ -89,11 +93,11 @@ export interface PropertyContribution {
   /** 列表项的字段定义；仅 kind === 'list' 生效，可逐层嵌套。 */
   itemSchema?: PropertyContribution[]
   /**
-   * `id` 用于标识类字段：字符串与数字都合法（接口返回的雪花 id 常常是数字），
-   * 统一按字符串归一化，避免同一份配置因为写入方式不同而校验失败。
+   * 选项来源：宿主按 kind 提供候选清单（画面、资源、字段、图元节点、数据表、变量）。
+   * `variables` 是变量资源清单，采集历史这类「绑定到变量」的配置用它。
    */
+  optionSource?: 'screens' | 'resources' | 'fields' | 'nodes' | 'tables' | 'variables'
   /** 列表项的标题字段名；缺省取项内第一个文本字段。 */
-  optionSource?: 'screens' | 'resources' | 'fields' | 'nodes' | 'tables'
   itemLabelKey?: string
   /** 列表项上限；缺省 50，避免配置面板写出体量失控的图纸。 */
   maxItems?: number
