@@ -31,6 +31,38 @@ export interface SplatViewerState {
 
 export interface SplatControlOptions {
   attachments: () => readonly PageAgentLocalAttachment[]
+  /** 读取查看器当前渲染画面的 PNG data URL；页面助手里由 SplatViewer 的 captureSnapshot 提供。 */
+  capture?: () => string | null
+}
+
+/** 最近生成的 3DGS 渲染快照：挂在 globalThis 上跨插件共享（图元工坊页面工具按 splatId 读取）。 */
+export interface SplatSnapshot {
+  id: string
+  name: string
+  png: string
+  gaussians: number
+  createdAt: number
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __stdPageAgentSplats: Map<string, SplatSnapshot> | undefined
+}
+
+function snapshotStore(): Map<string, SplatSnapshot> {
+  const store = (globalThis.__stdPageAgentSplats ??= new Map())
+  if (store.size > 16) {
+    const oldest = [...store.values()].sort((a, b) => a.createdAt - b.createdAt)[0]
+    if (oldest) store.delete(oldest.id)
+  }
+  return store
+}
+
+function nextFrame(): Promise<void> {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  return promise
 }
 
 interface ToolArgs {
@@ -229,14 +261,28 @@ export function createSplatControl(options: SplatControlOptions) {
           (message) => { state.status = message },
         )
         openSource({ kind: 'bytes', name: generated.name, fileType: 'ply', bytes: generated.bytes }, generated.name)
+        const splatId = `splat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+        if (typeof window !== 'undefined') {
+          try {
+            await waitForLoad()
+            await nextFrame()
+            // 等第一帧真正画出来再截：loaded 事件在首帧渲染之前发出。
+            await new Promise((resolve) => setTimeout(resolve, 250))
+            const png = options.capture?.()
+            if (png) snapshotStore().set(splatId, { id: splatId, name: generated.name, png, gaussians: generated.count, createdAt: Date.now() })
+          } catch {
+            // 快照失败不影响查看结果；没有 splatId 时图元工坊工具会报错说明。
+          }
+        }
         return {
           ok: true,
+          splatId,
           name: generated.name,
           gaussians: generated.count,
           quality,
           width: generated.width,
           height: generated.height,
-          message: '已生成并打开单图高斯溅射；这是 2.5D 深度反投影，不是多视角训练。',
+          message: '已生成并打开单图高斯溅射；这是 2.5D 深度反投影，不是多视角训练。需要把结果存成图元时，在图元工坊页调用 create_symbol_from_gaussian_splat 并传 splatId。',
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)

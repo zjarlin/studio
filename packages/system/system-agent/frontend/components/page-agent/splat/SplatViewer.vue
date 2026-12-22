@@ -61,6 +61,15 @@ function disposeScene() {
   camera = undefined
 }
 
+/** 读取当前渲染画面的 PNG 快照；渲染器开了 preserveDrawingBuffer，可直接取 canvas。 */
+function captureSnapshot(): string | null {
+  try {
+    return renderer?.domElement?.toDataURL?.('image/png') ?? null
+  } catch {
+    return null
+  }
+}
+
 function fitCamera(box: any, THREE: any) {
   const size = box.getSize(new THREE.Vector3())
   const center = box.getCenter(new THREE.Vector3())
@@ -181,6 +190,8 @@ onBeforeUnmount(() => {
   disposed = true
   disposeScene()
 })
+
+defineExpose({ captureSnapshot })
 </script>
 
 <template>

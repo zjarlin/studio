@@ -339,7 +339,11 @@ const commandInput = ref<HTMLInputElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const draft = ref('')
 const attachments = ref<PageAgentLocalAttachment[]>([])
-const splat = createSplatControl({ attachments: () => attachments.value })
+const splatViewer = ref<InstanceType<typeof SplatViewer> | null>(null)
+const splat = createSplatControl({
+  attachments: () => attachments.value,
+  capture: () => splatViewer.value?.captureSnapshot?.() ?? null,
+})
 const attachmentPending = ref(0)
 const attachmentError = ref('')
 const draggingFiles = ref(false)
@@ -1505,6 +1509,7 @@ const Chat = defineComponent({
     </Teleport>
     <Teleport to="body">
       <SplatViewer
+        ref="splatViewer"
         :state="splat.state"
         :locale="locale"
         @close="splat.close()"

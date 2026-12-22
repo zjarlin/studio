@@ -310,6 +310,9 @@ Electron 壳中出现。主进程预加载 `window.stdDesktopControl`，页面�
   估计单图深度，再把像素反投影成各向异性高斯并写出标准 3DGS PLY。
   这是 **单图 2.5D 深度反投影**，不是多视角训练：转动幅度过大时会看到单侧空洞，
   不能声称已经完成真实环绕重建；需要真实环绕视角时应使用 COLMAP/gsplat 等多图训练流程。
+  生成后在查看器首帧渲染完成时用 `captureSnapshot`（`toDataURL('image/png')`）截一张渲染快照，
+  连同 `splatId` 写进 `globalThis.__stdPageAgentSplats`；工具结果会返回 `splatId`，其他页面
+  （如 SCADA 图元工坊）可按这个 id 把 3DGS 渲染快照保存为图元。
 
 模型与运行时资源随前端静态目录提供：
 
