@@ -240,6 +240,9 @@ function readOpenTag(source, start) {
   if (!match) throw new SymbolTemplateError('无法识别的标签', source, start)
   const tag = match[1].toLowerCase()
   if (tag === 'script' || tag === 'style') throw new SymbolTemplateError(`${SCRIPT_HINT}（<${tag}>）`, source, start)
+  // 模板不画「画布」，画的是图元自己：`<svg viewBox>` 既不能当外壳也不能当尺寸声明。
+  // 直接说「不支持 <svg>」会让人以为要换个 SVG 写法，实际要做的是删掉这层外壳。
+  if (tag === 'svg') throw new SymbolTemplateError('图元模板不需要 <svg> 外壳：删掉 <svg xmlns viewBox>，只保留里面的图形，尺寸由图元的 width/height 决定', source, start)
   if (!TAGS.has(tag)) throw new SymbolTemplateError(`图元不支持 <${tag}>`, source, start)
   const attrs = []
   let i = start + match[0].length

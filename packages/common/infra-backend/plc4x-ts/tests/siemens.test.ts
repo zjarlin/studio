@@ -147,10 +147,10 @@ describe("S7 会话", () => {
     expect(toHex(cr.subarray(4, 22))).toBe("11e00000000100c0010ac1020100c2020102")
 
     const setup = transport.sent[1]!.frame
-    // 功能码 0xF0 在参数区（TPKT 4 + COTP 3 + S7 头 12 = 19）。
-    expect(setup[19]).toBe(0xf0)
+    // 功能码 0xF0 在参数区（TPKT 4 + COTP 3 + S7 请求头 10 = 17）。
+    expect(setup[17]).toBe(0xf0)
     // 合并后缺省机型是 S200Smart，Setup Communication 里的 PDU 请求应为 240。
-    expect(((setup[19 + 6] ?? 0) << 8) | (setup[19 + 7] ?? 0)).toBe(240)
+    expect(((setup[17 + 6] ?? 0) << 8) | (setup[17 + 7] ?? 0)).toBe(240)
   })
 
   test("连接参数 model 决定握手 PDU：S1200 请求 480，S200Smart 请求 240", async () => {
@@ -160,7 +160,7 @@ describe("S7 会话", () => {
       })
       await conn.connect()
       const setup = transport.sent[1]!.frame
-      expect(((setup[19 + 6] ?? 0) << 8) | (setup[19 + 7] ?? 0)).toBe(expected)
+      expect(((setup[17 + 6] ?? 0) << 8) | (setup[17 + 7] ?? 0)).toBe(expected)
       await conn.close()
     }
   })
@@ -199,9 +199,9 @@ describe("S7 会话", () => {
     expect(sample.value).toBe(0x1234)
 
     const read = transport.sent[2]!.frame
-    expect(read[19]).toBe(0x04)
+    expect(read[17]).toBe(0x04)
     // 数据项 12 字节：12 0A 10 02 / 长度 0002 / DB 0001 / 区码 84 / 位地址 000020。
-    expect(toHex(read.subarray(21, 33))).toBe("120a10020002000184000020")
+    expect(toHex(read.subarray(19, 31))).toBe("120a10020002000184000020")
   })
 
   test("读位：请求 transportSize=01，响应按 bit0 展开", async () => {
@@ -222,8 +222,8 @@ describe("S7 会话", () => {
     expect(sample.value).toEqual([true, false, true])
 
     const read = transport.sent[2]!.frame
-    expect(read[24]).toBe(0x01) // transportSize = 位
-    expect(toHex(read.subarray(30, 33))).toBe("000001") // 位地址 = 字节 0 × 8 + 位 1
+    expect(read[22]).toBe(0x01) // transportSize = 位
+    expect(toHex(read.subarray(28, 31))).toBe("000001") // 位地址 = 字节 0 × 8 + 位 1
   })
 
   test("写字：数据区头 00 04 + 位长度，奇数长度补 0", async () => {
@@ -238,8 +238,8 @@ describe("S7 会话", () => {
     const sample = await conn.write("w", 0x1234)
     expect(sample.quality).toBe("good")
     const write = transport.sent[2]!.frame
-    expect(write[19]).toBe(0x05)
-    expect(toHex(write.subarray(33))).toBe("000400101234") // ABCD：字内高字节在前
+    expect(write[17]).toBe(0x05)
+    expect(toHex(write.subarray(31))).toBe("000400101234") // ABCD：字内高字节在前
   })
 
   test("设备错误类 → DEVICE_ERROR", async () => {

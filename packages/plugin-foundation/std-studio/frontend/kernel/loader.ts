@@ -1,4 +1,7 @@
 import type { Context, Fiber } from '@deepseek-ai/cordis'
+import { declaredInjections, missingInjections } from './injections'
+
+export { declaredInjections, missingInjections } from './injections'
 import { nextTick, ref } from 'vue'
 import { z } from 'zod'
 import {
@@ -49,6 +52,7 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
   const loading = ref(false)
   const errors = ref(new Map<string, string>())
   const fibers: Fiber[] = []
+  const started: { id: string; fiber: Fiber; declared: string[] }[] = []
   let revision = ''
   let restoreFetch: (() => void) | undefined
 
@@ -60,6 +64,7 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
   async function clear() {
     revision = ''
     errors.value.clear()
+    started.length = 0
     clearDevFetch()
     for (const fiber of fibers.splice(0).reverse()) {
       await fiber.dispose()
@@ -146,10 +151,20 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
           }
           const fiber = ctx.plugin(module.default)
           fibers.push(fiber)
+          started.push({ id: source.id, fiber, declared: declaredInjections(module.default) })
           await fiber
         } catch (error) {
           errors.value.set(source.id, String(error))
         }
+      }
+      // 依赖缺失时 Cordis 不会报错，插件只是永远不启动。逐个体检，把静默挂起
+      // 变成市场里的可见错误，否则用户只能看到「页面未注册或插件已停用」。
+      for (const item of started) {
+        if (item.fiber.state === 2) continue
+        const missing = missingInjections(item.declared, (name) => ctx.get(name) !== undefined)
+        errors.value.set(item.id, missing.length
+          ? `插件未启动：宿主缺少服务 ${missing.join('、')}；该依赖不会自动出现，页面不会注册。`
+          : `插件未启动（状态 ${item.fiber.state}），页面不会注册。`)
       }
       // 失败的前端入口不能把当前摘要记成“已加载”。市场会定时刷新清单，
       // 下一次刷新应重新尝试拉取/挂载失败插件（例如制品刚上传后浏览器

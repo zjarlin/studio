@@ -63,8 +63,14 @@ const AREA_CODES: Record<SiemensArea, number> = {
 const TPKT_HEADER_LENGTH = 4
 /** COTP 数据头 3 字节（02 F0 80：DT + EOT + TPDU 号）。 */
 const COTP_DATA_HEADER_LENGTH = 3
-/** S7 头 12 字节：0x32/ROSCTR/冗余/协议号/消息号/参数长/数据长/错误类/错误码。 */
+/** S7 应答头 12 字节：0x32/ROSCTR/冗余/消息号/参数长/数据长/错误类/错误码。 */
 const S7_HEADER_LENGTH = 12
+/**
+ * S7 请求头 10 字节：0x32/ROSCTR/冗余/消息号/参数长/数据长 —— 请求侧**没有**错误类/错误码，
+ * 那两个字节只在应答里出现。写进去会让参数区整体后移 2 字节，PLC 把参数当数据读，
+ * 握手当场被拒（S7-200 SMART 实测返回 0x85「error on supplies」）。
+ */
+const S7_JOB_HEADER_LENGTH = 10
 /** 单变量读/写的数据项头：返回码 + transportSize + 长度。 */
 const S7_ITEM_HEADER_LENGTH = 4
 
@@ -529,14 +535,12 @@ function buildItem(spec: ItemSpec): Uint8Array {
 /** 组 TPKT + COTP(DT) + S7 作业帧。长度字段全部由实际内容算，不手写常量。 */
 function jobFrame(messageId: number, parameter: Uint8Array, data: Uint8Array): Uint8Array {
   const total =
-    TPKT_HEADER_LENGTH + COTP_DATA_HEADER_LENGTH + S7_HEADER_LENGTH + parameter.length + data.length
+    TPKT_HEADER_LENGTH + COTP_DATA_HEADER_LENGTH + S7_JOB_HEADER_LENGTH + parameter.length + data.length
   const s7 = new FrameBuilder()
     .u8s(0x32, 0x01, 0x00, 0x00)
     .u16be(messageId)
     .u16be(parameter.length)
     .u16be(data.length)
-    // 请求侧错误类/错误码恒 0。
-    .u8s(0x00, 0x00)
     .bytes(parameter)
     .bytes(data)
     .toBytes()

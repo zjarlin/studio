@@ -16,7 +16,8 @@
 
 props 为 scopeKey、identityKey?、pageTitle、title?、placeholder?、context?、prompt?、locale?（zh/en）、placement?（`bottom` 默认 / `header` 内联进宿主顶栏，须排在头像左侧）、panelPosition?（顶栏面板 `top` 默认 / `bottom`，宿主设置可切换；顶栏形态可注入 `--page-agent-panel-top` 避开宿主 chrome）、icon?（顶栏形态的图标组件，由使用方注入，本组件不引图标库；不传回退 ✦）。`placement="header"` 是纯图标按钮：宽度取 `tokens.css` 的 `--top-icon-button-width`（与 `.icon-button` 同源），与壳里主题/全屏/设置同尺寸，文字只进 aria-label 与 title，顶栏不出现可见文案。identityKey 必须随用户、租户变化；scopeKey 随页面变化（identityKey 不传时回退 scopeKey）；context 不可带认证凭据。配置/密钥/消息禁止持久化。库使用 h 创建 deep-chat，不要求宿主 isCustomElement 编译规则。
 
-面板视觉参考 OpenSky 的紧凑指令条：上方只在有会话时展示 deep-chat 历史与流式气泡，下方是可见的 `.page-agent-command-input`、设置/停止/语音按钮和模型状态行。视觉参考本身不代表具备系统能力；桌面截屏与鼠标键盘控制只由下述桌面壳桥提供。deep-chat 的原生输入区必须保持隐藏，可见输入统一通过 `submitUserMessage({ text })` 进入原有协议与工具续轮；不得另写第二套请求或消息状态实现。
+面板视觉参考 OpenSky 的紧凑指令条：上方只在有会话时展示 deep-chat 历史与流式气泡，下方是可见的 `.page-agent-command-input`、设置/停止/语音/发送按钮和模型状态行。
+回车与右侧主色发送按钮（`type="submit"` 走同一个 `@submit.prevent="submitDraft"`）等价，空输入且无附件时发送按钮置灰。视觉参考本身不代表具备系统能力；桌面截屏与鼠标键盘控制只由下述桌面壳桥提供。deep-chat 的原生输入区必须保持隐藏，可见输入统一通过 `submitUserMessage({ text })` 进入原有协议与工具续轮；不得另写第二套请求或消息状态实现。
 
 桌面实时操控只在预加载了 `window.stdDesktopControl` 的桌面 Electron 壳中出现。系统截屏、输入驱动、动作校验与取消必须复用 `@zjarlin/opensky` 包内的 OpenSky MIT 运行期，不在浏览器、本组件或桌面安装器里另写 OS 控制逻辑。UI 默认关闭 AI 操控与自动确认，开启会话必须显式同意；`effect` 非 `none` 的动作每次都必须由用户确认。截图只存在内存，通过 `__pageAgentContent` 信封送回 Pi 工具链，必须经后端校验内容块和 Base64 后才进入模型。虚拟鼠标必须由桥接层的真实动作事件驱动，不能伪造；关面板、切页、切身份、窗口销毁或卸载时都要停止会话并取消当前批次。
 

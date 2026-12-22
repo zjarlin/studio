@@ -225,6 +225,8 @@ Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse`
 
 ## 语音输入
 
+指令条最右侧是主色发送按钮（回车等价），空输入且无附件时置灰；麦克风在它左边，识别中才变成主色。
+
 面板在自定义指令条右侧提供一枚独立的语音输入按钮（Deep Chat 自带输入区已隐藏），
 **不启用** deep-chat 内置的 `speechToText`（它会接管输入框并另发请求）。识别层是浏览器原生
 Web Speech API 的薄封装（`SpeechRecognition` / `webkitSpeechRecognition`），见内部模块 `voice.ts`：

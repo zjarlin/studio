@@ -89,6 +89,7 @@ const words = {
     settings: '设置',
     close: '收起',
     cancel: '取消请求',
+    send: '发送',
     base: 'Base URL',
     key: 'API Key',
     model: '模型',
@@ -153,6 +154,7 @@ const words = {
     settings: 'Settings',
     close: 'Collapse',
     cancel: 'Cancel request',
+    send: 'Send',
     base: 'Base URL',
     key: 'API key',
     model: 'Model',
@@ -681,6 +683,13 @@ const voiceActive = computed(() =>
   voiceRequesting.value || voiceState.value === 'listening' || voiceState.value === 'stopping'
 )
 const stopAvailable = computed(() => busy.value || voiceActive.value)
+const sendAvailable = computed(
+  () =>
+    loaded.value &&
+    !busy.value &&
+    attachmentPending.value === 0 &&
+    Boolean(draft.value.trim() || attachments.value.length)
+)
 const modelSummary = computed(() => `OpenAI · ${config.model.trim() || t.value.defaultModel}`)
 const apiKeyPlaceholder = computed(() =>
   apiKeyConfigured.value
@@ -1470,6 +1479,17 @@ const Chat = defineComponent({
             <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" />
           </svg>
         </button>
+        <button
+          type="submit"
+          class="page-agent-send-button"
+          :disabled="!sendAvailable"
+          :aria-label="t.send"
+          :title="t.send"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 19V5M6 11l6-6 6 6" />
+          </svg>
+        </button>
       </form>
 
       <div v-if="voiceError || attachmentError || error" class="page-agent-feedback">
@@ -2093,7 +2113,8 @@ p {
 .page-agent-desktop-button,
 .page-agent-browser-button,
 .page-agent-stop-button,
-.page-agent-mic-button {
+.page-agent-mic-button,
+.page-agent-send-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2174,19 +2195,41 @@ p {
   background: currentColor;
 }
 .page-agent-mic-button {
+  color: var(--el-text-color-secondary, #64748b);
+  background: transparent;
+}
+.page-agent-mic-button:hover:not(:disabled):not(.is-listening) {
+  background: var(--el-fill-color-light, #f1f5f9);
+  color: var(--el-text-color-primary, #172033);
+}
+.page-agent-mic-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.page-agent-send-button {
   color: #fff;
   background: linear-gradient(135deg, #0b6efd 0%, #31a8ff 100%);
   box-shadow: 0 5px 14px #1f8fff52;
   transition: transform 0.15s ease, filter 0.15s ease;
 }
-.page-agent-mic-button:hover:not(:disabled) {
+.page-agent-send-button:hover:not(:disabled) {
   filter: brightness(1.05);
   transform: translateY(-1px);
 }
-.page-agent-mic-button:disabled {
+.page-agent-send-button:disabled {
   cursor: not-allowed;
-  opacity: 0.52;
+  color: var(--el-text-color-placeholder, #9aa4b2);
+  background: var(--el-fill-color, #eef1f5);
   box-shadow: none;
+}
+.page-agent-send-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .page-agent-mic-button svg {
   width: 21px;
@@ -2202,6 +2245,9 @@ p {
   stroke: none;
 }
 .page-agent-mic-button.is-listening {
+  color: #fff;
+  background: linear-gradient(135deg, #0b6efd 0%, #31a8ff 100%);
+  box-shadow: 0 5px 14px #1f8fff52;
   animation: page-agent-mic-pulse 1.25s ease-in-out infinite;
 }
 .page-agent-wave {
@@ -2385,7 +2431,8 @@ p {
   .page-agent-desktop-button,
   .page-agent-browser-button,
   .page-agent-stop-button,
-  .page-agent-mic-button {
+  .page-agent-mic-button,
+  .page-agent-send-button {
     flex-basis: 34px;
     width: 34px;
     height: 34px;
