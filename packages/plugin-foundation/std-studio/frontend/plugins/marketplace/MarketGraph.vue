@@ -300,7 +300,7 @@ const graphAriaLabel = computed(
                 :model-value="selectedItem.autoUpdate"
                 :disabled="props.busy || props.safe"
                 :aria-label="'自动更新 ' + selectedItem.name"
-                @change="(value) => selectedItem && emit('autoUpdate', selectedItem, value === true)"
+                @change="(value: boolean | string | number) => selectedItem && emit('autoUpdate', selectedItem, value === true)"
               />
             </label>
             <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--el-text-color-secondary)]">

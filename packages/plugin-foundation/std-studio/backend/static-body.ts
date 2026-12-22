@@ -1,7 +1,10 @@
 /** 内容哈希 URL 可以长期缓存；传输层再按 Accept-Encoding 压缩。 */
 export const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable'
 
-const compressed = new Map<string, Uint8Array>()
+/** 静态压缩结果一定是 ArrayBuffer 支撑的视图：`Response` 只接受这种 body。 */
+export type EncodedBody = Uint8Array<ArrayBuffer>
+
+const compressed = new Map<string, EncodedBody>()
 const COMPRESS_MIN = 2048
 const CACHE_LIMIT = 24
 
@@ -22,10 +25,10 @@ export function negotiateEncoding(accept: string | null): 'zstd' | 'gzip' | '' {
 }
 
 export async function encodeImmutable(
-  bytes: Uint8Array,
+  bytes: EncodedBody,
   accept: string | null,
   cacheKey: string,
-): Promise<{ body: Uint8Array, encoding?: 'zstd' | 'gzip' }> {
+): Promise<{ body: EncodedBody, encoding?: 'zstd' | 'gzip' }> {
   const encoding = negotiateEncoding(accept)
   if (!encoding || bytes.byteLength < COMPRESS_MIN) return { body: bytes }
   const key = `${encoding}:${cacheKey}:${bytes.byteLength}`

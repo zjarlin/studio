@@ -261,7 +261,7 @@ async function upload() {
             :model-value="item.autoUpdate"
             :disabled="busy || data?.safe"
             :aria-label="'自动更新 ' + item.name"
-            @change="(value) => onAutoUpdate(item, value)"
+            @change="(value: boolean | string | number) => onAutoUpdate(item, value)"
           />
         </label>
       </div>
@@ -323,7 +323,7 @@ async function upload() {
             :model-value="detail.autoUpdate"
             :disabled="busy || data?.safe"
             :aria-label="'自动更新 ' + detail.name"
-            @change="(value) => detail && onAutoUpdate(detail, value)"
+            @change="(value: boolean | string | number) => detail && onAutoUpdate(detail, value)"
           />
           <small v-else class="shrink-0 text-[var(--el-text-color-secondary)]">安装后可设置</small>
         </div>
