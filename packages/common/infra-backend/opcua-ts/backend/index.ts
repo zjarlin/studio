@@ -11,5 +11,6 @@
 export { OpcUaSession } from './opcua-session.ts'
 export { createOpcUaDeviceClient } from './opcua-client.ts'
 export { browseOpcUaEventTypes } from './opcua-event-type-browser.ts'
+export { browseOpcUaChildren, type OpcUaBrowseNode } from './opcua-node-browser.ts'
 export { preparePki, parsePemBlocks } from './opcua-certificates.ts'
 export { parseNodeId } from './node-id.ts'

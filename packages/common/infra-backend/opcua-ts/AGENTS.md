@@ -54,6 +54,10 @@
 - **事件类型浏览是独立可选能力**：`OpcUaSession` 实现 `DeviceEventTypeSource`，从
   BaseEventType 沿 `HasSubtype` 只展开 ObjectType；深度与节点数有上限，续读页合并，
   `DeviceSession` 最小集不变。HTTP 侧经 worker 端口调用，不能在 HTTP 进程自建会话。
+- **地址空间一层浏览**是协议包自己的方法 `OpcUaSession.browseNodes()`，不进入
+  DeviceSession 最小集。从 ObjectsFolder（`i=85`）按 HierarchicalReferences 展开
+  Object / Variable / Method；变量节点附带内置 DataType 提示。组态选点按层展开，
+  不要一次拉整棵树。
 - `createOpcUaDeviceClient()` 标 `supportsInvoke: true` 与 `supportsEvents: true`；
   OBSERVE 由 `subscribe(addresses)` 承担，没有独立的 `supportsObserve` 标志。
   descriptor 声明 READ/WRITE/INVOKE/OBSERVE/EVENTS。

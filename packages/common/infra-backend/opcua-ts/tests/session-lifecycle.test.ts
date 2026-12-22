@@ -269,6 +269,21 @@ describe('OpcUaSession 建链与关闭串行化', () => {
     expect(terminateCalls).toBe(1)
   })
 
+  test('会话超时不沿用只有几秒的操作超时', async () => {
+    const client = new FakeClient()
+    let seen: Readonly<Record<string, unknown>> | undefined
+    const session = new OpcUaSession(connection(), 1_000, undefined, (options) => {
+      seen = options
+      return client
+    })
+    const connecting = session.connect()
+    await client.sessionRequested.promise
+    client.sessionGate.resolve(fakeSession(client.state))
+    await connecting
+    expect(seen?.requestedSessionTimeout).toBe(60_000)
+    await session.close()
+  })
+
   test('正常建链后关闭只清理一次，重复关闭幂等', async () => {
     const client = new FakeClient()
     const session = new OpcUaSession(connection(), 1_000, undefined, () => client)

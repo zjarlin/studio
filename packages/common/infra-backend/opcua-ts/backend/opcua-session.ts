@@ -38,6 +38,7 @@ import type { OpcUaCertificateStore } from '../shared/certificate-store.ts'
 import { preparePki } from './opcua-certificates.ts'
 import { OpcUaSubscriptionManager } from './opcua-subscription.ts'
 import { browseOpcUaEventTypes } from './opcua-event-type-browser.ts'
+import { browseOpcUaChildren, type OpcUaBrowseNode } from './opcua-node-browser.ts'
 
 function statusText(status: { toString(): string } | undefined): string {
   return status?.toString() ?? 'OK'
@@ -145,7 +146,10 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
       endpointMustExist: false,
       securityPolicy: POLICY_URIS[s.policy],
       securityMode: wantedMode,
-      requestedSessionTimeout: s.timeoutMillis,
+      // timeoutMillis 是单次建链/读写的等待上限，常见只有几秒。会话超时是服务端
+      // 在多久没有客户端请求后作废会话，不能跟操作超时共用；过短会在关闭订阅时
+      // 撞上 BadSessionInvalid，并触发 node-opcua 的会话修复。
+      requestedSessionTimeout: Math.max(s.timeoutMillis, 60_000),
       connectionStrategy: { maxRetry: 0 },
       clientCertificateManager: new OPCUACertificateManager({
         rootFolder: pki.rootFolder,
@@ -397,6 +401,11 @@ export class OpcUaSession implements DeviceSession, DeviceInvokable, DeviceEvent
     options: DeviceEventTypeBrowseOptions = {},
   ): Promise<DeviceEventTypeNode> {
     return await browseOpcUaEventTypes(this.requireSession(), options)
+  }
+
+  /** 浏览地址空间一层子节点；缺省从 ObjectsFolder 开始。 */
+  async browseNodes(address = 'i=85'): Promise<readonly OpcUaBrowseNode[]> {
+    return await browseOpcUaChildren(this.requireSession(), address)
   }
 
   isConnected(): boolean {
