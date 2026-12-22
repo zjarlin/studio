@@ -11,6 +11,7 @@ import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_PERMISSION } from '@zjarlin/ui-ports/shared/permission'
 import { computed, ref } from 'vue'
 import { installHostPorts } from '../frontend/plugins/auth/host-ports'
+import type { Session } from '../frontend/plugins/auth'
 
 test('同一路径只保留最后落点，批量关闭保留首页', () => {
   const tabs = [
@@ -256,4 +257,29 @@ test('设置中心包含「关于」区且版本端点已接线', () => {
   expect(drawer).toContain('AboutSection')
   const server = readFileSync(new URL('../backend/server.ts', import.meta.url), 'utf8')
   expect(server).toContain('/api/about')
+})
+
+test('空正文/非 JSON 响应报出来源与状态，不再把 JSON 解析异常原文丢给界面', async () => {
+  const root = new Context()
+  const replies = [
+    Response.json({ user: 'admin', tenant: 'default', role: 'admin' }),
+    // 网关在上游重启时回 502 且正文为空。
+    new Response('', { status: 502 }),
+    // 服务端自己的业务错误正文仍然优先展示。
+    Response.json('仅管理员可管理插件', { status: 403 }),
+    // 成功状态却空正文：也要说清是哪个接口。
+    new Response('', { status: 200 }),
+  ]
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = (async () => replies.shift()!) as typeof fetch
+  try {
+    const plugin = (await import('../frontend/plugins/auth/index.ts')).default
+    await root.plugin(plugin)
+    const session = root.get('std:auth') as Session
+    await expect(session.request('market')).rejects.toThrow('请求失败（HTTP 502，market）')
+    await expect(session.request('views')).rejects.toThrow('仅管理员可管理插件')
+    await expect(session.request('market')).rejects.toThrow('服务返回空响应（HTTP 200，market）')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })

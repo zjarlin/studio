@@ -45,10 +45,12 @@ function createMarket(ctx: Context) {
         ElMessage.success('制品已上传')
       }
     } catch (e) {
+      // `String(Error)` 会带上 `Error: ` 前缀；横幅要的是服务端/传输层给的原因本身。
+      const message = e instanceof Error ? e.message : String(e)
       if (path) {
-        ElMessage.error(String(e))
+        ElMessage.error(message)
       } else {
-        error.value = String(e)
+        error.value = message
       }
     } finally {
       busy.value = false
@@ -77,6 +79,18 @@ function createMarket(ctx: Context) {
   async function activateVersion(id: string, version: string, sha256: string) {
     await refresh(`market/${id}/install`, JSON.stringify({ version, sha256 }))
   }
+  /** 每个插件保留的版本数；服务端会按新值立即清理旧制品。 */
+  async function setRetain(value: number): Promise<number> {
+    try {
+      const result = await session.request<{ retain: number }>('market/settings', JSON.stringify({ retain: value }), 'PUT')
+      await refresh()
+      ElMessage.success(`已保留每个插件最新 ${result.retain} 个版本`)
+      return result.retain
+    } catch (error) {
+      ElMessage.error(error instanceof Error ? error.message : String(error))
+      throw error
+    }
+  }
   async function setAutoUpdate(id: string, enabled: boolean) {
     await refresh(`market/${id}/auto-update`, JSON.stringify({ enabled }))
     const current = data.value?.plugins.find((item) => item.id === id)
@@ -84,7 +98,7 @@ function createMarket(ctx: Context) {
       ElMessage.success(enabled ? '已打开自动更新' : '已固定当前版本')
     }
   }
-  return { data, busy, error, refresh, versions, activateVersion, setAutoUpdate, loader, initialized }
+  return { data, busy, error, refresh, versions, activateVersion, setAutoUpdate, setRetain, loader, initialized }
 }
 export type MarketService = ReturnType<typeof createMarket>
 export default {

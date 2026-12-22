@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS runtime_plugin_installation (
     enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
     auto_update INTEGER NOT NULL DEFAULT 1 CHECK (auto_update IN (0, 1))
 );
+-- 市场级设置（与具体用户无关）：目前只有「每个插件保留的版本数」。
+CREATE TABLE IF NOT EXISTS runtime_plugin_market_setting (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS studio_account (
     tenant TEXT NOT NULL,
     username TEXT NOT NULL,

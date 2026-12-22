@@ -17,7 +17,7 @@ import BrowserControlPanel from './BrowserControlPanel.vue'
 import { createBrowserControl } from './browser-control'
 import { createDesktopControl } from './desktop-control'
 import { injectPageAgent, type ChatSignals, type PageAgentTool } from './registry'
-import { pageAgentSessionKey, pageAgentTools } from './runtime.mjs'
+import { pageAgentSessionKey, pageAgentSuggestions, pageAgentTools } from './runtime.mjs'
 import {
   loadAgentModels,
   loadAgentSettings,
@@ -145,7 +145,8 @@ const words = {
     attachmentUploadFailed: '附件上传失败',
     attachmentScreenshotDenied: '未获得截图权限',
     attachmentScreenshotUnavailable: '当前页面不支持截图',
-    attachmentScreenshotFailed: '截图失败'
+    attachmentScreenshotFailed: '截图失败',
+    examples: '示例提示词'
   },
   en: {
     agent: 'Page assistant',
@@ -210,7 +211,8 @@ const words = {
     attachmentUploadFailed: 'Could not upload the attachment',
     attachmentScreenshotDenied: 'Screen capture permission was denied',
     attachmentScreenshotUnavailable: 'Screen capture is unavailable on this page',
-    attachmentScreenshotFailed: 'Could not take a screenshot'
+    attachmentScreenshotFailed: 'Could not take a screenshot',
+    examples: 'Example prompts'
   }
 }
 const t = computed(() => (props.locale.startsWith('en') ? words.en : words.zh))
@@ -340,6 +342,15 @@ const chatRef = ref<{ $el?: HTMLElement } | null>(null)
 const commandInput = ref<HTMLInputElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const draft = ref('')
+// ✦ 只列当前激活页面注册的示例：换页/换目标后建议集随注册版本号一起失效。
+const suggestions = computed(() => {
+  void revision.value
+  return pageAgentSuggestions(registry.current())
+})
+const examplesOpen = ref(false)
+watch(open, (value) => {
+  if (!value) examplesOpen.value = false
+})
 const attachments = ref<PageAgentLocalAttachment[]>([])
 const splatViewer = ref<InstanceType<typeof SplatViewer> | null>(null)
 const splat = createSplatControl({
@@ -655,7 +666,15 @@ async function toggleVoice() {
   voiceInterim.value = ''
   voice.start(props.locale)
 }
+/** 示例只回填输入框，不直接发送：用户可以先改词再按发送。 */
+function useSuggestion(text: string) {
+  draft.value = text
+  examplesOpen.value = false
+  settingsSuggested.value = false
+  void nextTick(() => commandInput.value?.focus())
+}
 function submitDraft() {
+  examplesOpen.value = false
   const value = draft.value.trim()
   const outgoing = attachments.value.slice()
   if ((!value && outgoing.length === 0) || busy.value || !loaded.value) return
@@ -668,6 +687,11 @@ function submitDraft() {
   void sendChatText(value, outgoing)
 }
 function onCommandKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && examplesOpen.value) {
+    event.preventDefault()
+    examplesOpen.value = false
+    return
+  }
   if (event.key !== 'Enter' || event.isComposing) return
   event.preventDefault()
   submitDraft()
@@ -1368,7 +1392,18 @@ const Chat = defineComponent({
           tabindex="-1"
           @change="onFileInput"
         />
-        <span class="page-agent-mark" :title="title || t.agent" aria-hidden="true">✦</span>
+        <button
+          v-if="suggestions.length"
+          type="button"
+          class="page-agent-mark is-button"
+          :aria-label="t.examples"
+          :aria-expanded="examplesOpen"
+          :title="t.examples"
+          @click="examplesOpen = !examplesOpen"
+        >
+          ✦
+        </button>
+        <span v-else class="page-agent-mark" :title="title || t.agent" aria-hidden="true">✦</span>
         <input
           ref="commandInput"
           v-model="draft"
@@ -1479,6 +1514,18 @@ const Chat = defineComponent({
             <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" />
           </svg>
         </button>
+        <div
+          v-if="examplesOpen && suggestions.length"
+          class="page-agent-examples"
+          role="group"
+          :aria-label="t.examples"
+        >
+          <ul>
+            <li v-for="item in suggestions" :key="item">
+              <button type="button" @click="useSuggestion(item)">{{ item }}</button>
+            </li>
+          </ul>
+        </div>
         <button
           type="submit"
           class="page-agent-send-button"
@@ -1962,12 +2009,54 @@ p {
   font-size: 12px;
 }
 .page-agent-command {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 58px;
   padding: 10px 12px;
   background: var(--el-bg-color, #fff);
+}
+/* 示例弹出层贴在指令条上沿：只回填输入框，不直接发送。 */
+.page-agent-examples {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(100% - 6px);
+  z-index: 2;
+  padding: 6px;
+  border: 1px solid var(--el-border-color-lighter, #e7ecf3);
+  border-radius: 12px;
+  background: var(--el-bg-color-overlay, #fff);
+  box-shadow: 0 12px 32px #0f172a26;
+}
+.page-agent-examples ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.page-agent-examples button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--el-text-color-regular, #4b5563);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: pointer;
+}
+.page-agent-examples button:hover {
+  background: var(--el-fill-color-light, #f5f7fa);
+  color: var(--el-text-color-primary, #1f2937);
 }
 .page-agent-mark {
   display: inline-flex;
@@ -1982,6 +2071,16 @@ p {
   font-size: 19px;
   line-height: 1;
   box-shadow: 0 4px 12px #1f8fff3a;
+}
+.page-agent-mark.is-button {
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.page-agent-mark.is-button:focus-visible {
+  outline: 2px solid var(--el-color-primary, #0a72f5);
+  outline-offset: 2px;
 }
 .page-agent-command-input {
   flex: 1 1 auto;

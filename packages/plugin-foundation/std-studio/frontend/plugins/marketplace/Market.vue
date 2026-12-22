@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
-import { Refresh, Upload, Search, Grid, List, Connection, Lock, Delete, CircleCheck } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Refresh, Upload, Search, Grid, List, Connection, Lock, Delete, CircleCheck, ArrowDown, Setting } from '@element-plus/icons-vue'
 import type { Item } from '../../kernel/loader'
 import { service } from '../../kernel/registry'
 import type { MarketService, PluginVersion } from './index'
 import { iconFor } from '../layout/menuIcons'
 import MarketGraph from './MarketGraph.vue'
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
-const { data, busy, refresh, versions, activateVersion, setAutoUpdate, loader } = service<MarketService>('std:market')
+const { data, busy, refresh, versions, activateVersion, setAutoUpdate, setRetain, loader } = service<MarketService>('std:market')
 const route = useRoute()
 const router = useRouter()
 const localTerm = ref('')
@@ -17,6 +17,11 @@ const localStatus = ref('all')
 const localView = ref<'grid' | 'list' | 'graph'>('grid')
 const errors = loader.errors
 const items = computed(() => data.value?.plugins || [])
+// 版本变化（上传、切换、清理）后丢掉卡片下拉缓存，避免展示已删除的版本。
+watch(
+  () => items.value.map((item) => `${item.id}@${item.version}`).join(','),
+  () => { cardVersions.value = {} },
+)
 const term = computed(() => props.embedded ? localTerm.value : String(route.query.q || '').slice(0, 120))
 const filterKey = computed(() => props.embedded ? localStatus.value : String(route.query.status || 'all'))
 const viewMode = computed<'grid' | 'list' | 'graph'>(() => {
@@ -43,6 +48,13 @@ const file = ref<HTMLInputElement>()
 const focused = ref('')
 const detail = computed(() => items.value.find((p) => p.id === focused.value))
 const history = ref<PluginVersion[]>([])
+/** 卡片版下拉：按插件缓存版本列表，展开时才请求。 */
+const cardVersions = ref<Record<string, PluginVersion[]>>({})
+const cardBusy = ref('')
+const retainOpen = ref(false)
+const retainDraft = ref(3)
+const retainSaving = ref(false)
+const retainLimit = computed(() => data.value?.retain ?? 3)
 const historyBusy = ref(false)
 const historyError = ref('')
 let historyRequest = 0
@@ -132,7 +144,35 @@ async function switchVersion(item: Item, version: PluginVersion) {
   if (version.active || busy.value) return
   if (!(await confirm(`确认将「${item.name}」切换到 v${version.version}？`, '切换插件版本'))) return
   await activateVersion(item.id, version.version, version.sha256)
-  await loadHistory(item.id)
+  delete cardVersions.value[item.id]
+  if (focused.value === item.id) await loadHistory(item.id)
+}
+async function loadCardVersions(item: Item) {
+  if (cardVersions.value[item.id] || cardBusy.value === item.id) return
+  cardBusy.value = item.id
+  try {
+    cardVersions.value = { ...cardVersions.value, [item.id]: await versions(item.id) }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : String(error))
+  } finally {
+    if (cardBusy.value === item.id) cardBusy.value = ''
+  }
+}
+function openRetain() {
+  retainDraft.value = retainLimit.value
+  retainOpen.value = true
+}
+async function saveRetain() {
+  if (retainSaving.value) return
+  retainSaving.value = true
+  try {
+    await setRetain(retainDraft.value)
+    retainOpen.value = false
+    cardVersions.value = {}
+    if (focused.value) await loadHistory(focused.value)
+  } finally {
+    retainSaving.value = false
+  }
 }
 async function onAutoUpdate(item: Item, value: boolean | string | number) {
   const enabled = value === true
@@ -172,6 +212,7 @@ async function upload() {
       }}
     </small>
     <div class="ml-auto flex">
+      <ElButton :icon="Setting" :disabled="busy" @click="openRetain">版本保留</ElButton>
       <ElButton :icon="Refresh" :disabled="busy || data?.safe" @click="refresh('check')"
         >检查更新</ElButton
       >
@@ -249,7 +290,34 @@ async function upload() {
         <button class="font-bold text-base hover:text-blue-500" @click="focused = item.id">
           {{ item.name }}
         </button>
-        <ElTag size="small" type="info" effect="light" disable-transitions>v{{ item.version }}</ElTag>
+        <ElDropdown
+          v-if="item.installed"
+          trigger="click"
+          placement="bottom-start"
+          @visible-change="(visible: boolean) => visible && loadCardVersions(item)"
+        >
+          <ElTag size="small" type="info" effect="light" class="version-tag" :title="'切换 ' + item.name + ' 的版本'">
+            v{{ item.version }}
+            <ElIcon class="version-arrow"><ArrowDown /></ElIcon>
+          </ElTag>
+          <template #dropdown>
+            <ElDropdownMenu class="version-menu">
+              <ElDropdownItem
+                v-for="version in cardVersions[item.id] || []"
+                :key="version.sha256"
+                :disabled="version.active || busy"
+                @click="switchVersion(item, version)"
+              >
+                <span>v{{ version.version }}</span>
+                <small v-if="version.active" class="ml-2 text-[var(--el-text-color-secondary)]">当前运行</small>
+              </ElDropdownItem>
+              <ElDropdownItem v-if="!cardVersions[item.id]" disabled>
+                {{ cardBusy === item.id ? '加载中…' : '暂无版本' }}
+              </ElDropdownItem>
+            </ElDropdownMenu>
+          </template>
+        </ElDropdown>
+        <ElTag v-else size="small" type="info" effect="light" disable-transitions>v{{ item.version }}</ElTag>
         <label
           v-if="item.installed"
           class="ml-auto inline-flex items-center gap-1.5 text-xs text-[var(--el-text-color-secondary)]"
@@ -288,6 +356,21 @@ async function upload() {
       </div>
     </article>
   </div>
+  <ElDialog v-model="retainOpen" title="版本保留" width="min(420px,92vw)">
+    <p class="m-0 mb-3 text-[var(--el-text-color-secondary)]">
+      每个插件在制品库中保留的最新版本数量。当前运行的版本始终保留，不会被清理。
+    </p>
+    <ElForm label-position="top">
+      <ElFormItem label="保留版本数（N）">
+        <ElInputNumber v-model="retainDraft" :min="1" :max="20" step="1" step-strictly />
+      </ElFormItem>
+    </ElForm>
+    <small class="text-[var(--el-text-color-secondary)]">默认为 3。保存后会立即清理多余的历史制品。</small>
+    <template #footer>
+      <ElButton @click="retainOpen = false">取消</ElButton>
+      <ElButton type="primary" :loading="retainSaving" @click="saveRetain">保存</ElButton>
+    </template>
+  </ElDialog>
   <ElDialog :model-value="!!detail" width="min(480px,92vw)" :title="detail?.name" @close="focused = ''">
     <template v-if="detail">
       <span>{{ detail.id }} · v{{ detail.version }}</span>

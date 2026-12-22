@@ -2,10 +2,15 @@ import type { HostDatabase } from '@zjarlin/plugin-sdk/host'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { verifyArtifact, type Artifact, type Release } from '../model/artifact.ts'
+import { compareStable } from '../dependencies.ts'
 
 type Selection = Pick<Release, 'id' | 'version' | 'sha256'> & { enabled: unknown; autoUpdate: boolean }
 export type ArtifactVersion = { version: string; sha256: string; manifest: string; source: string; installed: boolean; autoUpdate: boolean }
 export type ArtifactReference = Pick<Release, 'id' | 'version' | 'sha256'>
+
+/** 每个插件默认保留的版本数（含当前运行版本）。 */
+export const DEFAULT_RETAIN_VERSIONS = 3
+export const MAX_RETAIN_VERSIONS = 20
 
 function bit(value: unknown): boolean {
   return value === true || value === 1 || value === '1'
@@ -120,5 +125,55 @@ export class ArtifactRepository {
 
   remove(id: string) {
     return this.db.query('DELETE FROM runtime_plugin_installation WHERE id=?', [id])
+  }
+
+  /** 市场级「保留版本数」；表里没有记录时用默认值。 */
+  async retainVersions(): Promise<number> {
+    const [row] = await this.db.query<{ value: string }>(
+      "SELECT value FROM runtime_plugin_market_setting WHERE name='retain_versions'")
+    const value = Number(row?.value)
+    return Number.isInteger(value) && value >= 1 && value <= MAX_RETAIN_VERSIONS ? value : DEFAULT_RETAIN_VERSIONS
+  }
+
+  async setRetainVersions(value: number): Promise<void> {
+    await this.db.query(`INSERT INTO runtime_plugin_market_setting(name,value,updated_at) VALUES('retain_versions',?,?)
+      ON CONFLICT(name) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+    [String(value), Date.now()])
+  }
+
+  /**
+   * 只保留最新的 `keep` 个版本；当前生效制品永远保留。
+   *
+   * 生效版本可能是被固定的旧版本（自动更新关闭后手动回退），如果按版本号直接截断，
+   * 正在运行的制品会被删掉，回滚点和懒加载分包都会失效。所以这里先留最新 N 个，
+   * 再把 installation 指向的摘要补回来。
+   */
+  async prune(id: string, keep: number, protect: readonly string[] = []): Promise<number> {
+    const rows = await this.db.query<{ version: string; sha256: string }>(
+      'SELECT version, sha256 FROM runtime_plugin_artifact WHERE id=?', [id])
+    if (rows.length <= keep) return 0
+    const keepSet = new Set(
+      [...rows].sort((left, right) => compareStable(right.version, left.version))
+        .slice(0, Math.max(1, keep))
+        .map(row => row.sha256))
+    const [installed] = await this.db.query<{ sha256: string }>(
+      'SELECT sha256 FROM runtime_plugin_installation WHERE id=?', [id])
+    if (installed) keepSet.add(installed.sha256)
+    // 刚上传的制品即使版本号较旧也留一次：管理员可能正要用它回滚。
+    for (const sha256 of protect) keepSet.add(sha256)
+    let removed = 0
+    for (const row of rows) {
+      if (keepSet.has(row.sha256)) continue
+      await this.db.query('DELETE FROM runtime_plugin_artifact WHERE id=? AND sha256=?', [id, row.sha256])
+      removed += 1
+    }
+    return removed
+  }
+
+  async pruneAll(keep: number): Promise<number> {
+    const rows = await this.db.query<{ id: string }>('SELECT DISTINCT id FROM runtime_plugin_artifact')
+    let removed = 0
+    for (const { id } of rows) removed += await this.prune(id, keep)
+    return removed
   }
 }

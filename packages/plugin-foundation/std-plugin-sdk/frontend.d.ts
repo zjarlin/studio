@@ -84,6 +84,8 @@ export interface PageAgentOptions {
   sessionKey?: () => string
   /** 可按当前模式在提交时裁剪工具。 */
   tools: PageAgentTool[] | (() => PageAgentTool[])
+  /** 页面专属示例提示词；页面助手 ✦ 按钮据此列出样例并回填输入框。 */
+  suggestions?: string[] | (() => string[])
   enabled?: () => boolean
   panelTarget?: () => HTMLElement | null
 }

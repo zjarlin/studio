@@ -1312,6 +1312,8 @@ export function htmlLiveDocument(input) {
  * `localStorage`、`window.parent` 一样能跑 —— iframe 与宿主同源、不设 sandbox）：
  * - `onMessage(fn)`：订阅宿主推送（读数、主题）；
  * - `emit(type, detail)`：向宿主上报事件（宿主决定是否当作图元事件）；
+ * - `emitRequest(kind, params)`：向宿主发起**数据请求**（表单提交等业务动作，
+ *   宿主按 `NodeDataRequest` 解释；设计态被丢弃）；
  * - `scada.latest`：最近一次推送的载荷，脚本首帧就能读到当前读数；
  * - `scada.ready()`：显式告诉宿主可以开始推送（宿主也会在 `load` 时兜底触发）。
  */
@@ -1481,6 +1483,13 @@ export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local
     `if(typeof event!=='string'||!event.length||event.length>128||!Array.isArray(args))throw new Error('组件事件格式无效');` +
     `var detail=jsonSnapshot({source:'component',event:event,args:args});if(JSON.stringify(detail).length>65536)throw new Error('组件事件数据过大');` +
     `scada.emit('CHANGE',detail);` +
+    `};` +
+    // 数据请求与事件是两条通道：事件走 `CANVAS_EVENT_TYPES` 的动作绑定，请求交给宿主业务层
+    // （表单提交要落库，不是一次画布动作）。作者只写这一句，宿主侧自行决定能不能处理。
+    `scada.emitRequest=function(kind,params){` +
+    `if(typeof kind!=='string'||!kind.length||kind.length>40)throw new Error('数据请求类型无效');` +
+    `var data=jsonSnapshot(params==null?{}:params);if(JSON.stringify(data).length>65536)throw new Error('数据请求参数过大');` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'request',requestKind:kind,params:data},'*')}catch(e){}` +
     `};` +
     `scada.ready=function(){` +
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'ready'},'*')}catch(e){}` +

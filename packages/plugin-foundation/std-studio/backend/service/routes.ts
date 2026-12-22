@@ -32,6 +32,7 @@ export function pluginMethodStatus(
     && !(path === '/api/role-views' && method === 'PUT')
     && !(path === '/api/role-permissions' && method === 'PUT')
     && !(path === '/api/menu-catalog' && method === 'PUT')
+    && !(path === '/api/market/settings' && method === 'PUT')
     && !(path === '/api/views' && (method === 'PUT' || method === 'DELETE'))) return 405
   const allowed = typeof expected === 'string' ? [expected] : expected
   if (origin === null || !allowed.includes(origin)) return 403

@@ -178,6 +178,13 @@ export interface SymbolPlugin {
   /** 组件以 properties 声明的标量配置作为 props，并接收宿主解析后的运行值。 */
   propsFromConfig?: boolean
   events?: EventContribution[]
+  /**
+   * 不进调色板，但仍能按 code 解析。
+   *
+   * 用于「同一图元已有资产化实现」的旧插件实现：拖拽入口只保留可编辑源码的那一份，
+   * 旧 code 继续服务旧图纸、已发布快照与 3D 叠加层（它们按 code 找实现，不看调色板）。
+   */
+  paletteHidden?: boolean
 }
 
 /** 插件包：生命周期 + 若干图元 + 界面贡献。 */

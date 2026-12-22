@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createPluginEntry, type PluginEntry } from '../entry/index.ts'
 import { compareStable, installationOrder } from '../dependencies.ts'
 import { type Artifact, type Release } from '../model/artifact.ts'
-import type { ArtifactRepository } from './artifact-repository.ts'
+import { DEFAULT_RETAIN_VERSIONS, MAX_RETAIN_VERSIONS, type ArtifactRepository } from './artifact-repository.ts'
 import type { PluginRoutes } from './routes.ts'
 
 export class ExternalMarket {
@@ -14,6 +14,8 @@ export class ExternalMarket {
   private readonly retiredFrontends = new Map<string, Artifact>()
   private readonly disabled = new Set<string>()
   private readonly errors = new Map<string, string>()
+  /** 每个插件保留的版本数；可在市场里配置，默认 3。 */
+  private retain = DEFAULT_RETAIN_VERSIONS
   private tail = Promise.resolve()
   private closed = false
   private checkedAt: string | undefined
@@ -33,6 +35,9 @@ export class ExternalMarket {
 
   async start() {
     await this.db.initialize()
+    this.retain = await this.db.retainVersions()
+    // 旧库可能已经攒了几十个版本；启动时按当前设置清一次，下拉里只留最新 N 个。
+    await this.db.pruneAll(this.retain)
     for (const row of await this.db.list()) {
       try {
         const artifact = await this.db.read(row.id, row.version, row.sha256)
@@ -89,6 +94,7 @@ export class ExternalMarket {
       const release = await this.db.upload(bytes)
       const {id,version,sha256} = release
       this.remember(release)
+      await this.db.prune(id, this.retain, [sha256])
       for (const key of new Set([id,...this.errors.keys()])) {
         if (this.selected.has(key)) await this.attempt(key)
       }
@@ -96,6 +102,24 @@ export class ExternalMarket {
       receipt = {id,version,sha256}
     })
     return receipt
+  }
+
+  retainVersions() {
+    return this.retain
+  }
+
+  /** 调整「每个插件保留的版本数」，并立即按新值清理。 */
+  setRetain(value: number) {
+    return this.enqueue(async () => {
+      if (this.safe) throw new Error('安全模式禁止更改市场设置')
+      const next = Math.trunc(value)
+      if (!Number.isInteger(next) || next < 1 || next > MAX_RETAIN_VERSIONS) {
+        throw new Error(`保留版本数必须是 1 到 ${MAX_RETAIN_VERSIONS} 的整数`)
+      }
+      this.retain = next
+      await this.db.setRetainVersions(next)
+      await this.db.pruneAll(next)
+    })
   }
 
   check() {

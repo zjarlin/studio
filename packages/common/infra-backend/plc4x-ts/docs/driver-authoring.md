@@ -7,6 +7,8 @@
 3. **驱动声明**（`PlcDriver`）：`protocol` / `transportKind` / `defaultPort` /
    `defaultDataFormat` / `capabilities` / `byteWidth` / **`connectionParameters`**。
 
+> 协议专属的线上字节细节写在各自的 `docs/<family>*.md` 里（见 `docs/siemens-s7.md`）。
+
 ## 连接参数：只声明一次，两端都读它
 
 协议自己需要的、**一条连接一份**的参数（机架、槽位、站号、网络号、串口波特率…）写成

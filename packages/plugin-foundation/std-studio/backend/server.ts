@@ -489,7 +489,21 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (!admin && post) return json('仅管理员可管理插件',403)
     if (!post && path === '/api/market') {
       const status = market.status()
-      return json({ ...(admin ? status : {safe:status.safe,online:status.online}), plugins:market.list(admin) })
+      return json({ ...(admin ? status : {safe:status.safe,online:status.online}), retain:market.retainVersions(), plugins:market.list(admin) })
+    }
+    if (path === '/api/market/settings') {
+      if (!admin) return json({code:403,msg:'仅管理员可配置市场设置'},403)
+      if (req.method === 'GET') return json({retain:market.retainVersions()})
+      if (req.method !== 'PUT') return json('方法不支持',405)
+      let body: {retain?:unknown}
+      try { body = await req.json() } catch { return json('市场设置必须是 JSON',400) }
+      try {
+        if (typeof body.retain !== 'number') return json('保留版本数必须是数字',400)
+        await market.setRetain(body.retain)
+      } catch (error) {
+        return json(error instanceof Error ? error.message : String(error),400)
+      }
+      return json({retain:market.retainVersions()})
     }
     const versions = /^\/api\/market\/([a-z0-9-]+)\/versions$/.exec(path)
     if (!post && versions) {

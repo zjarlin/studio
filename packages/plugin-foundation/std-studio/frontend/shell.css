@@ -355,6 +355,21 @@ body {
     overflow-wrap: anywhere;
     min-width: 0;
   }
+  /* 版本号本身就是下拉触发器：保留标签观感，但可点击、有悬停反馈。 */
+  .version-tag {
+    cursor: pointer;
+  }
+  .version-tag:hover {
+    color: var(--el-color-primary);
+  }
+  .version-arrow {
+    margin-left: 2px;
+    vertical-align: -2px;
+  }
+  .version-menu {
+    max-height: 260px;
+    overflow-y: auto;
+  }
   .plugin p {
     grid-area: desc;
     color: var(--el-text-color-regular);

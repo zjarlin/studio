@@ -551,14 +551,17 @@ function jobFrame(messageId: number, parameter: Uint8Array, data: Uint8Array): U
  * COTP 连接请求（CR）。
  *
  * 参数区：`C0 01 0A`（TPDU 1024）、`C1 02 01 00`（源 TSAP）、
- * `C2 02 01 <rack<<5 | slot>`（目标 TSAP）。目标 TSAP 的第二个字节就是
- * 「机架号 × 32 + 槽位号」，这也是 PLC4X 里 `remote-rack` / `remote-slot` 的来源。
+ * `C2 02 <类型> <rack<<5 | slot>`（目标 TSAP）。目标 TSAP 的第二个字节的低 5 位
+ * 就是「机架号 × 32 + 槽位号」，这也是 PLC4X 里 `remote-rack` / `remote-slot` 的来源。
  *
- * 上一版把目标 TSAP 写死成 `01 02`（机架 0 / 槽位 2，S7-1200/1500 的 PG 默认）。
- * 这在 300 上常是机架 0 槽位 2、在 400 的多机架机柜里就是另一台 CPU —— 现在由
- * 连接参数给出，默认值不变，行为不再需要改代码。
+ * 类型字节决定占用 PLC 的哪种通信资源：
+ * - `0x01` PG 连接（1200 / 1500 / 300 / 400），每颗 CPU 只有一条，被上位机占住后
+ *   第二家再连会被对端直接 reset；
+ * - `0x03` S7 基本通信连接（200 SMART 的 HMI/第三方驱动资源），可与 PG 连接**并存**。
+ *   天津 5E160（192.168.31.194）现场：okm-platform 长期占着 PG（TSAP 1000），本驱动用
+ *   0100 只能抢到对方空闲的瞬间，故 S200Smart 默认走 0x03。
  */
-function buildConnectionRequest(rack: number, slot: number): Uint8Array {
+function buildConnectionRequest(rack: number, slot: number, type: 0x01 | 0x03): Uint8Array {
   const total = TPKT_HEADER_LENGTH + 18
   return new FrameBuilder()
     .u8s(0x03, 0x00)
@@ -570,7 +573,7 @@ function buildConnectionRequest(rack: number, slot: number): Uint8Array {
     .u8s(0xc0, 0x01, 0x0a)
     .u8s(0xc1, 0x02, 0x01, 0x00)
     // 目标 TSAP：高 5 位机架、低 3 位槽位（ISO 8073 / S7 的既有编法）。
-    .u8s(0xc2, 0x02, 0x01, ((rack & 0x07) << 5) | (slot & 0x1f))
+    .u8s(0xc2, 0x02, type, ((rack & 0x07) << 5) | (slot & 0x1f))
     .toBytes()
 }
 
@@ -887,7 +890,11 @@ export class SiemensSession implements PlcSession {
     const pduLength = this.options.pduSize ?? requestedPduLength(this.options.model)
     try {
       const cc = await this.exchange(
-        buildConnectionRequest(this.options.rack, this.options.slot),
+        buildConnectionRequest(
+          this.options.rack,
+          this.options.slot,
+          this.options.model === "S200Smart" ? 0x03 : 0x01,
+        ),
         "COTP 连接应答",
       )
       const pduType = cc[5] ?? 0

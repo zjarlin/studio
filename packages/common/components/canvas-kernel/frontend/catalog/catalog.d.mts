@@ -118,6 +118,8 @@ export interface SymbolDefinition {
    * 因此资产里不放可执行代码；没有该组件的宿主按 parts 绘制。
    */
   component?: { key: string }
+  /** 调色板不列出该图元（旧插件实现）；按 code 解析与引用回退仍然有效。 */
+  paletteHidden?: boolean
 }
 export interface SymbolComposition {
   version: 1

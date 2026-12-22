@@ -14,6 +14,21 @@ export function pageAgentTools(target) {
   return Array.isArray(value) ? value : []
 }
 
+/** 页面专属示例提示词：取当前激活目标的建议，去空去重并按上限截断。 */
+export function pageAgentSuggestions(target, limit = 6) {
+  const value = typeof target?.suggestions === 'function' ? target.suggestions() : target?.suggestions
+  if (!Array.isArray(value)) return []
+  const seen = new Set()
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const text = item.trim()
+    if (!text || seen.has(text)) continue
+    seen.add(text)
+    if (seen.size >= limit) break
+  }
+  return [...seen]
+}
+
 /** 激活注册采用真实栈；提前卸载的条目永远不会被后一个 disposer 复活。 */
 export function createRegistry(onChange = () => {}) {
   const entries = []

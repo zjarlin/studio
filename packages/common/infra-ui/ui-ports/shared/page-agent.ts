@@ -17,6 +17,8 @@ export interface PageAgentOptions {
   sessionKey?: () => string
   /** 可在提交时按当前模式裁剪，空数组表示当前页面没有工具。 */
   tools: PageAgentTool[] | (() => PageAgentTool[])
+  /** 页面专属示例提示词；面板里的 ✦ 按钮据此列出样例并回填输入框。 */
+  suggestions?: string[] | (() => string[])
   enabled?: () => boolean
   /** 弹窗内的挂载点，让全局对话框处于同一个焦点域。 */
   panelTarget?: () => HTMLElement | null

@@ -18,6 +18,8 @@ export const listing = z.object({
   online: z.boolean(),
   checkedAt: z.string().optional(),
   error: z.string().optional(),
+  /** 每个插件保留的版本数；旧后端不返回时按 3 处理。 */
+  retain: z.number().int().min(1).max(20).optional(),
   plugins: z.array(
     z.object({
       id: z.string().regex(/^std-plugin-[a-z0-9-]+$/),

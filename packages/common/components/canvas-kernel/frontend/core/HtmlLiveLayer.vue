@@ -3,7 +3,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { HTML_LIVE_MESSAGE, HTML_LIVE_REPLY } from '../template/html-symbol.mjs'
 import { CANVAS_EVENT_TYPES } from '../events/event-map.mjs'
 import type { CanvasEventType } from '../events/event-map.mjs'
-import type { EventPayload } from '../plugin/types.d.mts'
+import type { EventPayload, NodeDataRequest } from '../plugin/types.d.mts'
 
 import { createHtmlApiBridge, type HtmlApiInvoker, type HtmlFileSaver, type HtmlApiUploader } from './html-api-bridge'
 import { createHtmlAuthBridge, type HtmlHostAuthPort } from './html-auth-bridge'
@@ -13,6 +13,9 @@ import type { HtmlHostStoragePort, HtmlStorageScope } from './html-storage'
 import { createSourceDrawable } from './source-drawable'
 
 const KNOWN_EVENTS = new Set<string>(CANVAS_EVENT_TYPES)
+// 与 `NodeDataRequest['kind']` 逐条对齐：图元发来的请求类型必须落在宿主认识的这几种上，
+// 否则宿主侧没有对应处理器（表单提交、列表查询…），悄悄透传只会变成「点了没反应」。
+const KNOWN_REQUESTS = new Set<string>(['query', 'refresh', 'select', 'reset', 'action', 'category', 'submit'])
 
 // 带 `<script>` 的 HTML 图元的运行态层。
 //
@@ -82,6 +85,8 @@ const emit = defineEmits<{
    * 画布层负责换算成世界坐标：这里拿不到 Leafer 的 world 节点。
    */
   pointer: [payload: { id: string; type: string; local: { x: number; y: number } }]
+  /** 图元主动发起的数据请求（`scada.emitRequest`）；设计态不转发。 */
+  request: [request: NodeDataRequest]
 }>()
 
 const frames = new Map<string, HTMLIFrameElement>()
@@ -232,6 +237,21 @@ function onMessage(event: MessageEvent) {
     const x = frame ? frame.x + Number(local.x) * frame.scale : Number(local.x)
     const y = frame ? frame.y + Number(local.y) * frame.scale : Number(local.y)
     emit('pointer', { id, type: String(data.type ?? ''), local: { x, y } })
+    return
+  }
+  if (data.kind === 'request' && !props.editing) {
+    const kind = String(data.requestKind ?? '')
+    if (!KNOWN_REQUESTS.has(kind)) {
+      console.warn(
+        `[canvas] HTML 图元「${id}」发起了未知数据请求「${kind}」；` +
+          `可用请求：${[...KNOWN_REQUESTS].join(' / ')}`
+      )
+      return
+    }
+    const params = data.params && typeof data.params === 'object' && !Array.isArray(data.params)
+      ? (data.params as Record<string, unknown>)
+      : {}
+    emit('request', { nodeId: id, kind: kind as NodeDataRequest['kind'], params })
     return
   }
   if (data.kind === 'event' && !props.editing) {
