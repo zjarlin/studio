@@ -1612,6 +1612,9 @@
       ],
     },
   },
+  "patchedDependencies": {
+    "@smallwei/avue@3.10.0": "patches/@smallwei%2Favue@3.10.0.patch",
+  },
   "catalogs": {
     "backend": {
       "@earendil-works/pi-coding-agent": "1.10.0",
