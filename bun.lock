@@ -1137,6 +1137,7 @@
         "@zjarlin/plugin-sdk": "workspace:*",
         "@zjarlin/system-agent-ui": "workspace:*",
         "@zjarlin/system-job": "workspace:*",
+        "@zjarlin/system-lowcode": "workspace:*",
         "@zjarlin/ui-ports": "workspace:*",
         "deep-chat": "2.5.1",
         "fflate": "0.8.3",
@@ -1395,6 +1396,23 @@
         "typescript": "catalog:tooling",
       },
       "peerDependencies": {
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
+      },
+    },
+    "packages/system/system-lowcode": {
+      "name": "@zjarlin/system-lowcode",
+      "version": "0.3.0",
+      "dependencies": {
+        "@zjarlin/plugin-sdk": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "typescript": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:runtime",
+        "@element-plus/icons-vue": "catalog:peer",
         "element-plus": "catalog:peer",
         "vue": "catalog:peer",
       },
@@ -2445,6 +2463,8 @@
     "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:packages/system/system-file"],
 
     "@zjarlin/system-job": ["@zjarlin/system-job@workspace:packages/system/system-job"],
+
+    "@zjarlin/system-lowcode": ["@zjarlin/system-lowcode@workspace:packages/system/system-lowcode"],
 
     "@zjarlin/system-message-ui": ["@zjarlin/system-message-ui@workspace:packages/system/system-message"],
 

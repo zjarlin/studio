@@ -14,6 +14,7 @@ import { filterViewTree, viewTreeOf, type RoleRef, type ViewTreeNode } from './m
 
 type LowCodeLike = {
   listResources?: (query?: { keyword?: string }) => Promise<Array<{ code: string; source: string }>>
+  refresh?: () => Promise<void>
 }
 
 const registry = service<Registry>('std:layout')
@@ -150,12 +151,14 @@ async function removeView(row: ViewTreeNode) {
       ? (await low.listResources({ keyword: code })).find((item) => item.code === code)
       : undefined
     if (resource?.source === 'lowcode') {
-      const response = await fetch(`/api/plugins/lowcode/resources/${encodeURIComponent(code)}`, { method: 'DELETE' })
+      const response = await fetch(`/api/lowcode/resources/${encodeURIComponent(code)}`, { method: 'DELETE' })
       if (!response.ok) {
         const body = await response.json().catch(() => null)
         throw Error(body?.msg ?? `删除失败（${response.status}）`)
       }
       await views.removeOverride(row.id).catch(() => undefined)
+      // 元数据删除后重新自举页面，否则侧栏会留着一个取不到数据的空页面。
+      await low?.refresh?.()
       await views.refresh()
       ElMessage.success('视图已删除')
     } else if (views.overrides.value[row.id]) {

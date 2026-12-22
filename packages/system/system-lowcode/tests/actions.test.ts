@@ -3,9 +3,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { memoryDatabase } from './database.ts'
 import plugin from '../backend/index.ts'
 import { actionDefinitionErrors, normalizeActions } from '../shared/actions.ts'
-import { viewCatalogOf } from '../backend/views.ts'
 
-async function harness(withGateways = true) {
+async function harness() {
   const database = memoryDatabase()
   await database.query('CREATE TABLE std_lowcode_resource(code TEXT PRIMARY KEY,definition TEXT NOT NULL)')
   await database.query('CREATE TABLE std_lowcode_contract(contract_key TEXT PRIMARY KEY,target_module TEXT NOT NULL,route_config TEXT NOT NULL,contract_config TEXT NOT NULL)')
@@ -28,20 +27,12 @@ async function harness(withGateways = true) {
   const calls: unknown[] = []
   ctx.provide('std:db', database)
   ctx.provide('std:http', { register(path: string, handler: Function) { routes.set(path, handler); return () => routes.delete(path) } })
-  if (withGateways) {
-    ;(ctx as any).provide('host:action', {
-      async execute(input: unknown) {
-        calls.push(input)
-        return { message: '已审批', data: { approved: true }, refresh: true }
-      },
-    })
-    ;(ctx as any).provide('host:view-catalog', {
-      async sync(catalog: unknown) {
-        calls.push(catalog)
-        return { synced: true }
-      },
-    })
-  }
+  ;(ctx as any).provide('host:action', {
+    async execute(input: unknown) {
+      calls.push(input)
+      return { message: '已审批', data: { approved: true }, refresh: true }
+    },
+  })
   const fiber = await ctx.plugin(plugin)
   const call = (method: string, path: string, body?: unknown, principal: Record<string, unknown> = { tenant: 'local', user: 'tester', role: 'admin' }) => {
     const request = new Request(`http://localhost/api/lowcode/${path}`, {
@@ -63,22 +54,6 @@ test('自定义动作必须是声明式绑定，不能把源码塞进元数据',
   expect(actionDefinitionErrors([{ ...valid[0], id: 'delete' }]).join('\n')).toContain('内置动作标识')
 })
 
-test('视图清单把页面与按钮编译成宿主目录声明', () => {
-  const catalog = viewCatalogOf([{
-    code: 'order', id: 'lc_order', title: '订单审批', icon: 'grid', kind: 'crud', source: 'lowcode',
-    menu: { parentName: '业务管理', path: '/business/order', order: 10, hidden: false, permission: 'order:view' },
-    actions: [{ id: 'approve', name: '审批', permission: 'order:approve', order: 2 }],
-    page: { type: 'crud', title: '订单审批' },
-  }])
-  expect(catalog).toMatchObject({ schemaVersion: 1, application: 'system-lowcode', packages: ['system-lowcode'] })
-  expect(catalog.menus.map(item => [item.type, item.name, item.path, item.parentMetaId])).toEqual([
-    [1, '业务管理', '/business', null],
-    [2, '订单审批', 'order', 'directory:/business'],
-    [3, '审批', '', 'system-lowcode:lc_order'],
-  ])
-  expect(catalog.menus[2]).toMatchObject({ metaId: 'system-lowcode:lc_order#btn-approve', permission: 'order:approve', visible: true })
-})
-
 test('动作端点校验动作权限并把鉴权上下文交给宿主动作网关', async () => {
   const app = await harness()
   try {
@@ -95,23 +70,6 @@ test('动作端点校验动作权限并把鉴权上下文交给宿主动作网�
       actor: { tenant: 'local', user: 'operator', actions: ['order:approve'] },
     })
   } finally { await app.close() }
-})
-
-test('视图同步端点只提交目录声明，宿主未提供写入器时明确失败', async () => {
-  const app = await harness()
-  try {
-    const listed = await (await app.call('GET', 'views')).json()
-    expect(listed.menus.some((item: any) => item.type === 2 && item.metaId === 'system-lowcode:lc_order')).toBe(true)
-    const synced = await app.call('POST', 'views/sync')
-    expect(synced.status).toBe(200)
-    expect(app.calls.at(-1)).toMatchObject({ application: 'system-lowcode' })
-  } finally { await app.close() }
-  const missing = await harness(false)
-  try {
-    const response = await missing.call('POST', 'views/sync')
-    expect(response.status).toBe(503)
-    expect((await response.json()).msg).toContain('host:view-catalog')
-  } finally { await missing.close() }
 })
 
 test('没有 has 声明能力的老宿主：缺失数据表的低代码资源仍走宿主 RuntimeCrud', async () => {

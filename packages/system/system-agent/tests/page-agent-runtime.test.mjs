@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRegistry, endpoint, pageAgentSessionKey, pageAgentTools, runAgent } from '../frontend/components/page-agent/runtime.mjs'
+import { createRegistry, endpoint, pageAgentSessionKey, pageAgentSuggestions, pageAgentTools, runAgent } from '../frontend/components/page-agent/runtime.mjs'
 
 const response = payload => ({ ok: true, json: async () => payload })
 const options = protocol => ({ config: { baseUrl: 'https://example.test/v1', apiKey: 'test-key', model: 'test-model', protocol }, history: [{ role: 'user', content: 'change' }], getInstructions: () => 'current page', tools: [], signal: new AbortController().signal, isCurrent: () => true })
@@ -208,4 +208,18 @@ test('responses 与 chat-completions 都把用户图片转换成协议的视觉�
       ])
     }
   }
+})
+
+test('示例提示词取自当前注册目标，去空去重并限条数', () => {
+  const registry = createRegistry()
+  assert.deepEqual(pageAgentSuggestions(registry.current()), [])
+  const remove = registry.register({ id: 'page-a', tools: [], suggestions: () => [' 加一个变量 ', '', '加一个变量', 42] })
+  assert.deepEqual(pageAgentSuggestions(registry.current()), ['加一个变量'])
+  const removeNext = registry.register({ id: 'page-b', tools: [], suggestions: Array.from({ length: 9 }, (_, index) => `示例 ${index}`) })
+  assert.equal(pageAgentSuggestions(registry.current()).length, 6)
+  assert.deepEqual(pageAgentSuggestions(registry.current(), 2), ['示例 0', '示例 1'])
+  removeNext()
+  assert.deepEqual(pageAgentSuggestions(registry.current()), ['加一个变量'])
+  remove()
+  assert.deepEqual(pageAgentSuggestions(registry.current()), [])
 })

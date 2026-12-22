@@ -2,7 +2,12 @@ import type { Database, DirectoryDepartment, DirectoryUser, Principal, SessionIn
 
 /** 只读身份适配层：直接读取宿主已有的 studio_* 表，不复制账号/部门实现。 */
 export function sessionOf(principal: Principal): SessionInfo {
-  return { user: principal.user, tenant: principal.tenant, role: principal.role, actions: principal.actions }
+  return {
+    user: principal.user,
+    tenant: principal.tenant,
+    ...(principal.role ? { role: principal.role } : {}),
+    ...(principal.actions ? { actions: principal.actions } : {}),
+  }
 }
 
 type AccountRow = { username: string; tenant: string; account_role?: string; enabled?: number | boolean }
@@ -13,8 +18,8 @@ function userOf(row: AccountRow, departmentIds?: readonly string[]): DirectoryUs
     user: String(row.username),
     name: String(row.username),
     tenant: String(row.tenant),
-    role: row.account_role,
-    enabled: row.enabled === undefined ? undefined : !!row.enabled,
+    ...(row.account_role ? { role: row.account_role } : {}),
+    ...(row.enabled === undefined ? {} : { enabled: !!row.enabled }),
     ...(departmentIds ? { departmentIds } : {}),
   }
 }

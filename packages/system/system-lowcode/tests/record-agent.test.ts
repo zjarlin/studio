@@ -76,8 +76,9 @@ test('list_records 合并固定筛选、左树范围与查询条件，只返回�
   expect(result.total).toBe(2)
   expect(result.pageNo).toBe(2)
   expect(result.rows[0]).toMatchObject({ id: 1, name: '示例岗位', status: 1 })
-  expect('remark' in result.rows[0]).toBe(false)
-  expect('hidden' in result.rows[0]).toBe(false)
+  expect(result.rows[1]).toMatchObject({ id: 2, name: '另一个', status: 0 })
+  expect('remark' in result.rows[0]!).toBe(false)
+  expect('hidden' in result.rows[0]!).toBe(false)
   expect(result.rows[1]).toEqual({ id: 2, name: '另一个', status: 0 })
 })
 

@@ -101,19 +101,22 @@ export function pageDescriptorOf(resource: ResourceSummary): LowCodePageDescript
   const menu = (definition.menu ?? {}) as Record<string, unknown>
   if (!hasPage && menu.visible === false) { return undefined }
   if (!hasPage && !menu.path && !menu.name) { return undefined }
-  const type = hasPage && rawPage.type === 'tree-table' ? 'tree-table' : 'crud'
+  // rawPage 可能为空（纯菜单资源），按空对象继续取默认值。
+  const page = (rawPage ?? {}) as Record<string, unknown>
+  const type = hasPage && page.type === 'tree-table' ? 'tree-table' : 'crud'
   if (type === 'tree-table') {
-    const tree = rawPage.tree ?? {}
+    const tree = (page.tree ?? {}) as Record<string, unknown>
+    const pageTable = (page.table ?? {}) as Record<string, unknown>
     if (typeof tree.resource !== 'string' || !tree.resource) { return undefined }
-    const tableResource = typeof rawPage.table?.resource === 'string' && rawPage.table.resource
-      ? rawPage.table.resource : resource.code
-    const linkProp = typeof rawPage.table?.linkProp === 'string' && rawPage.table.linkProp
-      ? rawPage.table.linkProp : 'departmentId'
+    const tableResource = typeof pageTable.resource === 'string' && pageTable.resource
+      ? pageTable.resource : resource.code
+    const linkProp = typeof pageTable.linkProp === 'string' && pageTable.linkProp
+      ? pageTable.linkProp : 'departmentId'
     const actions = customActionsOf(definition as Record<string, unknown>)
     return {
       code: resource.code,
       id: `lc_${resource.code}`,
-      title: String(rawPage.title ?? menu.name ?? resource.name),
+      title: String(page.title ?? menu.name ?? resource.name),
       icon: typeof menu.icon === 'string' ? menu.icon : 'share',
       kind: 'tree-table',
       source: resource.source,
@@ -121,10 +124,10 @@ export function pageDescriptorOf(resource: ResourceSummary): LowCodePageDescript
       ...(actions.length ? { actions } : {}),
       page: {
         type: 'tree-table',
-        title: String(rawPage.title ?? menu.name ?? resource.name),
-        readOnly: rawPage.readOnly === true || (definition.permissions?.create === '' && definition.permissions?.update === '' && definition.permissions?.delete === ''),
+        title: String(page.title ?? menu.name ?? resource.name),
+        readOnly: page.readOnly === true || (definition.permissions?.create === '' && definition.permissions?.update === '' && definition.permissions?.delete === ''),
         tree: {
-          resource: tree.resource,
+          resource: String(tree.resource),
           labelProp: typeof tree.labelProp === 'string' ? tree.labelProp : 'name',
           valueProp: typeof tree.valueProp === 'string' ? tree.valueProp : 'id',
           parentProp: typeof tree.parentProp === 'string' ? tree.parentProp : 'parentId',
@@ -136,14 +139,14 @@ export function pageDescriptorOf(resource: ResourceSummary): LowCodePageDescript
   }
   const permissions = definition.permissions ?? {}
   const actions: PageAction[] = []
-  if (permissions.create !== '') actions.push({ id: 'create', name: '新增', permission: permissions.create })
-  if (permissions.update !== '') actions.push({ id: 'update', name: '编辑', permission: permissions.update })
-  if (permissions.delete !== '') actions.push({ id: 'delete', name: '删除', permission: permissions.delete })
+  if (permissions.create !== '') actions.push({ id: 'create', name: '新增', ...(permissions.create ? { permission: permissions.create } : {}) })
+  if (permissions.update !== '') actions.push({ id: 'update', name: '编辑', ...(permissions.update ? { permission: permissions.update } : {}) })
+  if (permissions.delete !== '') actions.push({ id: 'delete', name: '删除', ...(permissions.delete ? { permission: permissions.delete } : {}) })
   actions.push(...customActionsOf(definition as Record<string, unknown>))
   return {
     code: resource.code,
     id: `lc_${resource.code}`,
-    title: String(rawPage?.title ?? menu.name ?? resource.name),
+    title: String(page.title ?? menu.name ?? resource.name),
     icon: typeof menu.icon === 'string' ? menu.icon : 'grid',
     kind: 'crud',
     source: resource.source,
@@ -151,8 +154,8 @@ export function pageDescriptorOf(resource: ResourceSummary): LowCodePageDescript
     actions,
     page: {
       type: 'crud',
-      title: String(rawPage?.title ?? menu.name ?? resource.name),
-      readOnly: rawPage?.readOnly === true,
+      title: String(page.title ?? menu.name ?? resource.name),
+      readOnly: page.readOnly === true,
     },
   }
 }

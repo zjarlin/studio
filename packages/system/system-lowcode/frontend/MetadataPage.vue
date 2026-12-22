@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, ArrowUp, Files, Plus, Refresh, Search, Upload } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Files, Plus, Search, Upload } from '@element-plus/icons-vue'
 import type { LowCodeColumn, LowCodeDefinition, LowCodeResourceSummary, LowCodeService } from '@zjarlin/plugin-sdk/frontend'
 import DataTable from './DataTable.vue'
 import { request, errorText } from './api'
@@ -21,6 +21,15 @@ type RegistrationDraft = {
 }
 
 const props = defineProps<{ auth?: Auth; service?: LowCodeService }>()
+
+/** 文档可缺省：展开区读取前统一落到空对象，模板不再逐处判空。 */
+const pageOf = computed(() => doc.value.page ?? {})
+const pageTree = computed(() => doc.value.page?.tree ?? {})
+const pageTable = computed(() => doc.value.page?.table ?? {})
+const menuOf = computed(() => doc.value.menu ?? {})
+const permissionsOf = computed(() => doc.value.permissions ?? {})
+const optionOf = computed(() => doc.value.option ?? {})
+const columnsOf = computed(() => doc.value.option?.column ?? [])
 
 const resources = ref<LowCodeResourceSummary[]>([])
 const loading = ref(true)
@@ -117,10 +126,11 @@ const readOnlyPage = computed<boolean>({
 
 const parentNameText = computed<string>({
   get: () => {
-    const value = doc.value.menu?.parentName
-    return Array.isArray(value) ? value.join(' / ') : value ?? ''
+    const value: unknown = doc.value.menu?.parentName
+    if (Array.isArray(value)) return value.join(' / ')
+    return typeof value === 'string' ? value : value == null ? '' : String(value)
   },
-  set: (value) => {
+  set: (value: string) => {
     if (!doc.value.menu) doc.value.menu = {}
     const names = value.split('/').map(item => item.trim()).filter(Boolean)
     if (!names.length) doc.value.menu.parentName = ''
@@ -130,7 +140,11 @@ const parentNameText = computed<string>({
 })
 
 function kindOf(item: LowCodeResourceSummary) {
-  return item.definition.page?.type === 'tree-table' ? '左树右表' : 'CRUD'
+  return item.definition.page?.type === 'tree-table' ? 'tree-table' : 'crud'
+}
+
+function kindLabel(item: LowCodeResourceSummary) {
+  return kindOf(item) === 'tree-table' ? '左树右表' : 'CRUD'
 }
 
 function sourceLabel(source: string) {
@@ -530,15 +544,6 @@ function setActionBinding(action: ActionDraft, patch: Partial<NonNullable<Action
   action.binding = { kind: 'online-code', target: '', ...(action.binding ?? {}), ...patch }
 }
 
-async function syncViews() {
-  try {
-    await request('views/sync', { method: 'POST' })
-    ElMessage.success('低代码视图已同步到宿主，请到视图管理和角色管理中继续配置')
-  } catch (cause) {
-    ElMessage.error(errorText(cause))
-  }
-}
-
 onMounted(load)
 </script>
 
@@ -547,9 +552,7 @@ onMounted(load)
     <header class="lc-page-head">
       <h1>元数据管理</h1>
       <div class="lc-header-actions">
-        <ElButton :icon="Refresh" @click="refreshAll">刷新</ElButton>
-        <ElButton :icon="Refresh" @click="refreshPages">重新自举页面</ElButton>
-        <ElButton v-if="isAdmin" :icon="Refresh" @click="syncViews">同步宿主视图</ElButton>
+        <ElButton @click="refreshAll">刷新</ElButton>
         <ElButton v-if="isAdmin" :icon="Plus" type="primary" @click="openCreate">新建元数据</ElButton>
       </div>
     </header>
@@ -578,7 +581,7 @@ onMounted(load)
         <ElTableColumn prop="name" label="名称" min-width="160" />
         <ElTableColumn label="资源标识" min-width="180"><template #default="{ row }"><code>{{ row.code }}</code></template></ElTableColumn>
         <ElTableColumn label="来源" width="90"><template #default="{ row }">{{ sourceLabel(row.source) }}</template></ElTableColumn>
-        <ElTableColumn label="页面类型" width="110"><template #default="{ row }">{{ kindOf(row) }}</template></ElTableColumn>
+        <ElTableColumn label="页面类型" width="110"><template #default="{ row }">{{ kindLabel(row) }}</template></ElTableColumn>
         <ElTableColumn label="数据表" min-width="180"><template #default="{ row }">{{ row.definition.table || '—' }}</template></ElTableColumn>
         <ElTableColumn label="页面路径" min-width="220"><template #default="{ row }"><code>{{ menuPathOf(row) }}</code></template></ElTableColumn>
         <ElTableColumn label="操作" width="250" fixed="right">
@@ -609,7 +612,7 @@ onMounted(load)
           <ElDescriptionsItem label="数据表">{{ detailResource.definition.table || '—' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="主键字段">{{ detailResource.definition.id || 'id' }}</ElDescriptionsItem>
           <ElDescriptionsItem label="租户列">{{ detailResource.definition.tenantColumn || '无' }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="页面类型">{{ kindOf(detailResource) }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="页面类型">{{ kindLabel(detailResource) }}</ElDescriptionsItem>
           <ElDescriptionsItem label="父目录" :span="2">{{ menuParentOf(detailResource) }}</ElDescriptionsItem>
           <ElDescriptionsItem label="页面路径" :span="2"><code>{{ menuPathOf(detailResource) }}</code></ElDescriptionsItem>
         </ElDescriptions>
@@ -671,31 +674,31 @@ onMounted(load)
             <ElOption label="左树右表" value="tree-table" />
           </ElSelect>
         </ElFormItem>
-        <ElFormItem label="页面标题"><ElInput v-model.trim="doc.page.title" /></ElFormItem>
+        <ElFormItem label="页面标题"><ElInput v-model.trim="pageOf.title" /></ElFormItem>
         <ElFormItem label="只读页面"><ElSwitch v-model="readOnlyPage" /></ElFormItem>
         <template v-if="pageType === 'tree-table'">
-          <ElFormItem label="左树资源编码" required><ElInput v-model.trim="doc.page.tree.resource" /></ElFormItem>
-          <ElFormItem label="左树标题字段"><ElInput v-model.trim="doc.page.tree.labelProp" /></ElFormItem>
-          <ElFormItem label="左树值字段"><ElInput v-model.trim="doc.page.tree.valueProp" /></ElFormItem>
-          <ElFormItem label="左树父级字段"><ElInput v-model.trim="doc.page.tree.parentProp" /></ElFormItem>
-          <ElFormItem label="右表资源编码"><ElInput v-model.trim="doc.page.table.resource" /></ElFormItem>
-          <ElFormItem label="右表关联字段"><ElInput v-model.trim="doc.page.table.linkProp" /></ElFormItem>
+          <ElFormItem label="左树资源编码" required><ElInput v-model.trim="pageTree.resource" /></ElFormItem>
+          <ElFormItem label="左树标题字段"><ElInput v-model.trim="pageTree.labelProp" /></ElFormItem>
+          <ElFormItem label="左树值字段"><ElInput v-model.trim="pageTree.valueProp" /></ElFormItem>
+          <ElFormItem label="左树父级字段"><ElInput v-model.trim="pageTree.parentProp" /></ElFormItem>
+          <ElFormItem label="右表资源编码"><ElInput v-model.trim="pageTable.resource" /></ElFormItem>
+          <ElFormItem label="右表关联字段"><ElInput v-model.trim="pageTable.linkProp" /></ElFormItem>
         </template>
       </ElForm>
 
       <ElForm v-if="activeTab === 'menu'" label-position="top" class="lc-form-grid">
-        <ElFormItem label="菜单名称"><ElInput v-model.trim="doc.menu.name" /></ElFormItem>
-        <ElFormItem label="路由路径"><ElInput v-model.trim="doc.menu.path" /></ElFormItem>
-        <ElFormItem label="父目录路径"><ElInput v-model.trim="doc.menu.parentPath" /></ElFormItem>
+        <ElFormItem label="菜单名称"><ElInput v-model.trim="menuOf.name" /></ElFormItem>
+        <ElFormItem label="路由路径"><ElInput v-model.trim="menuOf.path" /></ElFormItem>
+        <ElFormItem label="父目录路径"><ElInput v-model.trim="menuOf.parentPath" /></ElFormItem>
         <ElFormItem label="父目录名称"><ElInput v-model="parentNameText" /></ElFormItem>
-        <ElFormItem label="图标"><ElInput v-model.trim="doc.menu.icon" /></ElFormItem>
-        <ElFormItem label="排序"><ElInputNumber v-model="doc.menu.sort" class="w-full" /></ElFormItem>
-        <ElFormItem label="显示在侧栏"><ElSwitch v-model="doc.menu.visible" /></ElFormItem>
-        <ElFormItem label="页面权限码"><ElInput v-model.trim="doc.menu.permission" /></ElFormItem>
-        <ElFormItem label="读取权限码"><ElInput v-model.trim="doc.permissions.read" /></ElFormItem>
-        <ElFormItem label="新增权限码"><ElInput v-model.trim="doc.permissions.create" /></ElFormItem>
-        <ElFormItem label="更新权限码"><ElInput v-model.trim="doc.permissions.update" /></ElFormItem>
-        <ElFormItem label="删除权限码"><ElInput v-model.trim="doc.permissions.delete" /></ElFormItem>
+        <ElFormItem label="图标"><ElInput v-model.trim="menuOf.icon" /></ElFormItem>
+        <ElFormItem label="排序"><ElInputNumber v-model="menuOf.sort" class="w-full" /></ElFormItem>
+        <ElFormItem label="显示在侧栏"><ElSwitch v-model="menuOf.visible" /></ElFormItem>
+        <ElFormItem label="页面权限码"><ElInput v-model.trim="menuOf.permission" /></ElFormItem>
+        <ElFormItem label="读取权限码"><ElInput v-model.trim="permissionsOf.read" /></ElFormItem>
+        <ElFormItem label="新增权限码"><ElInput v-model.trim="permissionsOf.create" /></ElFormItem>
+        <ElFormItem label="更新权限码"><ElInput v-model.trim="permissionsOf.update" /></ElFormItem>
+        <ElFormItem label="删除权限码"><ElInput v-model.trim="permissionsOf.delete" /></ElFormItem>
       </ElForm>
 
       <div v-if="activeTab === 'actions'">
@@ -711,9 +714,9 @@ onMounted(load)
                 <ElSelect v-model="action.scope"><ElOption label="行操作" value="row" /><ElOption label="工具栏" value="toolbar" /></ElSelect>
               </ElFormItem>
               <ElFormItem label="处理器类型">
-                <ElSelect :model-value="action.binding?.kind ?? 'online-code'" @update:model-value="value => setActionBinding(action, { kind: value as 'online-code' | 'host-action' })"><ElOption label="在线 TypeScript" value="online-code" /><ElOption label="宿主动作" value="host-action" /></ElSelect>
+                <ElSelect :model-value="action.binding?.kind ?? 'online-code'" @update:model-value="(value: unknown) => setActionBinding(action, { kind: value as 'online-code' | 'host-action' })"><ElOption label="在线 TypeScript" value="online-code" /><ElOption label="宿主动作" value="host-action" /></ElSelect>
               </ElFormItem>
-              <ElFormItem label="处理器标识" required><ElInput :model-value="action.binding?.target ?? ''" @update:model-value="value => setActionBinding(action, { target: String(value) })" /></ElFormItem>
+              <ElFormItem label="处理器标识" required><ElInput :model-value="action.binding?.target ?? ''" @update:model-value="(value: unknown) => setActionBinding(action, { target: String(value) })" /></ElFormItem>
               <ElFormItem label="确认文案"><ElInput v-model.trim="action.confirm" /></ElFormItem>
             </div>
             <ElButton size="small" type="danger" plain @click="removeAction(index)">删除动作</ElButton>
@@ -724,15 +727,15 @@ onMounted(load)
 
       <div v-if="activeTab === 'fields'">
         <div class="lc-fields-head"><strong>字段</strong><ElButton size="small" type="primary" plain :icon="Plus" @click="addColumn">添加字段</ElButton></div>
-        <ElTable :data="doc.option.column" size="small" max-height="430" row-key="prop" class="lc-fields-table">
+        <ElTable :data="columnsOf" size="small" max-height="430" row-key="prop" class="lc-fields-table">
           <ElTableColumn type="expand" width="42">
             <template #default="{ row }">
               <div class="lc-field-detail">
                 <div class="lc-field-detail-item"><label>存储类型</label><ElSelect v-model="row.storage.type" size="small"><ElOption label="string" value="string" /><ElOption label="long" value="long" /><ElOption label="decimal" value="decimal" /><ElOption label="boolean" value="boolean" /><ElOption label="datetime" value="datetime" /><ElOption label="json" value="json" /></ElSelect></div>
                 <div class="lc-field-detail-item"><label>查询方式</label><ElSelect v-model="row.searchOperator" size="small" clearable :disabled="!row.search"><ElOption label="等于" value="" /><ElOption label="包含" value="like" /><ElOption label="大于等于" value="gte" /><ElOption label="小于等于" value="lte" /><ElOption label="包含于" value="in" /></ElSelect></div>
                 <div class="lc-field-detail-item"><label>允许为空</label><ElSwitch v-model="row.storage.nullable" size="small" /></div>
-                <div class="lc-field-detail-item"><label>新增可写</label><ElSwitch :model-value="row.storage.create !== false" size="small" @change="value => row.storage.create = !!value" /></div>
-                <div class="lc-field-detail-item"><label>更新可写</label><ElSwitch :model-value="row.storage.update !== false" size="small" @change="value => row.storage.update = !!value" /></div>
+                <div class="lc-field-detail-item"><label>新增可写</label><ElSwitch :model-value="row.storage.create !== false" size="small" @change="(value: unknown) => row.storage.create = !!value" /></div>
+                <div class="lc-field-detail-item"><label>更新可写</label><ElSwitch :model-value="row.storage.update !== false" size="small" @change="(value: unknown) => row.storage.update = !!value" /></div>
                 <div class="lc-field-detail-item"><label>自动生成</label><ElSwitch v-model="row.storage.generate" size="small" /></div>
               </div>
             </template>
@@ -741,7 +744,7 @@ onMounted(load)
             <template #default="{ $index }">
               <div class="lc-order-actions">
                 <ElButton :icon="ArrowUp" size="small" text circle :disabled="$index === 0" @click="moveColumn($index, -1)" />
-                <ElButton :icon="ArrowDown" size="small" text circle :disabled="$index === doc.option.column.length - 1" @click="moveColumn($index, 1)" />
+                <ElButton :icon="ArrowDown" size="small" text circle :disabled="$index === columnsOf.length - 1" @click="moveColumn($index, 1)" />
               </div>
             </template>
           </ElTableColumn>
@@ -752,8 +755,8 @@ onMounted(load)
           </ElTableColumn>
           <ElTableColumn label="物理列" min-width="120"><template #default="{ row }"><ElInput v-model.trim="row.storage.column" size="small" /></template></ElTableColumn>
           <ElTableColumn label="查询" width="64"><template #default="{ row }"><ElCheckbox v-model="row.search" /></template></ElTableColumn>
-          <ElTableColumn label="必填" width="64"><template #default="{ row }"><ElCheckbox :model-value="isRequired(row)" @change="value => toggleRequired(row, !!value)" /></template></ElTableColumn>
-          <ElTableColumn label="显示" width="64"><template #default="{ row }"><ElCheckbox :model-value="row.display !== false" @change="value => { row.display = !!value }" /></template></ElTableColumn>
+          <ElTableColumn label="必填" width="64"><template #default="{ row }"><ElCheckbox :model-value="isRequired(row)" @change="(value: unknown) => toggleRequired(row, !!value)" /></template></ElTableColumn>
+          <ElTableColumn label="显示" width="64"><template #default="{ row }"><ElCheckbox :model-value="row.display !== false" @change="(value: unknown) => { row.display = !!value }" /></template></ElTableColumn>
           <ElTableColumn label="操作" width="70" fixed="right"><template #default="{ $index }"><ElButton size="small" link type="danger" @click="removeColumn($index)">移除</ElButton></template></ElTableColumn>
         </ElTable>
       </div>

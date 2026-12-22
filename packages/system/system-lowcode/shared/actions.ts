@@ -91,14 +91,15 @@ export function actionDefinitionErrors(input: unknown): string[] {
 /** 把通过校验的动作收窄为运行期结构，默认按行执行并保留稳定标识。 */
 export function normalizeActions(input: unknown): LowCodeActionDefinition[] {
   if (!Array.isArray(input) || actionDefinitionErrors(input).length) return []
-  return input.map((raw) => {
+  return input.map((raw): LowCodeActionDefinition => {
     const item = raw as Record<string, unknown>
     const binding = item.binding as Record<string, unknown>
+    const scope: LowCodeActionScope = item.scope === 'toolbar' ? 'toolbar' : 'row'
     return {
       id: item.id as string,
       name: (item.name as string).trim(),
       permission: (item.permission as string).trim(),
-      scope: item.scope === 'toolbar' ? 'toolbar' : 'row',
+      scope,
       binding: {
         kind: binding.kind as LowCodeActionBinding['kind'],
         target: binding.target as string,

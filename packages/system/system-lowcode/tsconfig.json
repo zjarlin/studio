@@ -1,0 +1,22 @@
+{
+  // 只检查 Node 半边：`frontend/**`（含 .vue）由壳 `std-studio` 的 `vue-tsc` 一并检查，
+  // 因为页面是通过壳的 vite 构建、依赖壳的 element-plus / vue 单实例。
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ES2022",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "types": ["bun"]
+  },
+  "include": ["shared/**/*.ts", "backend/**/*.ts", "tests/**/*.ts"]
+}

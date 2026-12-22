@@ -49,7 +49,8 @@ export default {
   apply(ctx: Context) {
     const layout = ctx.get('std:layout') as { register(kind: 'page', entry: Record<string, unknown>): () => void }
     const auth = ctx.get('std:auth') as AuthService | undefined
-    const runHostRowAction = async (action: unknown, row: Record<string, unknown>) => {
+    const runHostRowAction = async (action: unknown, row?: Record<string, unknown>) => {
+      if (!row) return false
       const gateway = ctx.get('host:row-action') as
         { run?: (action: unknown, row: Record<string, unknown>) => boolean | Promise<boolean> } | undefined
       return await gateway?.run?.(action, row) === true

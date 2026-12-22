@@ -94,7 +94,7 @@ export const builtinResources: readonly BuiltinResource[] = [
         type: 'tree-table',
         title: '部门人员',
         readOnly: true,
-        tree: { resource: 'system_dept', labelProp: 'name', valueProp: 'id', parentProp: 'parentId', title: '部门' },
+        tree: { resource: 'system_dept', labelProp: 'name', valueProp: 'id', parentProp: 'parentId' },
         table: { resource: 'system_person', linkProp: 'departmentId' },
       },
     },

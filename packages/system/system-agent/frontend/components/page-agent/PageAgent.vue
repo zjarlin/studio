@@ -1383,6 +1383,19 @@ const Chat = defineComponent({
         </template>
       </div>
 
+      <div
+        v-if="examplesOpen && suggestions.length"
+        class="page-agent-examples"
+        role="group"
+        :aria-label="t.examples"
+      >
+        <ul>
+          <li v-for="item in suggestions" :key="item">
+            <button type="button" @click="useSuggestion(item)">{{ item }}</button>
+          </li>
+        </ul>
+      </div>
+
       <form class="page-agent-command" @submit.prevent="submitDraft">
         <input
           ref="fileInput"
@@ -1514,18 +1527,6 @@ const Chat = defineComponent({
             <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" />
           </svg>
         </button>
-        <div
-          v-if="examplesOpen && suggestions.length"
-          class="page-agent-examples"
-          role="group"
-          :aria-label="t.examples"
-        >
-          <ul>
-            <li v-for="item in suggestions" :key="item">
-              <button type="button" @click="useSuggestion(item)">{{ item }}</button>
-            </li>
-          </ul>
-        </div>
         <button
           type="submit"
           class="page-agent-send-button"
@@ -2009,7 +2010,6 @@ p {
   font-size: 12px;
 }
 .page-agent-command {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2017,24 +2017,20 @@ p {
   padding: 10px 12px;
   background: var(--el-bg-color, #fff);
 }
-/* 示例弹出层贴在指令条上沿：只回填输入框，不直接发送。 */
+/* 示例列表在指令条上方随面板增高：只回填输入框，不直接发送。 */
 .page-agent-examples {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(100% - 6px);
-  z-index: 2;
+  flex: 0 0 auto;
+  margin: 8px 12px 0;
   padding: 6px;
   border: 1px solid var(--el-border-color-lighter, #e7ecf3);
   border-radius: 12px;
-  background: var(--el-bg-color-overlay, #fff);
-  box-shadow: 0 12px 32px #0f172a26;
+  background: var(--el-bg-color, #fff);
 }
 .page-agent-examples ul {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 40vh;
+  max-height: 32vh;
   margin: 0;
   padding: 0;
   overflow-y: auto;

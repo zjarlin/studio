@@ -101,7 +101,7 @@ async function loadSplit() {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/plugins/lowcode/${path}`, init)
+  const response = await fetch(`/api/lowcode/${path}`, init)
   const body = await response.json().catch(() => null)
   if (!response.ok) { throw Error(body?.msg ?? body?.message ?? `请求失败（${response.status}）`) }
   return body as T

@@ -12,7 +12,7 @@ const props = defineProps<{
   descriptor: Descriptor
   service?: LowCodeService
   auth?: unknown
-  hostRowAction?: (action: unknown, row: Record<string, unknown>) => Promise<boolean>
+  hostRowAction?: (action: unknown, row?: Record<string, unknown>) => Promise<boolean>
 }>()
 
 const resource = ref<LowCodeResourceSummary>()

@@ -61,7 +61,6 @@ test('调试插件只选择自身依赖的已激活前端，顺序先依赖后�
     item('std-plugin-iot'),
     item('std-plugin-scada', { optional: ['std-plugin-iot'] }),
     item('std-plugin-mobile', { requires: ['std-plugin-iot'], optional: ['std-plugin-scada'] }),
-    item('std-plugin-lowcode'),
   ]
   expect(pluginDevDependencies({
     id: 'std-plugin-scada', requires: [], optional: ['std-plugin-iot'],

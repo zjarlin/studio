@@ -11,7 +11,6 @@ import {
 import { pageDescriptorsOf } from './pages.ts'
 import { ActionError, actionOf, canRunAction, executeAction, type HostActionGateway } from './actions.ts'
 import { resolveRuntimeCrud, runtimeContextOf, RuntimeCrudUnavailableError, stringQueryOf, type HostRuntimeCrud } from './runtime-crud.ts'
-import { viewCatalogOf, type LowCodeViewCatalog } from './views.ts'
 import { listDepartmentMembers, listDepartments, listUsers, sessionOf } from './identity.ts'
 
 type Contract = { contractKey: string; targetModule: string; routeConfig: unknown; contractConfig: unknown }
@@ -117,11 +116,6 @@ export default {
       // 老宿主没有声明能力：表缺失且宿主 RuntimeCrud 可用时交给宿主（不存在的编码由宿主回 404）。
       return !!runtime || await hasRuntimeRecord(database, code)
     }
-    const viewCatalogGateway = () => (ctx as unknown as { get(name: string): unknown }).get('host:view-catalog') as {
-      sync(catalog: LowCodeViewCatalog): Promise<unknown>
-    } | undefined
-    const lowcodeViews = async () => viewCatalogOf(pageDescriptorsOf(await listResources(database)))
-
     const service = {
       get(code: string) {
         return {
@@ -228,19 +222,6 @@ export default {
         if (path === 'pages') {
           return reply({ list: pageDescriptorsOf(await listResources(database)) })
         }
-        if (path === 'views') {
-          if (req.method !== 'GET') { return fail(405, '请求方法不支持') }
-          return reply(await lowcodeViews())
-        }
-        if (path === 'views/sync') {
-          if (req.method !== 'POST') { return fail(405, '请求方法不支持') }
-          if (principal.role !== 'admin') { return fail(403, '仅管理员可同步宿主视图') }
-          const gateway = viewCatalogGateway()
-          if (!gateway) { return fail(503, '宿主尚未提供视图目录写入器（host:view-catalog）') }
-          const catalog = await lowcodeViews()
-          const result = await gateway.sync(catalog)
-          return reply({ ok: true, result })
-        }
         if (path === 'metadata/introspect' && req.method === 'GET') {
           requireMetadata(principal, 'view')
           const table = url.searchParams.get('table') ?? ''
@@ -267,8 +248,8 @@ export default {
         if (path === 'identity/users' && req.method === 'GET') {
           return reply({
             list: await listUsers(database, principal, {
-              keyword: url.searchParams.get('keyword') ?? undefined,
-              departmentId: url.searchParams.get('departmentId') ?? undefined,
+              ...(url.searchParams.get('keyword') ? { keyword: url.searchParams.get('keyword')! } : {}),
+              ...(url.searchParams.get('departmentId') ? { departmentId: url.searchParams.get('departmentId')! } : {}),
             }),
           })
         }
@@ -310,8 +291,9 @@ export default {
           try {
             if (req.method === 'PUT') {
               requireMetadata(principal, 'update')
-              const body = await req.json().catch(() => null)
-              const definition = validateDefinition(code, body?.definition)
+              const body: unknown = await req.json().catch(() => null)
+              const payload = body && typeof body === 'object' && 'definition' in body ? body.definition : undefined
+              const definition = validateDefinition(code, payload)
               if (await sourceOf(database, code) === 'runtime') {
                 await requireRuntimeCrud().update('runtime_resource', runtimeContextOf(principal), {
                   code,

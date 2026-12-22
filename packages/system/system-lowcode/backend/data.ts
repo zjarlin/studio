@@ -254,7 +254,7 @@ export async function listData(db: Database, definition: ResourceDefinition,
     `SELECT ${select} FROM ${from} ${clause} ORDER BY t.${idColumnOf(definition)} DESC LIMIT ? OFFSET ?`,
     [...params, pageSize, (pageNo - 1) * pageSize],
   )
-  return { total: Number(count.total), list: rows, columns: columns.filter(column => column.display !== false) }
+  return { total: Number(count?.total ?? rows.length), list: rows, columns: columns.filter(column => column.display !== false) }
 }
 
 export async function getData(db: Database, definition: ResourceDefinition, id: string | number, tenant?: string) {

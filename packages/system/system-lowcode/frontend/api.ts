@@ -7,9 +7,9 @@ const base = '/api/lowcode'
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${base}/${path}`, init)
-  const body = await response.json().catch(() => null)
+  const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    throw Error(body?.msg ?? body?.message ?? `请求 ${path} 失败（${response.status}）`)
+    throw Error(errorTextOf(body) ?? `请求 ${path} 失败（${response.status}）`)
   }
   return body as T
 }
@@ -120,6 +120,13 @@ export function createLowCodeService(options: { auth?: AuthService; onRefresh?: 
     },
   }
   return service
+}
+
+function errorTextOf(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object') return undefined
+  if ('msg' in body && typeof body.msg === 'string') return body.msg
+  if ('message' in body && typeof body.message === 'string') return body.message
+  return undefined
 }
 
 export function errorText(cause: unknown) {

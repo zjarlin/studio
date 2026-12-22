@@ -33,6 +33,7 @@
     "@zjarlin/plugin-sdk": "workspace:*",
     "@zjarlin/system-agent-ui": "workspace:*",
     "@zjarlin/system-job": "workspace:*",
+    "@zjarlin/system-lowcode": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "deep-chat": "2.5.1",
     "fflate": "0.8.3",

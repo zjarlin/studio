@@ -273,8 +273,8 @@ export interface LowCodeResourceService<T extends LowCodeRow = LowCodeRow> {
 /**
  * 低代码运行时服务抽象（`std:lowcode`）。
  *
- * 低代码插件负责实现，其他插件只需要从 SDK 取类型并通过 `lowCodeService(ctx)` 访问，
- * 不需要也不应该直接 import `std-plugin-lowcode`。
+ * 底座低代码核心包负责实现，其他插件只需要从 SDK 取类型并通过 `lowCodeService(ctx)` 访问，
+ * 不需要也不应该直接 import `@zjarlin/system-lowcode`。
  */
 export interface LowCodeService {
   get<T extends LowCodeRow = LowCodeRow>(code: string): LowCodeResourceService<T>

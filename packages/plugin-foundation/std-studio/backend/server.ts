@@ -11,6 +11,7 @@ import { systemServices } from './system/index.ts'
 import { Audit } from './system/audit.ts'
 import { CacheJobStore } from './system/job-store.ts'
 import { JobRuntime } from '@zjarlin/system-job/backend'
+import lowcodePlugin from '@zjarlin/system-lowcode/backend'
 import { manifestOperationName, operationHintOf } from './system/operation-hint.ts'
 import { z } from 'zod'
 import { ArtifactRepository } from './service/artifact-repository.ts'
@@ -135,6 +136,8 @@ await market.start()
 audit.setSourceTitleResolver(id => market.list(true).find(item => item.id === id)?.name)
 const management = await root.plugin(system.plugin)
 if (management.state !== 2) { throw Error('系统管理服务启动失败，请检查数据表权限及插件路由冲突') }
+const lowcode = await root.plugin(lowcodePlugin)
+if (lowcode.state !== 2) { throw Error('低代码服务启动失败，请检查数据表权限及路由冲突') }
 const sessions = new Map<string, Login & {expiry:number;visitTenant?:string}>()
 const anonymousPrincipal: Login['principal'] = Object.freeze({
   tenant: env.STD_ANONYMOUS_TENANT,
@@ -462,6 +465,18 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     }
     if (path === '/api/plugin-roles') {
       return admin ? system.pluginRoles.manage(req,market.operatorTargets()) : json({code:403,msg:'仅管理员可管理插件角色'},403)
+    }
+    if (path.startsWith('/api/lowcode/')) {
+      // 低代码已是核心包，路由不经过插件市场：租户/角色按会话主体鉴权，只读账号禁止写。
+      const route = routes.match(path)
+      if (!route) { return json('资源不存在',404) }
+      auditSource = 'lowcode'
+      auditRoute = path
+      if (principal.role === 'viewer' && write) { return json('当前账号只读',403) }
+      const response = await route.handler(req,principal)
+      const headers = new Headers(response.headers)
+      headers.set('Cache-Control','private, no-store')
+      return encodeDynamicResponse(req, new Response(response.body,{status:response.status,headers}))
     }
     if (path.startsWith('/api/plugins/')) {
       const relative = path.slice('/api/plugins'.length)

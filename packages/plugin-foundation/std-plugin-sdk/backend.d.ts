@@ -179,8 +179,8 @@ export interface LowCodeResourceService<T extends LowCodeRow = LowCodeRow> {
 /**
  * 低代码运行时服务抽象（`std:lowcode`）。
  *
- * 由低代码插件实现；其他插件通过 `lowCodeService(ctx)` 或 `ctx.get('std:lowcode')`
- * 使用同一份契约，不需要直接依赖 `std-plugin-lowcode`。
+ * 由底座低代码核心包（`@zjarlin/system-lowcode`）实现；其他插件通过 `lowCodeService(ctx)` 或 `ctx.get('std:lowcode')`
+ * 使用同一份契约，不需要直接依赖 `@zjarlin/system-lowcode`。
  */
 export interface LowCodeService extends DirectoryService {
   get<T extends LowCodeRow = LowCodeRow>(code: string): LowCodeResourceService<T>
