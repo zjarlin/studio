@@ -2,7 +2,7 @@ import { createApp, type Component } from 'vue'
 import type { Context } from '@deepseek-ai/cordis'
 import ElementPlus from 'element-plus'
 import zhCN from 'element-plus/es/locale/lang/zh-cn'
-import type { AuthService, PageAction, PageMenu } from '@zjarlin/plugin-sdk/frontend'
+import type { AuthService, LayoutService, PageAction, PageMenu } from '@zjarlin/plugin-sdk/frontend'
 import ResourcePage from './ResourcePage.vue'
 import MetadataPage from './MetadataPage.vue'
 import TreeTablePage from './TreeTablePage.vue'
@@ -47,7 +47,7 @@ export default {
   name: 'lowcode',
   inject: ['std:layout', 'std:auth'],
   apply(ctx: Context) {
-    const layout = ctx.get('std:layout') as { register(kind: 'page', entry: Record<string, unknown>): () => void }
+    const layout = ctx.get('std:layout') as unknown as LayoutService
     const auth = ctx.get('std:auth') as AuthService | undefined
     const runHostRowAction = async (action: unknown, row?: Record<string, unknown>) => {
       if (!row) return false
