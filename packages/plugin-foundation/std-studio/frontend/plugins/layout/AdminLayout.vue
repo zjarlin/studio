@@ -306,17 +306,17 @@ watch(() => settings.autoHideHeader, () => {
             class="shell-header-hotspot"
             aria-hidden="true"
           />
+          <!-- 展开按钮与顶栏里的收起按钮同点同位：收起后鼠标不用挪动就能再点开。 -->
           <button
             v-if="!headerVisible"
             ref="revealHeaderButton"
             type="button"
-            class="shell-header-reveal"
+            class="icon-button shell-header-reveal"
             aria-label="展开顶部工具条"
             title="展开顶部工具条"
             @click="expandHeader"
           >
             <ElIcon><ArrowDown /></ElIcon>
-            <span>展开</span>
           </button>
           <div v-show="headerVisible" class="shell-header-content">
             <ShellHeader

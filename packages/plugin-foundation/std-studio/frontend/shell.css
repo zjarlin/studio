@@ -104,34 +104,26 @@ body {
     z-index: 31;
     height: 10px;
   }
+  /* 与顶栏右侧收起按钮（28x28，距右 12px、上下居中于 40px 顶栏）完全重合。 */
   .shell-header-reveal {
     position: absolute;
-    top: 0;
-    left: 50%;
+    top: 6px;
+    right: 12px;
     z-index: 33;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    height: 22px;
-    padding: 0 8px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-top: 0;
-    border-radius: 0 0 6px 6px;
-    background: var(--el-bg-color);
-    box-shadow: 0 3px 10px rgb(15 23 42 / 12%);
-    color: var(--el-text-color-regular);
-    font: inherit;
-    font-size: 11px;
-    transform: translateX(-50%);
-    cursor: pointer;
+    border-radius: 6px;
+    background: transparent;
   }
   .shell-header-reveal:hover {
     color: var(--el-color-primary);
     background: var(--el-fill-color-light);
   }
+  /* 顶栏隐藏时展开按钮盖在页签条右端，给页签工具留出让位，避免挡住它们。 */
+  .shell-header-dock.is-hidden + .tags-view {
+    padding-right: 42px;
+  }
   .shell-header-reveal:focus-visible {
     outline: 2px solid var(--el-color-primary);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
   .app-header {
     /* 共享菜单用 top-tool-height 决定横向菜单高度，必须与顶栏实际高度一致。 */
