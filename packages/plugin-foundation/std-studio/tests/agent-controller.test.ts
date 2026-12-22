@@ -1,4 +1,4 @@
-import { test, expect } from 'bun:test'
+import { test, expect, setDefaultTimeout } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -13,6 +13,9 @@ import {
 import { AgentController } from '../backend/agent/controller.ts'
 import { PagePromptStore } from '../backend/agent/page-prompts.ts'
 import { PiConfigStore } from '../backend/agent/pi-config.ts'
+
+// 每个用例都开一份 sqlite 夹具；CI runner 冷缓存时实测单例到 5.7s（#455），默认 5s 会误判超时。
+setDefaultTimeout(30_000)
 
 class FakeRuntime implements PiChatRuntime {
   opened: Parameters<PiChatRuntime['open']>[0] | undefined

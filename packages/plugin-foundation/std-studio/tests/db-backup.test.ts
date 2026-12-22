@@ -1,9 +1,13 @@
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// 一个用例里要起 6 次子进程跑备份/恢复脚本；CI runner 冷缓存时实测 7.1s（#455），
+// 默认 5s 会把它判成超时，而不是失败。
+setDefaultTimeout(30_000)
 
 function run(script: string, args: string[], env: Record<string, string>) {
   return Bun.spawnSync([process.execPath, script, ...args], {
