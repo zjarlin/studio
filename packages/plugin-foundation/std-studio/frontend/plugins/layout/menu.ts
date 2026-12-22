@@ -1,5 +1,6 @@
 import { resolvePagePath, type Entry } from '../../kernel/registry'
 import type { NavigationItem } from '@zjarlin/navigation/menu'
+import { directoryIconFor } from './menuIcons'
 
 /** 顶栏导航节点：叶子有路径，目录只有子节点。 */
 export interface ShellMenuItem {
@@ -79,7 +80,7 @@ export function shellNavigationItems(items: readonly ShellMenuItem[]): Navigatio
   return items.map((item) => ({
     id: item.path ?? item.key,
     label: item.title,
-    icon: item.icon ?? (item.children === undefined ? 'page' : undefined),
+    icon: item.icon ?? (item.children === undefined ? 'page' : directoryIconFor(item.title)),
     data: item,
     ...(item.children === undefined ? {} : { children: shellNavigationItems(item.children) }),
   }))
