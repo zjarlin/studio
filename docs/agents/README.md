@@ -14,7 +14,7 @@ studio 是独立 git 子仓：在它里面 Codex 不叠加宿主根文件，但 
 | [controller-and-response.md](controller-and-response.md) | Controller 归属与响应构造 | `defineRouteApp`、鉴权切面、响应辅助 |
 | [entities.md](entities.md) | 实体注册 | `@Entity` 声明与 DI 收集 |
 | [metadata-first.md](metadata-first.md) | 元数据优先 | 生成链退役后的边界、`storage` 列信息 |
-| [bun-in-studio.md](bun-in-studio.md) | 依赖约束 | 包管理器守卫、版本下限、workspace 内依赖 |
+| [bun-in-studio.md](bun-in-studio.md) | 依赖约束 | 包管理器守卫、版本下限、workspace 内依赖、两套锁与漂移排查手册 |
 | [crypto-and-library-docs.md](crypto-and-library-docs.md) | 库文档与加密 | 库的 Agent 使用指南、加密约束 |
 | [devtools-entry.md](devtools-entry.md) | 线上排查入口 | Vue DevTools 入口 |
 | [docs-cohesion.md](docs-cohesion.md) | 文档与截图内聚 | 归档判据、聚合页边界 |

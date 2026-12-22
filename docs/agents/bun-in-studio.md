@@ -35,3 +35,77 @@
 - 包内 `typecheck` 写 `tsc`，不写 `bun x tsc` / `npx tsc`：`.bin/tsc` 此刻指向 TS 7 原生
   `tsgo`（`@typescript/native`），而 `bun x tsc` 在同时声明两个 TypeScript 时解析有歧义，
   找不到可执行文件时**退出码仍是 0**（门禁空转）。
+
+### 两套锁文件：仓根、studio 根、镜像内的 std-studio 根
+
+底座镜像的 workspace 根**不是**仓根：`Dockerfile` 只把 `packages/` 子树放进 `/src/studio/packages`，
+`WORKDIR` 是 `packages/plugin-foundation/std-studio`，所以那两层 `bun install` 读的是**该目录自己的**
+`bun.lock`（已提交）；workspace 集合由该目录 `package.json` 的 `../../*/*`、`../../*/*/*` 决定，
+不是仓根的 `workspaces`。同一条依赖因此有三位消费者、两份真源：
+
+| 消费者 | workspace 根 | 锁 | 触发方式 |
+| --- | --- | --- | --- |
+| 宿主（`std-aio` 等）根工作区 | 宿主仓根 | 宿主 `bun.lock` | 本地开发；宿主把 `studio/packages/**` 当 workspace，不含 `plugins/*` |
+| GitLab `verify`（`.gitlab-ci.yml` 的 `before_script` 与各 `--cwd` 脚本） | code-studio 仓根 | `bun.lock` | 每次 MR / main |
+| 底座镜像 `build` 与 `runtime` 两层 `bun install` | `packages/plugin-foundation/std-studio` | `packages/plugin-foundation/std-studio/bun.lock` | main 的 `deploy:std-studio` |
+
+规则：
+
+- 只改前端源码 / 组件 / 测试 → 与锁无关。
+- 改**任何被镜像消费的清单**（`catalog:*` 条目、新增的 workspace 包、依赖在
+  `dependencies` / `devDependencies` / `peerDependencies` 之间搬组）→ **两份锁都要更新**。
+  `verify` 用仓根锁，抓不到镜像那份，漂移只会在 `deploy` 暴露；不要以为 verify 绿就没事。
+- 锁一律交给 bun 重写（`bun install` 后提交），不手改条目：手改容易漏掉 `workspace` /
+  `catalog` 展开与 `patchedDependencies` 段。
+
+## 锁漂移的运维手册
+
+### 症状对照
+
+| 日志 | 真实含义 | 修法 |
+| --- | --- | --- |
+| `error: patch file not found: 'patches/@smallwei%2Favue@3.10.0.patch'` | 锁里缺 `patchedDependencies` 段，而 `package.json` 已声明；补丁文件本身在库里 | 跑一次不带 `--frozen-lockfile` 的 `bun install`，把它写进锁并提交 |
+| `error: lockfile had changes, but lockfile is frozen` + `note: … is in different dependency groups in …` | 锁比 `package.json` 旧：换组、新增包、新增依赖之一 | 重生成**对应那一份**锁（见下两节） |
+| `Could not resolve host: gitlab.lyokm.cn` | 本机 DNS 一时解析失败（`192.168.31.182`），与锁无关 | 重试 `git push`；`getent hosts gitlab.lyokm.cn` 能出 IP 即可 |
+
+### 冷目录复现
+
+先复现再动锁。复现只需**清单**：bun 解析只看 `package.json`，带上源码或 `node_modules`
+反而会被工作树干扰，也可能写脏正在改的仓库。
+
+```sh
+P=packages/plugin-foundation/std-studio
+rm -rf /tmp/probe && mkdir -p /tmp/probe/studio/packages
+cd <code-studio 仓根>
+find packages -name node_modules -prune -o -name package.json -print | while read -r f; do
+  mkdir -p "/tmp/probe/studio/$(dirname "$f")"
+  cp "$f" "/tmp/probe/studio/$f"
+done
+cp "$P/package.json" "$P/bun.lock" "/tmp/probe/studio/$P/"
+cd "/tmp/probe/studio/$P" && bun install --frozen-lockfile --ignore-scripts
+```
+
+红（`lockfile had changes` 或 `patch file not found`）即复现，且不必跑完整条流水线。
+仓根锁同理，只需把 `$P` 换成仓根、把复制范围换成仓根 `package.json` + `bun.lock`。
+
+### 重生成与验证
+
+```sh
+cd /tmp/probe/studio/$P && bun install --ignore-scripts   # 重生成锁
+diff <(git -C <仓根> show HEAD:$P/bun.lock) bun.lock | head -60
+cp bun.lock <仓根>/$P/bun.lock
+```
+
+重生成的 diff 可能很大（陈旧条目会被清掉），逐段看完再回填。2026-12-22 那次实例：
+清掉 224 条已下线功能包的条目、补齐 page-agent / 3DGS 需要的 `spark`、`onnxruntime-web`、
+`three`、把 babel 8.x 预发布退回 7.29。
+
+回填后**另开一个干净目录**，把 `Dockerfile` 的两条安装命令都跑一遍：
+
+```sh
+bun install --frozen-lockfile --ignore-scripts
+bun install --production --filter std-studio --frozen-lockfile --ignore-scripts
+```
+
+两条都打印 `Checked … (no changes)` 才算修好。只验第一条不够：`deploy` 用的是带
+`--production --filter` 的第二条，`iot-driver-ui` 那次就是只在第二条上炸。
