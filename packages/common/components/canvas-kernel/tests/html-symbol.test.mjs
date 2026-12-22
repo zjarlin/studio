@@ -971,3 +971,35 @@ test('整页源码的实时 iframe 按设计视口开框：脚本里的 matchMed
   assert.equal(style.includes('transform:scale'), false)
   assert.equal(htmlSymbolPageBaseStyle('<div>x</div>'), '')
 })
+
+test('scada.permitted 只把权限码发给宿主，结论与错误都由宿主回推', async () => {
+  const harness = createLiveBridgeHarness()
+  await assert.rejects(harness.run('window.scada.permitted([])'), /1 至 32/)
+  await assert.rejects(harness.run(`window.scada.permitted('asset:update')`), /1 至 32/)
+  await assert.rejects(harness.run(`window.scada.permitted(['bad code'])`), /权限码必须/)
+  assert.equal(harness.messages.length, 0)
+
+  const granted = harness.run(`window.scada.permitted(['asset:update','asset:delete','asset:update'])`)
+  await flushBridgeMicrotasks()
+  const request = harness.messages.at(-1)
+  assert.equal(request.channel, HTML_LIVE_REPLY)
+  assert.equal(request.kind, 'permission-request')
+  assert.deepEqual(request.codes, ['asset:update', 'asset:delete'])
+  harness.receive({ kind: 'permission-result', requestId: request.requestId, allowed: true })
+  assert.equal(await granted, true)
+
+  const denied = harness.run(`window.scada.permitted(['asset:delete'])`)
+  await flushBridgeMicrotasks()
+  harness.receive({ kind: 'permission-result', requestId: harness.messages.at(-1).requestId, allowed: false })
+  assert.equal(await denied, false)
+
+  const failed = harness.run(`window.scada.permitted(['asset:delete'])`)
+  await flushBridgeMicrotasks()
+  harness.receive({ kind: 'permission-result', requestId: harness.messages.at(-1).requestId, allowed: false, error: '宿主权限判定失败' })
+  await assert.rejects(failed, /宿主权限判定失败/)
+
+  const pending = []
+  for (let index = 0; index < 8; index += 1) pending.push(harness.run(`window.scada.permitted(['asset:${index}'])`))
+  await assert.rejects(harness.run(`window.scada.permitted(['asset:overflow'])`), /并发权限请求过多/)
+  for (const task of pending) task.catch(() => {})
+})

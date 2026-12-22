@@ -8,6 +8,7 @@ import type { EventPayload, NodeDataRequest } from '../plugin/types.d.mts'
 import { createHtmlApiBridge, type HtmlApiInvoker, type HtmlFileSaver, type HtmlApiUploader } from './html-api-bridge'
 import { createHtmlAuthBridge, type HtmlHostAuthPort } from './html-auth-bridge'
 import { createHtmlRouterBridge, type HtmlRouteNavigator } from './html-router-bridge'
+import { createHtmlPermissionBridge, type HtmlPermissionCheck } from './html-permission-bridge'
 import { createHtmlStorageBridge } from './html-storage-bridge'
 import type { HtmlHostStoragePort, HtmlStorageScope } from './html-storage'
 import { createSourceDrawable } from './source-drawable'
@@ -65,6 +66,13 @@ const props = defineProps<{
   hostStorage?: HtmlHostStoragePort
   /** 宿主计算作用域；沙箱请求不能提交或覆盖该值。 */
   storageScope?: (node: string) => HtmlStorageScope | undefined
+  /**
+   * 宿主权限判定（`@zjarlin/ui-ports/host` 的 `checkPermi`）。
+   *
+   * 页面控件在组件形态里直接调它做按钮/行内动作门控；进了 iframe 就没有端口了，
+   * 只读桥把「这些权限码有没有命中」这一个问题转给宿主现算，判定函数本身不下放。
+   */
+  permission?: HtmlPermissionCheck
   contextKey?: string | number
   renderer?: 'auto' | 'dom'
   /** 显式逐帧动画；默认由 DOM、输入、焦点和尺寸变化触发绘制。 */
@@ -115,6 +123,11 @@ const storageBridge = createHtmlStorageBridge({
   frame: (id) => frames.get(id),
   storage: () => props.hostStorage,
   scope: (id) => props.storageScope?.(id),
+  enabled: () => !props.editing
+})
+const permissionBridge = createHtmlPermissionBridge({
+  frame: (id) => frames.get(id),
+  permission: () => props.permission,
   enabled: () => !props.editing
 })
 watch(() => props.editing, () => {
@@ -219,6 +232,7 @@ function onMessage(event: MessageEvent) {
   if (routerBridge.handle(id, event.source, data)) return
   if (authBridge.handle(id, event.source, data)) return
   if (storageBridge.handle(id, event.source, data)) return
+  if (permissionBridge.handle(id, event.source, data)) return
   if (data.kind === 'ready') {
     if (!ready.value.has(id)) ready.value = new Set([...ready.value, id])
     const item = props.items.find((entry) => entry.id === id)

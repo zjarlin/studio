@@ -1314,6 +1314,8 @@ export function htmlLiveDocument(input) {
  * - `emit(type, detail)`：向宿主上报事件（宿主决定是否当作图元事件）；
  * - `emitRequest(kind, params)`：向宿主发起**数据请求**（表单提交等业务动作，
  *   宿主按 `NodeDataRequest` 解释；设计态被丢弃）；
+ * - `scada.permitted(codes)`：问宿主「这些权限码命中没有」，返回 `Promise<boolean>`
+ *   （判定在宿主现算，沙箱里没有角色表，因此也无法伪造放行；设计态恒为 `false`）；
  * - `scada.latest`：最近一次推送的载荷，脚本首帧就能读到当前读数；
  * - `scada.ready()`：显式告诉宿主可以开始推送（宿主也会在 `load` 时兜底触发）。
  */
@@ -1377,7 +1379,7 @@ export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local
     `var storagePending=new Map(),storageQueue=Promise.resolve(),storageErrorListeners=[],storageRevision={local:0,session:0},storageLastError=null;` +
     `var validateUploadEntries=${validateUploadEntries.toString()};` +
     `var validateExportFile=${validateExportFile.toString()},exportBytes=0,exportCount=0;` +
-    `var pending=new Map(),navPending=new Map(),authPending=new Map(),downloads=new WeakMap(),routeConfirmHandler=null,sequence=0,prefix=Math.random().toString(36).slice(2);` +
+    `var pending=new Map(),navPending=new Map(),authPending=new Map(),permissionPending=new Map(),downloads=new WeakMap(),routeConfirmHandler=null,sequence=0,prefix=Math.random().toString(36).slice(2);` +
     `function jsonSnapshot(value){var seen=new Set(),nodes=0;function copy(item,depth){` +
     `if(++nodes>10000||depth>16)throw new Error('接口变量结构过大');` +
     `if(item===null||typeof item==='string'||typeof item==='boolean'||typeof item==='number'&&Number.isFinite(item))return item;` +
@@ -1437,6 +1439,16 @@ export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local
     `var id=prefix+'_auth_'+(++sequence),timer=setTimeout(function(){authPending.delete(id);cancelAuth(id);reject(new Error('宿主鉴权请求超时'))},6000);` +
     `authPending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'host-auth-request',requestId:id,method:method,tenantId:tenantId},'*')}catch(error){clearTimeout(timer);authPending.delete(id);reject(error)}` +
+    `})};` +
+    // 权限只问「这些码命中没有」，判定与结论都在宿主：沙箱拿不到角色表，也就无法伪造放行。
+    `scada.permitted=function(codes){return new Promise(function(resolve,reject){` +
+    `if(!Array.isArray(codes)||!codes.length||codes.length>32){reject(new Error('权限码必须是 1 至 32 项的字符串数组'));return}` +
+    `var list=[],seen=Object.create(null);` +
+    `for(var i=0;i<codes.length;i++){var code=codes[i];if(typeof code!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(code)){reject(new Error('权限码必须由字母、数字与 ._:- 组成，长度 1 至 128'));return}if(seen[code])continue;seen[code]=1;list.push(code)}` +
+    `if(permissionPending.size>=8){reject(new Error('图元并发权限请求过多'));return}` +
+    `var id=prefix+'_perm_'+(++sequence),timer=setTimeout(function(){permissionPending.delete(id);reject(new Error('图元权限请求超时'))},5000);` +
+    `permissionPending.set(id,{resolve:resolve,reject:reject,timer:timer});` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'permission-request',requestId:id,codes:list},'*')}catch(error){clearTimeout(timer);permissionPending.delete(id);reject(error)}` +
     `})};` +
     `scada.invokeApi=function(code,variables){return new Promise(function(resolve,reject){` +
     `if(typeof code!=='string'||!/^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(code)){reject(new Error('接口资产标识无效'));return}` +
@@ -1531,6 +1543,7 @@ export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local
     `if(data.kind==='source-route-result'){var nav=navPending.get(data.requestId);if(!nav)return;navPending.delete(data.requestId);clearTimeout(nav.timer);if(data.accepted)nav.resolve(data.route);else nav.reject(new Error(String(data.error||'宿主拒绝导航')));return}` +
     `if(data.kind==='host-auth-result'){var auth=authPending.get(data.requestId);if(!auth)return;authPending.delete(data.requestId);clearTimeout(auth.timer);if(data.ok)auth.resolve(data.value);else auth.reject(new Error(String(data.error||'宿主鉴权请求失败')));return}` +
     `if(data.kind==='storage-result'){var store=storagePending.get(data.requestId);if(!store)return;storagePending.delete(data.requestId);clearTimeout(store.timer);if(data.ok)store.resolve(data.value);else store.reject(new Error(String(data.error||'宿主存储请求失败')));return}` +
+    `if(data.kind==='permission-result'){var perm=permissionPending.get(data.requestId);if(!perm)return;permissionPending.delete(data.requestId);clearTimeout(perm.timer);if(data.error)perm.reject(new Error(String(data.error)));else perm.resolve(data.allowed===true);return}` +
     `if(data.kind==='api-result'){var item=pending.get(data.requestId);if(!item)return;pending.delete(data.requestId);clearTimeout(item.timer);if(data.ok){if(data.value instanceof Blob&&typeof data.downloadTicket==='string')downloads.set(data.value,data.downloadTicket);item.resolve(data.value)}else item.reject(new Error(String(data.error||'接口调用失败')));return}` +
     `if(data.kind==='source-config'||data.kind==='source-ack')return;` +
     `scada.latest=data.payload==null?null:data.payload;` +
