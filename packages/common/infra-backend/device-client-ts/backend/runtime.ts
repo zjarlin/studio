@@ -504,16 +504,18 @@ export class DeviceClientRuntime {
     if (pending !== undefined && this.pending.get(id) === pending) this.pending.delete(id)
     const session = pending?.session ?? current?.session
     if (session === undefined) return
-    this.detachSession(session)
+    this.detachSession(id, session)
   }
 
   /**
    * 协议会话关闭的兜底：调用即返回，超时只记一次警告。
    *
    * 关闭的最终状态由会话自己维护；这里不把失败往上抛，调用方已经明确在停机或
-   * 改配置，不能让一次清理失败挡住后续任务。
+   * 改配置，不能让一次清理失败挡住后续任务。警告带上连接 id 与实际等待时长，
+   * 便于区分偶发停机与同一连接反复重建。
    */
-  private detachSession(session: DeviceSession): void {
+  private detachSession(id: string, session: DeviceSession): void {
+    const startedAt = Date.now()
     // 用 async 包一层：协议 `close()` 同步抛错时也只变成被吞掉的 rejection，
     // 不会从 `close(id)` 漏给调用方。
     const closing = (async () => {
@@ -524,7 +526,9 @@ export class DeviceClientRuntime {
       }
     })()
     const timer = setTimeout(() => {
-      console.warn('[device-client] 协议会话关闭超时，继续释放运行时')
+      console.warn(
+        `[device-client] 协议会话关闭超时，继续释放运行时（连接 ${id}，已等待 ${Date.now() - startedAt}ms）`,
+      )
     }, DEFAULT_CLOSE_TIMEOUT_MS)
     // 不要因为兜底计时器让进程多活一个超时窗口。
     if (typeof timer === 'object' && timer !== null) (timer as { unref?: () => void }).unref?.()
