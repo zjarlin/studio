@@ -50,8 +50,6 @@ test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内�
     await new ArtifactRepository(host).initialize()
     await seedRuntimeRegistry(host)
     await host.query('CREATE TABLE note (id TEXT PRIMARY KEY, tenant TEXT NOT NULL, title TEXT NOT NULL)')
-    // 领域资源（无表名的系统页）登记行存在时由壳补录菜单；这里只验资源清单的合并。
-    await host.query('INSERT INTO runtime_resource(code,definition) VALUES(?,?)', ['system_role', '{}'])
     const opened = await openRuntimeCrud(ctx, url)
     disposeRuntime = opened.dispose
     const handle = createRuntimeCrudHttpHandler({
@@ -63,7 +61,10 @@ test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内�
       handle(new Request(`http://localhost/api/plugins/runtime-crud${sub}`, init), principal)
 
     const before = await (await call('/resources')).json() as Array<{ code: string; label: string }>
-    expect(before.map(item => item.code)).toEqual(['runtime_resource', 'system_role'])
+    expect(before.map(item => item.code)).toEqual([
+      'runtime_resource', 'system_post', 'system_role', 'system_dept', 'system_tenant',
+      'system_tenant_package', 'system_login_log', 'system_operate_log',
+    ])
     expect(before.find(item => item.code === 'system_role')?.label).toBe('角色管理')
 
     // 登记表自身的元数据由包内解析器产出（权限位、rowKey 与列定义）。
@@ -131,6 +132,51 @@ test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内�
     expect(await host.query('SELECT id FROM note WHERE id=?', [createdRow.id])).toEqual([])
   } finally {
     await disposeRuntime?.()
+    await host.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('旧低代码登记迁移到运行期资源，领域资源改为占位登记', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'std-studio-runtime-crud-legacy-'))
+  const url = `sqlite:${path.join(dir, 'studio.sqlite')}`
+  const host = await openDatabase(url, runtime)
+  try {
+    await new ArtifactRepository(host).initialize()
+    await host.query('CREATE TABLE std_lowcode_resource(code TEXT PRIMARY KEY,definition TEXT NOT NULL)')
+    const legacyNote = {
+      ...NOTE_DEFINITION,
+      code: 'legacy_note',
+      option: { ...NOTE_DEFINITION.option, title: '旧便签' },
+    }
+    const manual = {
+      ...NOTE_DEFINITION,
+      code: 'manual_note',
+      option: { ...NOTE_DEFINITION.option, title: '手工登记' },
+    }
+    const staleRole = {
+      code: 'system_role', table: 'system_role', id: 'id',
+      option: { title: '旧角色', rowKey: 'id', column: [] },
+    }
+    await host.query('INSERT INTO std_lowcode_resource(code,definition) VALUES(?,?)',
+      ['legacy_note', JSON.stringify(legacyNote)])
+    await host.query('INSERT INTO std_lowcode_resource(code,definition) VALUES(?,?)',
+      ['system_role', JSON.stringify(staleRole)])
+    await host.query('INSERT INTO runtime_resource(code,definition) VALUES(?,?)',
+      ['manual_note', JSON.stringify(manual)])
+
+    await seedRuntimeRegistry(host)
+    await seedRuntimeRegistry(host)
+
+    const rows = await host.query<{ code: string; definition: string }>(
+      'SELECT code,definition FROM runtime_resource ORDER BY code')
+    const byCode = new Map(rows.map(row => [row.code, JSON.parse(row.definition) as Record<string, any>]))
+    expect(byCode.get('legacy_note')?.option?.title).toBe('旧便签')
+    expect(byCode.get('manual_note')?.option?.title).toBe('手工登记')
+    // 旧 system_* 定义里的表已不存在，只留占位让 domainResources 接管菜单。
+    expect(byCode.get('system_role')).toEqual({})
+    expect(byCode.has('system_dept')).toBe(true)
+  } finally {
     await host.close()
     rmSync(dir, { recursive: true, force: true })
   }

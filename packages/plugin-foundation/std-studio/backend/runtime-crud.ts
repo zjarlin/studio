@@ -55,12 +55,43 @@ export const REGISTRY_RESOURCE = {
   },
 } as const
 
-/** 写入内置登记行；已存在的手写登记原样保留（不覆盖）。 */
+/**
+ * 旧低代码登记的收口迁移。
+ *
+ * `system-lowcode` 退役后 `std_lowcode_resource` 不再被读取：字典等既有页面必须
+ * 搬进 `runtime_resource`，否则升级后菜单直接消失。领域资源（部门/角色/岗位等）
+ * 的数据与元数据已由 `domainResources` 接管，旧定义里的 `system_*` 表早已不存在，
+ * 只保留一行占位登记，让资源清单继续列出这些系统页。
+ */
+async function migrateLegacyLowcode(db: HostDatabase): Promise<void> {
+  const domainCodes = new Set(domainResources.map(item => item.code))
+  let rows: Array<{ code: string; definition: string }> = []
+  try {
+    rows = await db.query<{ code: string; definition: string }>(
+      'SELECT code,definition FROM std_lowcode_resource ORDER BY code')
+  } catch { /* 新库没有旧表 */ }
+  for (const row of rows) {
+    const definition = domainCodes.has(row.code) ? '{}' : row.definition
+    await db.query(
+      'INSERT INTO runtime_resource(code,definition) VALUES(?,?) ON CONFLICT(code) DO NOTHING',
+      [row.code, definition],
+    )
+  }
+}
+
+/** 写入内置登记行与领域资源占位；已存在的手写登记原样保留（不覆盖）。 */
 export async function seedRuntimeRegistry(db: HostDatabase): Promise<void> {
   await db.query(
     'INSERT INTO runtime_resource(code,definition) VALUES(?,?) ON CONFLICT(code) DO NOTHING',
     ['runtime_resource', JSON.stringify(REGISTRY_RESOURCE)],
   )
+  await migrateLegacyLowcode(db)
+  for (const item of domainResources) {
+    await db.query(
+      'INSERT INTO runtime_resource(code,definition) VALUES(?,?) ON CONFLICT(code) DO NOTHING',
+      [item.code, '{}'],
+    )
+  }
 }
 
 export type RuntimeCrudDatabaseConfig = {
