@@ -90,6 +90,12 @@ const selectMenu = (path: string) => void router.push(path)
 const matches = computed(() =>
   leafMenus.value.filter((item) => item.title.toLowerCase().includes(term.value.trim().toLowerCase())),
 )
+function submitSearch() {
+  const first = matches.value[0]
+  if (!first) return
+  searching.value = false
+  void router.push(first.path)
+}
 const currentPageTitle = computed(() => leafMenus.value.find((item) => item.path === route.path)?.title ?? '工作台')
 const pageAgentIdentity = computed(() => `${principal.value?.tenant ?? ''}:${principal.value?.user ?? ''}`)
 const pageAgentContext = computed(() => ({
@@ -206,7 +212,7 @@ async function toggleFullscreen() {
       placeholder="搜索页面"
       :prefix-icon="Search"
       clearable
-      @keyup.enter="matches.length && ($router.push(matches[0].path), (searching = false))"
+      @keyup.enter="submitSearch"
     />
     <RouterLink
       v-for="item in matches"
