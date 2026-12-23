@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type PluginOption } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import UnoCSS from 'unocss/vite'
@@ -95,7 +95,9 @@ export default defineConfig(({ command }) => ({
     vueDevTools(),
     inspectorWorkspacePaths,
     vueDevtools(),
-    UnoCSS({ presets: [presetWind3()] }),
+    // UnoCSSVitePlugin 类型嵌套过深，TypeScript 6 与 PluginOption 比较会触发 TS2321；
+    // 这里只抹平插件类型，运行时行为不变。
+    UnoCSS({ presets: [presetWind3()] }) as unknown as PluginOption,
   ],
   resolve: {
     // 拾取器以 dist 发布，workspace 源码还没有构建产物时仍要能在开发与生产打包中解析。
