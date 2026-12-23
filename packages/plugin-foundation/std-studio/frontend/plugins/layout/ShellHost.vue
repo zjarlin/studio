@@ -21,9 +21,13 @@ const layout = computed(() => {
 
 <template>
   <div v-if="bootingPage" class="h-dvh" aria-busy="true" />
-  <RouterView v-else-if="layout === 'fullscreen'" />
-  <MobileLayout v-else-if="layout === 'mobile'">
+  <!--
+    全屏（运行态 / 独立编辑窗口 / layout=fullscreen 页面）也必须走 AdminLayout，
+    只把 bare 打开：两种布局若各渲染一个 RouterView，宿主路由在 admin 与 fullscreen
+    之间切换时会整棵卸载再重建页面，插件页面（例如画面工作台）就会重新挂载、重新拉数据和闪加载。
+  -->
+  <AdminLayout v-else-if="layout !== 'mobile'" :bare="layout === 'fullscreen'" />
+  <MobileLayout v-else>
     <RouterView />
   </MobileLayout>
-  <AdminLayout v-else />
 </template>
