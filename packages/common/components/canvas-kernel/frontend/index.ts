@@ -52,6 +52,8 @@ export {
   normalizeCategories
 } from './template/chart-symbol.mjs'
 
+export { chartEchartsOption } from './template/chart-echarts.mjs'
+
 export { default as ComponentLayer } from './core/ComponentLayer.vue'
 export type { CanvasEventPayload, CanvasSurfaceHandle, ComponentNode } from './core/types.ts'
 export type { CanvasPlugin, SymbolPlugin, SymbolRenderContext, PropertyContribution, EventContribution, EventPayload } from './plugin/types.d.mts'

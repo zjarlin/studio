@@ -1,9 +1,9 @@
 html:root {
   --top-tool-height: 0px;
-  --left-menu-max-width: 224px;
-  --left-menu-min-width: 64px;
-  --left-menu-rail-width: 72px;
-  --left-menu-columns-width: 280px;
+  --left-menu-max-width: 200px;
+  --left-menu-min-width: 56px;
+  --left-menu-rail-width: 64px;
+  --left-menu-columns-width: 240px;
   --left-menu-bg-color: var(--el-bg-color);
   --left-menu-bg-light-color: var(--el-fill-color-light);
   --left-menu-bg-active-color: var(--el-fill-color);
@@ -18,11 +18,11 @@ html:root {
   --panel-border-color: var(--el-border-color-lighter);
   --top-header-hover-color: var(--el-fill-color-light);
   --space: 22px;
-  --layout-sidebar-width: 224px;
-  --layout-sidebar-collapsed-width: 64px;
-  --layout-columns-sidebar-width: 280px;
-  --layout-columns-collapsed-width: 72px;
-  --layout-menu-rail-width: 72px;
+  --layout-sidebar-width: 200px;
+  --layout-sidebar-collapsed-width: 56px;
+  --layout-columns-sidebar-width: 240px;
+  --layout-columns-collapsed-width: 64px;
+  --layout-menu-rail-width: 64px;
   --layout-header-gap: 16px;
 }
 html:not(.dark) {
@@ -174,13 +174,23 @@ body {
   .studio-shell .app-sidebar--columns.is-collapsed {
     width: var(--layout-columns-collapsed-width);
   }
+  .studio-shell .app-sidebar .app-brand {
+    --app-mark-size: 26px;
+    height: 40px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
   .studio-shell .app-menu-rail {
-    gap: 4px;
-    padding: 6px;
+    gap: 2px;
+    padding: 4px;
     border-right: 1px solid var(--el-border-color-lighter);
   }
   .studio-shell .app-menu-rail__item {
-    padding: 8px 4px;
+    gap: 2px;
+    padding: 5px 2px;
+  }
+  .studio-shell .app-menu-rail__label {
+    font-size: 11px;
   }
   .studio-shell .app-menu-rail__item.is-active {
     background: var(--el-color-primary-light-9);
@@ -189,13 +199,18 @@ body {
   .studio-shell .app-submenu-title {
     color: var(--el-text-color-secondary);
     opacity: 1;
+    padding: 8px 12px 4px;
   }
   .studio-shell :is(.app-navigation, .app-submenu-column) .el-menu {
-    --el-menu-item-height: 56px;
-    --el-menu-sub-item-height: calc(56px - 6px);
+    --el-menu-item-height: 40px;
+    --el-menu-sub-item-height: 36px;
+    --el-menu-item-font-size: 13px;
+    --el-menu-base-level-padding: 14px;
+    --el-menu-level-padding: 16px;
+    --el-menu-icon-width: 20px;
   }
   .studio-shell :is(.app-navigation, .app-submenu-column) :is(.el-menu-item, .el-sub-menu__title) {
-    padding-right: 20px;
+    padding-right: 12px;
   }
   .studio-shell .navigation-menu :is(.el-sub-menu__title, .el-menu-item):hover {
     background: var(--el-fill-color-light);

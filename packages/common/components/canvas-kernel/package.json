@@ -26,6 +26,7 @@
     "./template/symbol-template": "./frontend/template/symbol-template.mjs",
     "./template/svg-symbol": "./frontend/template/svg-symbol.mjs",
     "./template/chart-symbol": "./frontend/template/chart-symbol.mjs",
+    "./template/chart-echarts": "./frontend/template/chart-echarts.mjs",
     "./template/build-config": "./frontend/template/build-config.mjs",
     "./core/types": "./frontend/core/types.ts",
     "./core/html-api-bridge": "./frontend/core/html-api-bridge.ts",

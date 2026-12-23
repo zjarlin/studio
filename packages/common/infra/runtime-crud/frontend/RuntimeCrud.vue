@@ -419,8 +419,12 @@ const option = computed(() => {
             const item = column as Record<string, unknown>
             // 元数据管理自身：definition 的编辑与单元格都有自定义槽，列类型只剩查询栏会用。
             // Avue 的 `searchType` 就是为此存在的：查询栏用单行输入，不继承 textarea 的 minRows:16。
-            if (isRuntimeRegistry.value && item?.prop === 'definition') {
-                return { ...item, searchType: 'input' }
+            // 编辑弹窗里 Avue 默认两列（span 12），而 definition 是整块编辑器：两列并排时
+            // 左列只有一个资源编码、下方整片留白。code 与 definition 都占满整行，编辑器拿全宽。
+            if (isRuntimeRegistry.value && (item?.prop === 'code' || item?.prop === 'definition')) {
+                return item?.prop === 'definition'
+                    ? { ...item, searchType: 'input', span: 24 }
+                    : { ...item, span: 24 }
             }
             if (item?.type !== 'dynamic' || (item.children as Record<string, unknown> | undefined)?.column) return column
             return { ...item, type: 'textarea', minRows: 3, span: item.span ?? 24 }

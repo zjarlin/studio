@@ -3,7 +3,7 @@
 // 不再混用 Element Plus 的单色线性图标。尺寸由外层 font-size 决定（1em），
 // 与 `.icon-button` / page-agent 顶栏位共用 `--top-icon-font-size`。
 defineProps<{
-  name: 'search' | 'agent' | 'settings' | 'theme-light' | 'theme-dark' | 'fullscreen' | 'collapse'
+  name: 'search' | 'agent' | 'market' | 'settings' | 'theme-light' | 'theme-dark' | 'fullscreen' | 'collapse'
 }>()
 </script>
 
@@ -19,12 +19,21 @@ defineProps<{
 
     <g v-else-if="name === 'agent'">
       <path d="M3 7.2C3 5.99 3.99 5 5.2 5h9.6C16.01 5 17 5.99 17 7.2v5.6c0 1.21-.99 2.2-2.2 2.2H8.6L5.9 18v-3H5.2C3.99 15 3 14.01 3 12.8V7.2Z"
-        fill="#DBEAFE" stroke="#2563EB" stroke-width="1.4" stroke-linejoin="round" />
-      <circle cx="6.9" cy="10" r="1.05" fill="#3B82F6" />
-      <circle cx="10" cy="10" r="1.05" fill="#3B82F6" />
-      <circle cx="13.1" cy="10" r="1.05" fill="#3B82F6" />
+        fill="#3B82F6" stroke="#1D4ED8" stroke-width="1.4" stroke-linejoin="round" />
+      <path d="M5.2 7.4c.5-1 1.4-1.6 2.5-1.8" stroke="#BFDBFE" stroke-width="1.1" stroke-linecap="round" />
+      <circle cx="6.9" cy="10" r="1.05" fill="#FFFFFF" />
+      <circle cx="10" cy="10" r="1.05" fill="#FFFFFF" />
+      <circle cx="13.1" cy="10" r="1.05" fill="#FFFFFF" />
       <path d="m19.2 2.4.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z"
-        fill="#FACC15" stroke="#D97706" stroke-width=".7" stroke-linejoin="round" />
+        fill="#FDE047" stroke="#D97706" stroke-width=".7" stroke-linejoin="round" />
+    </g>
+
+    <g v-else-if="name === 'market'">
+      <rect x="3.5" y="3.5" width="7.6" height="7.6" rx="2" fill="#3B82F6" stroke="#1D4ED8" stroke-width="1" />
+      <rect x="12.9" y="3.5" width="7.6" height="7.6" rx="2" fill="#22C55E" stroke="#15803D" stroke-width="1" />
+      <rect x="3.5" y="12.9" width="7.6" height="7.6" rx="2" fill="#F59E0B" stroke="#C2410C" stroke-width="1" />
+      <rect x="12.9" y="12.9" width="7.6" height="7.6" rx="2" fill="#8B5CF6" stroke="#6D28D9" stroke-width="1" />
+      <path d="M5.6 5.6h2.2M15 5.6h2.2" stroke="#FFFFFF" stroke-width=".9" stroke-linecap="round" opacity=".75" />
     </g>
 
     <g v-else-if="name === 'settings'" transform="scale(.857)">

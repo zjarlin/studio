@@ -809,21 +809,20 @@ export function sanitizeHtmlSymbol(source, size) {
   })
 }
 
-/** Vue 全局构建的指纹：`var Vue = …` / `globalThis.Vue = …`。 */
-const SELF_CONTAINED_VUE = /\bvar\s+Vue\s*=|\bglobalThis\.Vue\s*=/
+/** 依赖宿主注入 Vue 全局的整包脚本指纹：旧自包含构建 `var Vue = …`，或源码包工厂 `__factories =`。 */
+const SELF_CONTAINED_VUE = /\bvar\s+Vue\s*=|\bglobalThis\.Vue\s*=|\b__factories\s*=/
 
 /**
- * 让自带 Vue 运行时的整包脚本改为 module，以便排在注入的 module 运行时之后执行。
+ * 让依赖注入运行时、但仍是 classic 的整包脚本改为 module，以便排在注入的 module 运行时之后执行。
  *
  * 为什么必须改：注入的 ECharts 运行时是 module（dev 下 Vite 的 `?worker&url` 固定产出
  * ESM），module 一律延迟到解析完再按文档顺序跑；classic 却在解析到它时立刻执行。
- * 源码包产出的作者脚本是 classic，于是它抢在运行时之前跑，报
- * 「宿主运行时不可用：echarts」——生产构建实测就是这个错。
+ * 源码包产出的作者脚本是 classic（依赖 head 里 classic 注入的 Vue 全局），于是它抢在
+ * 运行时之前跑，报「宿主运行时不可用：echarts」——生产构建实测就是这个错。
  *
- * 判据是「文档里还没有 module 脚本」。Vue 编译器的产物**本来就是** module（它把
- * `var Vue = …` 与挂载代码分成两段，靠 classic 顶层声明把 Vue 落到全局），这种文档
- * 已经满足顺序要求，一个字节都不能动 —— 把它那段 `var Vue` 改成 module，
- * `globalThis.Vue` 就消失，挂载代码立刻报「Vue 运行时未注入」。
+ * 判据是「文档里还没有 module 脚本」。单文件 Vue 编译器的产物**本来就是** module，
+ * 这种文档已经满足顺序要求，一个字节都不能动；旧版自包含产物的 classic `var Vue` 段
+ * 同理不能改（`var Vue` 移进模块作用域后 `globalThis.Vue` 会消失）。
  *
  * 带其它 `type` 的块（`importmap` / `application/json` 数据块等）一律不碰。
  * 只在**生成文档**时改写，落库资产一个字节不动。
@@ -1246,13 +1245,15 @@ function splitScriptBlocks(fragment) {
  *
  * 1. 收敛成图元盒子（`htmlSymbolFragment`）并补上底座样式与调色板变量；
  * 2. 前置**桥接脚本**（`scada.onMessage` / `emit` / `ready`，宿主推读数用）；
- * 3. 追加**宿主运行时**脚本（ECharts 等，由 `data-symbol-runtime` 标记决定）；
+ * 3. 追加**宿主运行时**脚本（Vue / ECharts，由 `data-symbol-runtime` 标记决定）；
+ *    `{ url, module: false }` 走 classic 脚本（Vue 全局构建，早于正文且不触发模块加载），
+ *    其余走 `type="module"`（ECharts 等 ESM 资产）；
  * 4. 在正文末尾补一个 `scada:source-body-ready` 事件：`source-drawable-runtime`
  *    靠它记录「作者脚本插入 DOM 之前」的节点集合，用它判断 Teleport 是否搬了节点。
  *
  * @param {{ html?: unknown, width?: unknown, height?: unknown, palette?: unknown,
  *           buildConfig?: unknown, storageSnapshot?: unknown,
- *           runtimeScripts?: unknown }} input
+ *           runtimeScripts?: Array<string | { url?: unknown, module?: unknown }> }} input
  * @returns {{ document: string, scripts: number, externalScripts: number,
  *             externalScript: boolean, truncated: boolean }}
  */
@@ -1261,9 +1262,12 @@ export function htmlLiveDocument(input) {
   const height = Number(input?.height) > 0 ? Number(input.height) : 128
   const fragment = htmlSymbolFragment(String(input?.html ?? ''), { width, height })
   const live = sanitizeHtmlSymbolLive(fragment)
-  const runtimeScripts = Array.isArray(input?.runtimeScripts)
-    ? input.runtimeScripts.map((url) => String(url)).filter(Boolean)
-    : []
+  const runtimeScripts = (Array.isArray(input?.runtimeScripts) ? input.runtimeScripts : [])
+    .map((entry) => typeof entry === 'string'
+      ? { url: entry, module: true }
+      : { url: String(entry?.url ?? ''), module: entry?.module !== false })
+    .filter((entry) => entry.url)
+  const hasModuleRuntime = runtimeScripts.some((entry) => entry.module)
   // 实时文档的「那张纸」只定几何、**不缩放**：iframe 本身按设计视口开，
   // 缩放由外层元素做（`htmlSymbolLiveViewport`）。这里再带 scale 会缩两次。
   const pageStyle = htmlSymbolPageBaseStyle(fragment)
@@ -1278,8 +1282,18 @@ export function htmlLiveDocument(input) {
   // `Cannot use import statement outside a module`，图元里的 `echarts` 永远「未注入」——
   // 而生产构建恰好是自包含产物，于是成了「dev 红、build 绿」的假象。
   const runtimeTags = runtimeScripts
-    .map((url) => `<script type="module" src="${escapeAttribute(url)}"></script>`)
+    .map((entry) => `<script${entry.module ? ' type="module"' : ''} src="${escapeAttribute(entry.url)}"></script>`)
     .join('')
+  // importmap 必须早于任何 module 脚本：运行时是 ESM（ECharts）时要先把正文里的
+  // importmap 提到 head，否则浏览器按「module 已开始加载」忽略它，Vue 的 `vue` 说明符解析失败。
+  let content = live.html
+  let importMapTags = ''
+  if (hasModuleRuntime) {
+    content = content.replace(/<script\b[^>]*\btype\s*=\s*["']?importmap["']?[^>]*>[\s\S]*?<\/script\s*>/gi, (tag) => {
+      importMapTags += tag
+      return ''
+    })
+  }
   // 有运行时脚本时，正文里的作者脚本也要跟着变成 module。
   //
   // 这是**顺序**要求，不是风格偏好：classic 脚本在解析到它时立刻执行，而 module 脚本
@@ -1290,11 +1304,11 @@ export function htmlLiveDocument(input) {
   // 只改**文档文本**，落库的资产一个字节不动：`content.html.source` 里仍是 `<script>`，
   // 完整性校验（`npm-integrity.mjs` 按字面 `<script>` 抠工厂）不受影响，
   // 也不会因为这次改动让新老资产的保存形态分叉。
-  const body = runtimeScripts.length ? deferAuthorScripts(live.html) : live.html
+  const body = hasModuleRuntime ? deferAuthorScripts(content) : content
   const document =
     `<!doctype html><html><head><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${HTML_LIVE_CSP}">` +
-    `<style>${style}</style>${bridge}${runtimeTags}</head>` +
+    `<style>${style}</style>${bridge}${importMapTags}${runtimeTags}</head>` +
     `<body class="${HTML_SYMBOL_ROOT_CLASS}">${body}<script>document.dispatchEvent(new Event('scada:source-body-ready'));</script></body></html>`
   return {
     document,
@@ -1371,6 +1385,11 @@ export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local
   return (
     `(function(){` +
     `var listeners=[];` +
+    `var paletteVars={body:'--sym-body',outline:'--sym-outline',muted:'--sym-muted',accent:'--sym-accent',accentDim:'--sym-accent-dim',warm:'--sym-warm'};` +
+    `function applyPalette(palette){if(!palette||typeof palette!=='object')return;var targets=[];if(document.body)targets.push(document.body);` +
+    `if(typeof document.querySelectorAll==='function'){var nodes=document.querySelectorAll('.${HTML_SYMBOL_ROOT_CLASS}');for(var index=0;index<nodes.length;index++)if(nodes[index]!==document.body)targets.push(nodes[index])}` +
+    `for(var i=0;i<targets.length;i++){var style=targets[i]&&targets[i].style;if(!style||typeof style.setProperty!=='function')continue;` +
+    `for(var key in paletteVars){var value=palette[key];if(typeof value==='string'&&value)style.setProperty(paletteVars[key],value);else if(typeof style.removeProperty==='function')style.removeProperty(paletteVars[key])}}}` +
     `var scada=window.scada=window.scada||{};` +
     `Object.defineProperty(scada,'buildConfig',{value:Object.freeze(${safeScriptJson(exposedBuildConfig)}),writable:false,configurable:false,enumerable:true});` +
     // 初始快照在作者脚本求值前同步挂到 localStorage/sessionStorage；Storage 对象本身
@@ -1547,6 +1566,7 @@ export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local
     `if(data.kind==='api-result'){var item=pending.get(data.requestId);if(!item)return;pending.delete(data.requestId);clearTimeout(item.timer);if(data.ok){if(data.value instanceof Blob&&typeof data.downloadTicket==='string')downloads.set(data.value,data.downloadTicket);item.resolve(data.value)}else item.reject(new Error(String(data.error||'接口调用失败')));return}` +
     `if(data.kind==='source-config'||data.kind==='source-ack')return;` +
     `scada.latest=data.payload==null?null:data.payload;` +
+    `if(scada.latest)applyPalette(scada.latest.palette);` +
     `for(var i=0;i<listeners.length;i++){try{listeners[i](scada.latest)}catch(e){}}` +
     `});` +
     `})();` + sourceDrawableScript(HTML_LIVE_MESSAGE, HTML_LIVE_REPLY)

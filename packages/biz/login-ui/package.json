@@ -15,6 +15,7 @@
     "./settings": "./frontend/LoginSettings.vue",
     "./preview": "./frontend/LoginPreviewDialog.vue",
     "./messages": "./frontend/messages.ts",
+    "./card": "./frontend/LoginCard.vue",
     "./export": "./frontend/export.mjs",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json",

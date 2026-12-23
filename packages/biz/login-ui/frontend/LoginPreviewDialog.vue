@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/host'
+import { ref } from 'vue'
 import LoginPresentation from './LoginPresentation.vue'
 
 // 预览开关由宿主（设置抽屉）通过 v-model 驱动；弹窗本体归本包，
 // 这样 ui-kit 的 SettingsDrawer 不必 import 功能包（避免 ui-kit ← login-ui 成环）。
 // 配置统一读 settings.login，与设置面板、登录页同源，不额外接 props。
 const visible = defineModel<boolean>({ default: false })
+/** 预览里的多租户开关可切换，用来核对租户编号输入项的显示效果。 */
+const previewMultiTenant = ref(false)
 </script>
 
 <template>
@@ -15,23 +18,25 @@ const visible = defineModel<boolean>({ default: false })
         <p class="login-preview-hint">{{ t('login.previewHint') }}</p>
         <div class="login-preview-surface">
             <LoginPresentation embedded :configuration="settings.login">
-                <ElForm label-position="top" disabled @submit.prevent>
+                <ElForm label-position="top" @submit.prevent>
                     <ElFormItem :label="t('account.username')">
                         <ElInput :placeholder="t('login.previewUsername')" :aria-label="t('account.username')"
-                            size="large" />
+                            size="large" disabled />
                     </ElFormItem>
                     <ElFormItem :label="t('account.password')">
                         <ElInput :placeholder="t('login.previewPassword')" :aria-label="t('account.password')"
-                            type="password" size="large" />
+                            type="password" size="large" disabled />
                     </ElFormItem>
-                    <ElFormItem v-if="settings.login.showTenant" :label="t('account.tenantId')">
+                    <ElCheckbox v-if="settings.login.showTenant" v-model="previewMultiTenant"
+                        class="login-preview-remember">{{ t('account.multiTenant') }}</ElCheckbox>
+                    <ElFormItem v-if="settings.login.showTenant && previewMultiTenant" :label="t('account.tenantId')" required>
                         <ElInput :placeholder="t('login.previewTenant')" :aria-label="t('account.tenantId')"
-                            size="large" />
+                            size="large" disabled />
                     </ElFormItem>
                     <ElCheckbox v-if="settings.login.rememberAccount" class="login-preview-remember">{{
                         t('login.previewRemember')
                         }}</ElCheckbox>
-                    <ElButton type="primary" size="large" class="login-preview-submit">{{
+                    <ElButton type="primary" size="large" class="login-preview-submit" disabled>{{
                         t('account.login')
                         }}</ElButton>
                 </ElForm>

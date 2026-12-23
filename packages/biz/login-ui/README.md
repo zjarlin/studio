@@ -17,6 +17,7 @@
 | `./di`           | `LoginMessagesCompiletimePlugin`，装载时把 `login.*` 词条并入宿主词表 |
 | `./settings`     | `LoginSettings.vue`，可独立使用的编辑器                          |
 | `./preview`      | `LoginPreviewDialog.vue`，可独立使用的预览弹窗                   |
+| `./card`         | `LoginCard.vue`，可复用的登录卡片（账号/密码、可选多租户、通知/页脚插槽） |
 | `./messages`     | `messages.ts`，登录页词条（扁平表，供 `./di` 与下游合并）          |
 | `./export`       | `export.mjs`，把展示配置导出为可复用 JSON（内嵌本地图片）         |
 
@@ -53,7 +54,7 @@ installServiceResolver(createStaticResolver([[HOST_I18N, port]]))
 | `heroTitle`、`heroDescription`、`heroImage` | 欢迎标题、可选说明和配图；留空不占位           |
 | `formTitle`、`formDescription`              | 登录表单的标题和说明                           |
 | `showBrand`、`showHero`                     | 显示应用标识、欢迎区域                         |
-| `showTenant`、`rememberAccount`             | 显示租户输入和记住账号选项                     |
+| `showTenant`、`rememberAccount`             | 提供多租户登录选项（勾选后显示租户编号）和记住账号选项 |
 | `showThemeToggle`                           | 显示主题切换按钮                               |
 | `showFooter`、`footer`                      | 显示独立的登录页脚                             |
 

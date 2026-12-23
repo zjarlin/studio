@@ -25,7 +25,7 @@ export const messages = {
   'login.formDescription': '表单说明',
   'login.components': '显示选项',
   'login.showBrand': '显示应用标识',
-  'login.showTenant': '显示租户输入',
+  'login.showTenant': '提供多租户登录选项',
   'login.rememberAccount': '显示记住账号',
   'login.showThemeToggle': '显示主题切换',
   'login.showFooter': '显示登录页脚',

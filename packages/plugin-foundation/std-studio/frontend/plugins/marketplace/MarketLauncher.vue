@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Grid } from '@element-plus/icons-vue'
 import Market from './Market.vue'
+import ShellIcon from '../layout/ShellIcon.vue'
 
 defineOptions({ name: 'MarketLauncher' })
 
@@ -17,7 +17,7 @@ const open = ref(false)
     :aria-expanded="open"
     @click="open = true"
   >
-    <ElIcon><Grid /></ElIcon>
+    <ShellIcon name="market" />
   </button>
   <ElDialog
     v-model="open"

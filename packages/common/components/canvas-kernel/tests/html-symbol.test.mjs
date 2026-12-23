@@ -33,10 +33,16 @@ function createLiveBridgeHarness({ buildConfig = {}, storageSnapshot = { local: 
   const messages = []
   const listeners = new Map()
   const timers = new Map()
+  const styles = new Map()
+  const styleSetters = []
   let timerSequence = 0
   const parent = {
     ...parentExtra,
     postMessage: value => messages.push(structuredClone(value))
+  }
+  const style = {
+    setProperty: (name, value) => { styles.set(name, value); styleSetters.push([name, value]) },
+    removeProperty: name => { styles.delete(name); styleSetters.push([name, null]) }
   }
   const sandbox = {
     parent,
@@ -51,7 +57,12 @@ function createLiveBridgeHarness({ buildConfig = {}, storageSnapshot = { local: 
     requestAnimationFrame: () => 1,
     cancelAnimationFrame() {},
     addEventListener() {},
-    document: { addEventListener() {}, documentElement: { addEventListener() {} } }
+    document: {
+      addEventListener() {},
+      documentElement: { addEventListener() {} },
+      body: { style },
+      querySelectorAll: () => []
+    }
   }
   sandbox.window = sandbox
   sandbox.addEventListener = () => {}
@@ -66,6 +77,8 @@ function createLiveBridgeHarness({ buildConfig = {}, storageSnapshot = { local: 
     context,
     messages,
     parent,
+    styles,
+    styleSetters,
     run: code => vm.runInContext(code, context),
     dispatch(type, event = {}) {
       for (const listener of listeners.get(type) ?? []) listener(event)
@@ -745,6 +758,50 @@ test('宿主运行时脚本进入 head，作者自己的外链脚本同样保留
   assert.ok(out.document.indexOf(runtime) < out.document.indexOf('untrusted.example'))
   assert.equal(out.externalScripts, 1)
   assert.equal(out.externalScript, true)
+})
+
+test('classic 运行时（Vue 全局构建）留在 head、作者 classic 脚本不升级为 module', () => {
+  const runtime = 'http://127.0.0.1:4173/assets/vue.runtime.global.prod.js'
+  const html = '<div id="symbol-vue-root" data-symbol-runtime="vue"></div><script>Vue.createApp({}).mount("#symbol-vue-root")</script>'
+  const out = htmlLiveDocument({ html, width: 64, height: 64, runtimeScripts: [{ url: runtime, module: false }] })
+  assert.ok(out.document.includes(`<script src="${runtime}"></script>`))
+  assert.equal(out.document.includes(`type="module" src="${runtime}"`), false)
+  // classic 运行时在解析阶段就执行完，作者 classic 脚本不需要也没被改写。
+  assert.ok(out.document.includes('<script>Vue.createApp({}).mount("#symbol-vue-root")</script>'))
+  assert.ok(out.document.indexOf(runtime) < out.document.indexOf('Vue.createApp'))
+})
+
+test('module 运行时存在时，正文里的 importmap 提到 head 且早于任何 module 脚本', () => {
+  const runtime = 'http://127.0.0.1:4173/assets/worker.js'
+  const html =
+    '<div id="symbol-vue-root" data-symbol-runtime="vue echarts"></div>' +
+    '<script type="importmap">{"imports":{"vue":"data:text/javascript,"}}</script>' +
+    '<script type="module">import "vue"</script>'
+  const out = htmlLiveDocument({
+    html,
+    width: 64,
+    height: 64,
+    runtimeScripts: [{ url: 'http://127.0.0.1:4173/assets/vue.js', module: false }, { url: runtime, module: true }]
+  })
+  const importmapAt = out.document.indexOf('<script type="importmap">')
+  const runtimeAt = out.document.indexOf(`<script type="module" src="${runtime}"></script>`)
+  const authorAt = out.document.indexOf('<script type="module">import "vue"</script>')
+  assert.ok(importmapAt !== -1 && runtimeAt !== -1 && authorAt !== -1)
+  assert.ok(importmapAt < runtimeAt && runtimeAt < authorAt)
+  // head 里的 classic Vue 运行时在 importmap 前后都早于正文执行。
+  assert.ok(out.document.indexOf('<script src="http://127.0.0.1:4173/assets/vue.js"></script>') < authorAt)
+})
+
+test('推送 payload.palette 时活体文档直接更新 --sym-* 变量，不重载 iframe', () => {
+  const harness = createLiveBridgeHarness()
+  harness.receive({ payload: { state: 'alarm', palette: { body: '#101010', accent: '#ff0000', accentDim: '#ff000040' } } })
+  assert.equal(harness.styles.get('--sym-body'), '#101010')
+  assert.equal(harness.styles.get('--sym-accent'), '#ff0000')
+  assert.equal(harness.styles.get('--sym-accent-dim'), '#ff000040')
+  // 环境里没有的键由后续 palette 移除，避免旧状态的颜色残留。
+  harness.receive({ payload: { state: 'idle', palette: { body: '#202020' } } })
+  assert.equal(harness.styles.get('--sym-body'), '#202020')
+  assert.equal(harness.styles.has('--sym-accent'), false)
 })
 
 test('注入 module 运行时后，自带 Vue 的源码包脚本同升为 module 以保证执行顺序', () => {

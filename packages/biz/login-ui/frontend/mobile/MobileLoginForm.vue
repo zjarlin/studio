@@ -46,6 +46,8 @@ const readUsername = () => {
 const rememberedUsername = readUsername()
 const credentials = reactive({ username: rememberedUsername, password: '', tenantId: '' })
 const remember = ref(Boolean(rememberedUsername))
+/** 多租户登录是登录框里的可选项：勾选后才显示租户编号并按租户登录。 */
+const multiTenant = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
 const challenge = ref<'local' | 'server' | null>(null)
@@ -86,7 +88,7 @@ const performLogin = async (captchaVerification?: string) => {
         await login({
             username: credentials.username.trim(),
             password: credentials.password,
-            tenantId: props.showTenant ? credentials.tenantId.trim() : undefined,
+            tenantId: props.showTenant && multiTenant.value ? credentials.tenantId.trim() : undefined,
             captchaVerification
         })
         saveUsername()
@@ -127,6 +129,10 @@ const submit = () => {
         )
         return
     }
+    if (props.showTenant && multiTenant.value && !credentials.tenantId.trim()) {
+        errorMessage.value = t('account.tenantIdRequired')
+        return
+    }
     if (serverRequiresProof) {
         challenge.value = 'server'
     } else if (captcha) {
@@ -155,8 +161,12 @@ onBeforeUnmount(() => {
                 <el-input v-model="credentials.password" :aria-label="t('account.password')" type="password"
                     show-password autocomplete="current-password" enterkeyhint="go" placeholder=" " />
             </el-form-item>
-            <el-form-item v-if="showTenant" :label="t('account.tenantId')">
-                <el-input v-model="credentials.tenantId" :aria-label="t('account.tenantId')" autocomplete="off" />
+            <el-checkbox v-if="showTenant" v-model="multiTenant" class="multi-tenant-toggle">
+                {{ t('account.multiTenant') }}
+            </el-checkbox>
+            <el-form-item v-if="showTenant && multiTenant" :label="t('account.tenantId')" required>
+                <el-input v-model="credentials.tenantId" :aria-label="t('account.tenantId')"
+                    autocomplete="organization" enterkeyhint="next" />
             </el-form-item>
             <el-checkbox v-if="rememberAccount" v-model="remember" class="remember-account">
                 {{ t('account.rememberAccount') }}
