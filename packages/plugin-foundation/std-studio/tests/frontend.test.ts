@@ -283,3 +283,18 @@ test('空正文/非 JSON 响应报出来源与状态，不再把 JSON 解析异�
     globalThis.fetch = originalFetch
   }
 })
+
+test('全屏与后台布局复用同一 AdminLayout 实例，切运行态不重挂页面', () => {
+  const shellHost = readFileSync(new URL('../frontend/plugins/layout/ShellHost.vue', import.meta.url), 'utf8')
+  const adminLayout = readFileSync(new URL('../frontend/plugins/layout/AdminLayout.vue', import.meta.url), 'utf8')
+  const shellCss = readFileSync(new URL('../frontend/shell.css', import.meta.url), 'utf8')
+  // 宿主路由在 admin 与 fullscreen 间切换时只改 bare，不再换 RouterView 分支，
+  // 否则插件页面会被卸载重建，进运行态就会重新加载画面工作台。
+  expect(shellHost).toContain('<AdminLayout v-else-if="layout !== \'mobile\'" :bare="layout === \'fullscreen\'" />')
+  expect(shellHost).not.toContain('<RouterView v-else-if="layout === \'fullscreen\'" />')
+  expect(adminLayout).toContain('defineProps<{ bare?: boolean }>()')
+  expect(adminLayout).toContain("'is-bare': props.bare")
+  expect(adminLayout).toContain('v-if="!props.bare && isMobile && mobileMenuOpen"')
+  expect(adminLayout).toContain('v-if="!props.bare"')
+  expect(shellCss).toContain('.studio-shell.is-bare #content')
+})

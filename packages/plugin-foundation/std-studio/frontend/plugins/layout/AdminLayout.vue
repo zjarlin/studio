@@ -29,6 +29,7 @@ const { tabsKey } = service<Session>('std:auth')
 const { pages, slots } = service<Registry>('std:layout')
 const { loader, data, error, refresh } = service<MarketService>('std:market')
 const isMobile = useIsMobile()
+const props = defineProps<{ bare?: boolean }>()
 const mobileMenuOpen = ref(false)
 const pending = computed(() => loader.loading.value || !data.value)
 const views = service<ViewsService>('std:views')
@@ -230,10 +231,10 @@ watch(() => settings.autoHideHeader, () => {
 <template>
   <div
     class="studio-shell flex min-w-0 flex-col h-dvh"
-    :class="{ compact: settings.compact }"
+    :class="{ compact: settings.compact, 'is-bare': props.bare }"
     :data-menu-mode="menuMode"
   >
-    <div v-if="isMobile && mobileMenuOpen" class="flex fixed inset-0 z-50">
+    <div v-if="!props.bare && isMobile && mobileMenuOpen" class="flex fixed inset-0 z-50">
       <ShellSidebar
         :items="menuItems"
         :active-path="route.path"
@@ -257,7 +258,7 @@ watch(() => settings.autoHideHeader, () => {
     </div>
     <div class="flex min-h-0 flex-1">
       <ShellColumnsSidebar
-        v-if="!isMobile && menuMode === 'columns'"
+        v-if="!props.bare && !isMobile && menuMode === 'columns'"
         :items="menuItems"
         :active-path="route.path"
         :collapsed="collapsed"
@@ -274,7 +275,7 @@ watch(() => settings.autoHideHeader, () => {
         </template>
       </ShellColumnsSidebar>
       <ShellSidebar
-        v-else-if="!isMobile && menuMode === 'side'"
+        v-else-if="!props.bare && !isMobile && menuMode === 'side'"
         :items="menuItems"
         :active-path="route.path"
         :collapsed="collapsed"
@@ -290,6 +291,7 @@ watch(() => settings.autoHideHeader, () => {
       </ShellSidebar>
       <div class="flex min-w-0 flex-1 flex-col">
         <div
+          v-if="!props.bare"
           ref="headerDock"
           class="shell-header-dock"
           :class="{
@@ -332,7 +334,7 @@ watch(() => settings.autoHideHeader, () => {
           </div>
         </div>
         <TagsView
-          v-if="settings.showTagsView"
+          v-if="!props.bare && settings.showTagsView"
           :tabs="tabs"
           :pinned-key="home?.path"
           :active-key="route.path"
@@ -343,7 +345,7 @@ watch(() => settings.autoHideHeader, () => {
           @action="handleTabAction"
         />
         <template v-for="[key, entry] in slots" :key="key">
-          <Contribution v-if="entry.slot !== 'header'" :entry="entry" />
+          <Contribution v-if="!props.bare && entry.slot !== 'header'" :entry="entry" />
         </template>
         <main id="content" ref="content" class="min-h-0 flex-1 overflow-auto">
           <ElAlert v-if="error" type="error" :closable="false">
