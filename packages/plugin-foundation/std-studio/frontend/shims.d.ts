@@ -12,3 +12,8 @@ declare const __STD_DEVTOOLS_EDITOR_LINK__:
 declare module '@vue/devtools-core' {
   export const functions: object
 }
+
+declare module 'sortablejs' {
+  const Sortable: unknown
+  export default Sortable
+}

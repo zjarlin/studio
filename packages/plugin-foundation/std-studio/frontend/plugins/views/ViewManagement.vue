@@ -12,8 +12,8 @@ import type { ViewsService } from './index'
 import { openRolePermissionsDialog, openRoleViewsDialog } from './index'
 import { filterViewTree, viewTreeOf, type RoleRef, type ViewTreeNode } from './model'
 
-type LowCodeLike = {
-  listResources?: (query?: { keyword?: string }) => Promise<Array<{ code: string; source: string }>>
+type RuntimeCrudLike = {
+  listResources?: () => Promise<Array<{ code: string; label?: string }>>
   refresh?: () => Promise<void>
 }
 
@@ -66,8 +66,8 @@ const roles = ref<RoleRef[]>([])
 const tree = computed<ViewTreeNode[]>(() =>
   filterViewTree(viewTreeOf(Array.from(registry.pages.values()), views.overrides.value), appliedKeyword.value))
 
-function lowcode(): LowCodeLike | undefined {
-  try { return service<LowCodeLike>('std:lowcode') } catch { return undefined }
+function runtimeCrudService(): RuntimeCrudLike | undefined {
+  try { return service<RuntimeCrudLike>('std:runtime-crud') } catch { return undefined }
 }
 
 function suggestIcons(queryString: string) {
@@ -145,20 +145,21 @@ async function removeView(row: ViewTreeNode) {
   }).then(() => true, () => false)
   if (!confirmed) return
   const code = row.id.startsWith('lc_') ? row.id.slice(3) : ''
-  const low = lowcode()
+  const runtime = runtimeCrudService()
   try {
-    const resource = code && low?.listResources
-      ? (await low.listResources({ keyword: code })).find((item) => item.code === code)
+    const resource = code && runtime?.listResources
+      ? (await runtime.listResources()).find((item) => item.code === code)
       : undefined
-    if (resource?.source === 'lowcode') {
-      const response = await fetch(`/api/lowcode/resources/${encodeURIComponent(code)}`, { method: 'DELETE' })
+    if (resource && code !== 'runtime_resource') {
+      const response = await fetch(`/api/plugins/runtime-crud/runtime_resource/delete?id=${encodeURIComponent(code)}`, { method: 'DELETE' })
       if (!response.ok) {
         const body = await response.json().catch(() => null)
-        throw Error(body?.msg ?? `删除失败（${response.status}）`)
+        const message = typeof body === 'string' ? body : body?.msg
+        throw Error(message ?? `删除失败（${response.status}）`)
       }
       await views.removeOverride(row.id).catch(() => undefined)
       // 元数据删除后重新自举页面，否则侧栏会留着一个取不到数据的空页面。
-      await low?.refresh?.()
+      await runtime?.refresh?.()
       await views.refresh()
       ElMessage.success('视图已删除')
     } else if (views.overrides.value[row.id]) {

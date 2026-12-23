@@ -47,9 +47,9 @@ try {
   check('租户目录', tenantIds.has('default') && tenantIds.has('beibo'), [...tenantIds].join(','))
   if (!await switchTenant('default')) { check('切换到 default', false) } else {
     check('切换到 default', true)
-    const types = await call('/api/lowcode/resources/dict_type/data?pageNo=1&pageSize=1')
+    const types = await call('/api/plugins/runtime-crud/dict_type/page?pageNo=1&pageSize=1')
     check('字典类型数量', Number(types.body?.total) >= 130, String(types.body?.total ?? ''))
-    const items = await call('/api/lowcode/resources/dict_data/data?pageNo=1&pageSize=1')
+    const items = await call('/api/plugins/runtime-crud/dict_data/page?pageNo=1&pageSize=1')
     check('字典数据数量', Number(items.body?.total) >= 700, String(items.body?.total ?? ''))
     const pages = await call('/api/plugins/iot/scada-asset/pages')
     check('首页与系统画面', Array.isArray(pages.body) && pages.body.length >= 10, String(pages.body?.length ?? ''))

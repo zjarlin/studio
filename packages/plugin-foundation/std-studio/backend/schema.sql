@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS studio_agent_pi_config (
     updated_at TEXT NOT NULL
 );
 
+-- 运行期资源登记表：definition 是 Avue 原生 option（JSON 文本），由 system-runtime-crud 消费。
+CREATE TABLE IF NOT EXISTS runtime_resource (
+    code TEXT PRIMARY KEY,
+    definition TEXT NOT NULL
+);
 -- 运行期配置中心表：插件通过 std:db 以幂等方式登记配置项。
 CREATE TABLE IF NOT EXISTS infra_config (
     id BIGINT NOT NULL,

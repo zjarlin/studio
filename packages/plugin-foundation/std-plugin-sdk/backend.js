@@ -19,13 +19,6 @@ export function registerAgentTool(ctx, tool) {
   ctx.effect(() => registry.register(tool))
 }
 
-/** 读取低代码运行时服务；其他插件无需直接依赖低代码插件。 */
-export function lowCodeService(ctx) {
-  const service = ctx.get('std:lowcode')
-  if (!service) throw new Error('缺少 std:lowcode 服务')
-  return service
-}
-
 /** 当前插件向壳注册一个操作日志 tab，生命周期随 Cordis fiber 回收。 */
 export function registerOperationLogSource(ctx, source) {
   const service = operationLogService(ctx)

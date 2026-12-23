@@ -1125,6 +1125,7 @@
         "@deepseek-ai/cordis": "4.1.0",
         "@deepseek-ai/cosmokit": "1.9.0",
         "@earendil-works/pi-coding-agent": "1.10.0",
+        "@smallwei/avue": "3.10.0",
         "@vue/devtools-core": "8.2.1",
         "@vue/devtools-kit": "8.2.1",
         "@vue/devtools-shared": "8.2.1",
@@ -1132,17 +1133,24 @@
         "@zjarlin/database-transfer": "workspace:*",
         "@zjarlin/devtools": "workspace:*",
         "@zjarlin/element-picker": "workspace:*",
+        "@zjarlin/entity-model": "workspace:*",
+        "@zjarlin/http": "workspace:*",
         "@zjarlin/i18n": "workspace:*",
         "@zjarlin/navigation": "workspace:*",
+        "@zjarlin/platform-http-contract": "workspace:*",
         "@zjarlin/plugin-sdk": "workspace:*",
+        "@zjarlin/runtime-crud-ui": "workspace:*",
         "@zjarlin/system-agent-ui": "workspace:*",
         "@zjarlin/system-job": "workspace:*",
-        "@zjarlin/system-lowcode": "workspace:*",
+        "@zjarlin/system-runtime-crud": "workspace:*",
+        "@zjarlin/tgm-ext": "workspace:*",
         "@zjarlin/ui-ports": "workspace:*",
         "deep-chat": "2.5.1",
         "fflate": "0.8.3",
         "lru-cache": "11.6.0",
+        "sortablejs": "1.15.7",
         "vue": "3.5.47",
+        "vue-i18n": "11.4.26",
         "zod": "4.6.7",
       },
       "devDependencies": {
@@ -1396,23 +1404,6 @@
         "typescript": "catalog:tooling",
       },
       "peerDependencies": {
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-    },
-    "packages/system/system-lowcode": {
-      "name": "@zjarlin/system-lowcode",
-      "version": "0.3.0",
-      "dependencies": {
-        "@zjarlin/plugin-sdk": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@element-plus/icons-vue": "catalog:peer",
         "element-plus": "catalog:peer",
         "vue": "catalog:peer",
       },
@@ -2463,8 +2454,6 @@
     "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:packages/system/system-file"],
 
     "@zjarlin/system-job": ["@zjarlin/system-job@workspace:packages/system/system-job"],
-
-    "@zjarlin/system-lowcode": ["@zjarlin/system-lowcode@workspace:packages/system/system-lowcode"],
 
     "@zjarlin/system-message-ui": ["@zjarlin/system-message-ui@workspace:packages/system/system-message"],
 

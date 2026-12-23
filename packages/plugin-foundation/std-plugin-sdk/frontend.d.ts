@@ -139,161 +139,6 @@ export interface PermissionService {
   snapshot(): PermissionSnapshot
 }
 
-/** 人员摘要，供低代码页面和任意插件的人员选择器使用。 */
-export interface DirectoryUser {
-  id: string
-  user: string
-  name?: string
-  tenant: string
-  role?: string
-  enabled?: boolean
-  departmentIds?: readonly string[]
-}
-
-/** 部门摘要；`parentId` 用于前端组装树形结构。 */
-export interface DirectoryDepartment {
-  id: string
-  name: string
-  parentId?: string | null
-  enabled?: boolean
-  sort?: number
-  children?: readonly DirectoryDepartment[]
-}
-
-export type LowCodeRow = Record<string, unknown>
-
-export interface LowCodeColumn {
-  prop: string
-  label?: string
-  type?: string
-  display?: boolean
-  hide?: boolean
-  search?: boolean
-  searchOperator?: string
-  width?: number | string
-  dicData?: readonly { label: string; value: unknown }[]
-  rules?: readonly { required?: boolean; message?: string; trigger?: string }[]
-  storage?: {
-    column?: string
-    type?: string
-    create?: boolean
-    update?: boolean
-    generate?: boolean
-    nullable?: boolean
-    default?: unknown
-    defaultFrom?: string
-  }
-  [key: string]: unknown
-}
-
-export interface LowCodeMenuDefinition {
-  name?: string
-  path?: string
-  parentPath?: string
-  parentName?: string | readonly string[]
-  icon?: string
-  sort?: number
-  order?: number
-  visible?: boolean
-  permission?: string
-  [key: string]: unknown
-}
-
-/** 低代码资源（以及由它自举的页面）的元数据定义。未知字段由插件原样保留。 */
-export interface LowCodeDefinition {
-  code?: string
-  table?: string
-  id?: string
-  tenantColumn?: string
-  kind?: 'crud' | 'tree-table' | string
-  page?: {
-    type?: 'crud' | 'tree-table' | string
-    title?: string
-    readOnly?: boolean
-    tree?: {
-      resource?: string
-      labelProp?: string
-      valueProp?: string
-      parentProp?: string
-      title?: string
-      [key: string]: unknown
-    }
-    table?: {
-      resource?: string
-      linkProp?: string
-      [key: string]: unknown
-    }
-    [key: string]: unknown
-  }
-  menu?: LowCodeMenuDefinition
-  permissions?: {
-    read?: string
-    create?: string
-    update?: string
-    delete?: string
-    [key: string]: unknown
-  }
-  option?: {
-    title?: string
-    rowKey?: string
-    column?: LowCodeColumn[]
-    [key: string]: unknown
-  }
-  [key: string]: unknown
-}
-
-export interface LowCodeResourceSummary {
-  code: string
-  name: string
-  source: 'lowcode' | 'runtime' | 'builtin' | string
-  definition: LowCodeDefinition
-}
-
-export interface LowCodeQuery {
-  pageNo?: number
-  pageSize?: number
-  [key: string]: unknown
-}
-
-export interface LowCodePage<T extends LowCodeRow = LowCodeRow> {
-  total: number
-  list: T[]
-  columns?: readonly LowCodeColumn[]
-}
-
-/** `lowCodeService.get(code)` 返回的资源服务：前端侧直接走会话鉴权过的插件接口。 */
-export interface LowCodeResourceService<T extends LowCodeRow = LowCodeRow> {
-  readonly code: string
-  list(query?: LowCodeQuery): Promise<LowCodePage<T>>
-  get(id: string | number): Promise<T | undefined>
-  create(data: Partial<T> | Record<string, unknown>): Promise<{ id?: unknown } | true>
-  update(data: Partial<T> | Record<string, unknown>): Promise<unknown>
-  remove(id: string | number): Promise<unknown>
-  metadata(): Promise<LowCodeResourceSummary>
-}
-
-/**
- * 低代码运行时服务抽象（`std:lowcode`）。
- *
- * 底座低代码核心包负责实现，其他插件只需要从 SDK 取类型并通过 `lowCodeService(ctx)` 访问，
- * 不需要也不应该直接 import `@zjarlin/system-lowcode`。
- */
-export interface LowCodeService {
-  get<T extends LowCodeRow = LowCodeRow>(code: string): LowCodeResourceService<T>
-  listResources(query?: { keyword?: string; source?: string }): Promise<readonly LowCodeResourceSummary[]>
-  metadata(code: string): Promise<LowCodeResourceSummary | undefined>
-  /** 当前登录态；等价于读取宿主 `std:auth.principal`，但无需依赖宿主实现细节。 */
-  session(): Promise<Principal>
-  /** 本租户人员列表。 */
-  listUsers(query?: { keyword?: string; departmentId?: string }): Promise<readonly DirectoryUser[]>
-  /** 本租户部门列表（扁平数据，按 parentId 可组树）。 */
-  listDepartments(): Promise<readonly DirectoryDepartment[]>
-  /** 指定部门下的成员列表。 */
-  listDepartmentMembers(departmentId: string): Promise<readonly DirectoryUser[]>
-  /** 重新从后端加载元数据并自举页面；元数据保存后由低代码插件调用。 */
-  refresh(): Promise<void>
-}
-
 declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     'std:layout': LayoutService
@@ -302,7 +147,6 @@ declare module '@deepseek-ai/cordis/lib/types/context' {
     'std:devtools': DevToolsService
     'std:auth': AuthService
     'std:permission': PermissionService
-    'std:lowcode': LowCodeService
   }
 }
 
@@ -314,5 +158,3 @@ export declare function registerPageAgent(ctx: Context, options: PageAgentOption
 export declare function auth(ctx: Context): AuthService
 /** 读取宿主 `std:permission` 中性权限能力；未安装权限能力时给出明确错误。 */
 export declare function permissionService(ctx: Context): PermissionService
-/** 读取低代码运行时服务；其他插件无需直接依赖低代码插件。 */
-export declare function lowCodeService(ctx: Context): LowCodeService

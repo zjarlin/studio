@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { defineManifest, definePlugin as defineRootPlugin } from '@zjarlin/plugin-sdk'
-import { auth, lowCodeService as lowCodeFrontend, permissionService, registerPage, registerPageAgent } from '@zjarlin/plugin-sdk/frontend'
-import { definePlugin, http, lowCodeService as lowCodeBackend, OPERATION_LOG_HEADER, OPERATION_LOG_SKIP, operationLogService, recordOperation, registerAgentTool, registerOperationLogSource, skipOperationLog, withOperationLog } from '@zjarlin/plugin-sdk/backend'
+import { auth, permissionService, registerPage, registerPageAgent } from '@zjarlin/plugin-sdk/frontend'
+import { definePlugin, http, OPERATION_LOG_HEADER, OPERATION_LOG_SKIP, operationLogService, recordOperation, registerAgentTool, registerOperationLogSource, skipOperationLog, withOperationLog } from '@zjarlin/plugin-sdk/backend'
 
 const valid = { schemaVersion: 1, hostApi: 1, id: 'std-plugin-example', name: 'Example', publisher: 'example', version: '1.0.0', entry: { backend: 'backend/index.mjs' } }
 const action = { code: 'alert-ack', name: '确认告警', requests: ['POST /iot/alerts/acknowledge'] }
@@ -101,17 +101,12 @@ test('页面与 HTTP 处理器由插件生命周期释放', () => {
 })
 
 test('跨插件服务只通过 SDK 抽象读取，缺失时明确报错', () => {
-  const service = { get: () => ({}), session: async () => ({ user: 'u', tenant: 't' }) }
   const session = { principal: { value: { user: 'u', tenant: 't', role: 'admin' } } }
   const permission = { can: () => true, snapshot: () => ({ permissions: [], roles: [] }) }
-  const values = new Map([['std:lowcode', service], ['std:auth', session], ['std:permission', permission]])
+  const values = new Map([['std:auth', session], ['std:permission', permission]])
   const ctx = { get: name => values.get(name) }
-  expect(lowCodeFrontend(ctx)).toBe(service)
-  expect(lowCodeBackend(ctx)).toBe(service)
   expect(auth(ctx)).toBe(session)
   expect(permissionService(ctx)).toBe(permission)
-  expect(() => lowCodeFrontend({ get: () => undefined })).toThrow('缺少 std:lowcode 服务')
-  expect(() => lowCodeBackend({ get: () => undefined })).toThrow('缺少 std:lowcode 服务')
   expect(() => auth({ get: () => undefined })).toThrow('缺少 std:auth 服务')
   expect(() => permissionService({ get: () => undefined })).toThrow('缺少 std:permission 服务')
 })

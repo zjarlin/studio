@@ -874,6 +874,8 @@ async function remove(row: Row, index: number, done: () => void) {
         })
     } catch { return }
     await controller.remove(row, index, done)
+    // 登记表里删一行 = 注销一个运行期资源：宿主菜单需要跟着重建。
+    window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
 }
 defineExpose({ reload: () => controller.load() })
 </script>

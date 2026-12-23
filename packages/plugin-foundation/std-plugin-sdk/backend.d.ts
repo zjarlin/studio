@@ -67,127 +67,10 @@ export interface AgentToolRegistry {
   list(): readonly AgentTool[]
 }
 
-/** 当前请求登录态的摘要（后端服务层视图）。 */
-export interface SessionInfo {
-  user: string
-  tenant: string
-  role?: string
-  actions?: readonly string[]
-}
-
-/** 人员摘要：兼容 studio_account 的 (tenant, username) 主键。 */
-export interface DirectoryUser {
-  id: string
-  user: string
-  name?: string
-  tenant: string
-  role?: string
-  enabled?: boolean
-  departmentIds?: readonly string[]
-}
-
-/** 部门摘要；插件可用 parentId 自行组树。 */
-export interface DirectoryDepartment {
-  id: string
-  name: string
-  parentId?: string | null
-  enabled?: boolean
-  sort?: number
-}
-
-/** 人员 / 部门 / 登录态只读抽象。低代码插件实现它并通过 `std:lowcode` 暴露。 */
-export interface DirectoryService {
-  session(principal: Principal): SessionInfo | Promise<SessionInfo>
-  listUsers(principal: Principal, query?: { keyword?: string; departmentId?: string }): Promise<readonly DirectoryUser[]>
-  listDepartments(principal: Principal): Promise<readonly DirectoryDepartment[]>
-  listDepartmentMembers(principal: Principal, departmentId: string): Promise<readonly DirectoryUser[]>
-}
-
 /** 宿主已有的只读部门目录服务（旧宿主也可能只提供其中一部分）。 */
 export interface HostDepartmentsService {
   list(tenant: string): Promise<readonly { id: string; name: string }[]>
   memberships(tenant: string, user: string): Promise<readonly string[]>
-}
-
-export type LowCodeRow = Record<string, unknown>
-
-export interface LowCodeColumn {
-  prop: string
-  label?: string
-  type?: string
-  display?: boolean
-  hide?: boolean
-  search?: boolean
-  searchOperator?: string
-  storage?: {
-    column?: string
-    type?: string
-    create?: boolean
-    update?: boolean
-    generate?: boolean
-    nullable?: boolean
-    default?: unknown
-    defaultFrom?: string
-  }
-  rules?: readonly { required?: boolean }[]
-  [key: string]: unknown
-}
-
-export interface LowCodeDefinition {
-  code?: string
-  table?: string
-  id?: string
-  tenantColumn?: string
-  kind?: string
-  page?: Record<string, unknown>
-  menu?: Record<string, unknown>
-  permissions?: Record<string, unknown>
-  option?: { title?: string; rowKey?: string; column?: LowCodeColumn[]; [key: string]: unknown }
-  [key: string]: unknown
-}
-
-export interface LowCodeResourceSummary {
-  code: string
-  name: string
-  source: 'lowcode' | 'runtime' | 'builtin' | string
-  definition: LowCodeDefinition
-}
-
-export interface LowCodeQuery {
-  pageNo?: number
-  pageSize?: number
-  [key: string]: unknown
-}
-
-export interface LowCodePage<T extends LowCodeRow = LowCodeRow> {
-  total: number
-  list: T[]
-  columns?: readonly LowCodeColumn[]
-}
-
-/** 后端资源服务：每个方法显式接收当前请求 principal，杜绝跨租户/越权调用。 */
-export interface LowCodeResourceService<T extends LowCodeRow = LowCodeRow> {
-  readonly code: string
-  list(principal: Principal, query?: LowCodeQuery): Promise<LowCodePage<T>>
-  get(principal: Principal, id: string | number): Promise<T | undefined>
-  create(principal: Principal, data: Partial<T> | Record<string, unknown>): Promise<{ id?: unknown } | true>
-  update(principal: Principal, data: Partial<T> | Record<string, unknown>): Promise<unknown>
-  remove(principal: Principal, id: string | number): Promise<unknown>
-  metadata(principal?: Principal): Promise<LowCodeDefinition>
-}
-
-/**
- * 低代码运行时服务抽象（`std:lowcode`）。
- *
- * 由底座低代码核心包（`@zjarlin/system-lowcode`）实现；其他插件通过 `lowCodeService(ctx)` 或 `ctx.get('std:lowcode')`
- * 使用同一份契约，不需要直接依赖 `@zjarlin/system-lowcode`。
- */
-export interface LowCodeService extends DirectoryService {
-  get<T extends LowCodeRow = LowCodeRow>(code: string): LowCodeResourceService<T>
-  listResources(principal?: Principal): Promise<readonly LowCodeResourceSummary[]>
-  metadata(code: string): Promise<LowCodeDefinition | undefined>
-  /** 元数据变化后刷新（后端当前无需额外动作，保留统一契约）。 */
-  refresh(): Promise<void>
 }
 
 declare module '@deepseek-ai/cordis/lib/types/context' {
@@ -197,7 +80,6 @@ declare module '@deepseek-ai/cordis/lib/types/context' {
     'std:operation-log': OperationLogService
     'std:agent-tools': AgentToolRegistry
     'std:departments': HostDepartmentsService
-    'std:lowcode': LowCodeService
   }
 }
 
@@ -218,6 +100,3 @@ export declare const OPERATION_LOG_SKIP: '-'
 export declare function withOperationLog(response: Response, action: string): Response
 /** 声明这次写请求已由插件自行记录（或实际只读），壳不再自动记录。 */
 export declare function skipOperationLog(response: Response): Response
-
-/** 读取 `std:lowcode` 服务：插件只依赖 SDK 抽象，不直接依赖低代码插件实现。 */
-export declare function lowCodeService(ctx: Context): LowCodeService

@@ -52,7 +52,7 @@ const aliases = new Map(
   }),
 )
 
-/** 低代码 / 视图管理下发的 `ep:*` 图标；与 ViewManagement.vue 的候选表保持同一套。 */
+/** 运行期资源 / 视图管理下发的 `ep:*` 图标；与 ViewManagement.vue 的候选表保持同一套。 */
 const elementIcons = new Map(
   Object.entries({
     'ep:box': Box,

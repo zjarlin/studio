@@ -20,7 +20,8 @@
     "./host-plugin": "./backend/host-plugin.ts",
     "./drivers": "./backend/drivers.ts",
     "./node-connection": "./backend/node-connection.ts",
-    "./sqlite-memory": "./backend/sqlite-memory.ts"
+    "./sqlite-memory": "./backend/sqlite-memory.ts",
+    "./bun-sqlite": "./backend/driver/bun-sqlite.ts"
   },
   "files": [
     "package.json",

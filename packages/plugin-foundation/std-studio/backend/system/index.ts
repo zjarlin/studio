@@ -11,7 +11,7 @@ import { Views } from './views.ts'
 import { MenuCatalogStore } from './menu-catalog.ts'
 import { RolePermissions } from './role-permissions.ts'
 import pages from './pages.json'
-import { createSystemRuntimeCrud } from './runtime-crud.ts'
+import { domainMetadataOf, domainResourceOf } from './domain-resources.ts'
 
 const deny = () => Response.json({code:403,msg:'仅管理员可访问系统管理'},{status:403})
 const unsupported = () => Response.json({code:405,msg:'请求方法不支持'},{status:405})
@@ -30,13 +30,14 @@ export function systemServices(db:HostDatabase, existingAudit?: Audit) {
     const http = ctx.get('std:http') as Pick<PluginRoutes,'register'>
     for (const service of [roles,tenants,audit,organization,pluginRoles,departments,views,menuCatalog,rolePermissions]) { await service.init() }
     ctx.provide('std:departments',departments.directory)
-    ctx.provide('std:runtime-crud',createSystemRuntimeCrud({roles,tenants,audit,organization}))
     for (const kind of Object.keys(pages) as (keyof typeof pages)[]) {
       const resource = pages[kind]
       const base = `/runtime-crud/${resource.code}`
       ctx.effect(() => http.register(`${base}/metadata`,(req,principal) => {
         if (principal.role !== 'admin') { return deny() }
-        return req.method === 'GET' ? Response.json(resource) : unsupported()
+        if (req.method !== 'GET') { return unsupported() }
+        const domain = domainResourceOf(resource.code)
+        return Response.json(domain ? domainMetadataOf(domain) : resource)
       }))
       ctx.effect(() => http.register(`${base}/page`,(req,{role,tenant}) => {
         if (role !== 'admin') { return deny() }

@@ -81,14 +81,14 @@ export function createViewsService(ctx: Context, session?: Session): ViewsServic
     },
     async refresh() {
       await service.load()
-      const lowcode = (ctx as unknown as { get?: (name: string) => unknown }).get?.('std:lowcode') as { refresh?: () => Promise<void> } | undefined
-      if (typeof lowcode?.refresh === 'function') await lowcode.refresh()
+      const runtimeCrud = (ctx as unknown as { get?: (name: string) => unknown }).get?.('std:runtime-crud') as { refresh?: () => Promise<void> } | undefined
+      if (typeof runtimeCrud?.refresh === 'function') await runtimeCrud.refresh()
     },
   }
   return service
 }
 
-/** 从角色管理行按钮或视图管理页打开「视图权限」弹窗（独立挂载，主壳与低代码页面都可调用）。 */
+/** 从角色管理行按钮或视图管理页打开「视图权限」弹窗（独立挂载，主壳与运行期页面都可调用）。 */
 export function openRoleViewsDialog(views: ViewsService, registry: Registry, role: RoleRef, onSaved?: () => void) {
   const mount = document.createElement('div')
   document.body.append(mount)

@@ -26,7 +26,7 @@ export const DEFAULT_OPERATION_LOG_TTL_MS = 30 * DAY
 const builtinSources: readonly Source[] = [
   { id: 'shell', title: '底座操作', icon: 'operation', order: 0 },
   { id: 'login', title: '登录日志', icon: 'key', order: 10 },
-  { id: 'lowcode', title: '低代码工作台', icon: 'menu', order: 100 },
+  { id: 'runtime-crud', title: '运行期资源', icon: 'menu', order: 100 },
 ]
 
 const pagination = z.object({
@@ -75,7 +75,9 @@ function describeOperation(method: string, path: string): { module: string; acti
   if (path === '/api/agent/pi-config') return { module: '页面助手', action: '保存模型配置' }
   const market = /^\/api\/market\/[^/]+\/(install|uninstall|disable|auto-update)$/.exec(path)
   if (market) return { module: '插件市场', action: marketVerbs[market[1]!]! }
-  if (path.startsWith('/api/lowcode/')) return { module: '低代码工作台', action: shellVerbs[method] ?? '执行低代码操作' }
+  if (path.startsWith('/api/plugins/runtime-crud/')) {
+    return { module: '运行期资源', action: shellVerbs[method] ?? '执行运行期资源操作' }
+  }
   const system = /^\/api\/plugins\/system\/(dept|post|tenant|tenant-package|role)\/(create|update|delete)$/.exec(path)
   if (system) return { module: '系统管理', action: `${systemVerbs[system[2]!]}${systemTargets[system[1]!]}` }
   if (path.startsWith('/api/plugins/')) return { module: '插件服务', action: pluginVerbs[method] ?? '执行插件操作' }
@@ -91,7 +93,7 @@ function routeOf(kind: Event, path: string): [string, string] {
   if (path === '/api/check' || path === '/api/upload') { return ['插件市场', path] }
   const market = /^\/api\/market\/[^/]+\/(install|disable|uninstall|auto-update)$/.exec(path)
   if (market) { return ['插件市场', `/api/market/:id/${market[1]}`] }
-  if (path.startsWith('/api/lowcode/')) { return ['低代码工作台', '/api/lowcode/*'] }
+  if (path.startsWith('/api/plugins/runtime-crud/')) { return ['运行期资源', '/api/plugins/runtime-crud/*'] }
   if (/^\/api\/plugins\/system\/(dept|post|tenant|tenant-package|role)\/(create|update|delete)$/.test(path)) {
     return ['系统管理', path]
   }

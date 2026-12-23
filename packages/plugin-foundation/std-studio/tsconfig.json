@@ -8,6 +8,8 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "types": [
       "vite/client",
       "bun"
@@ -18,6 +20,9 @@
       // 会因 package exports 未开放该子路径而失效，`ctx.di` 等增强属性随之丢失。
       "@deepseek-ai/cordis/lib/types/context": [
         "../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
+      ],
+      "@deepseek-ai/cordis": [
+        "../../../node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"
       ],
       "@zjarlin/element-picker/browser": [
         "../std-aio/studio/packages/common/infra-ui/element-picker/frontend/browser.ts"

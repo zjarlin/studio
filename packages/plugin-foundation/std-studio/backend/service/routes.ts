@@ -21,7 +21,7 @@ export function pluginMethodStatus(
   expected: string | readonly string[],
 ) {
   if (method === 'GET') return
-  if (path.startsWith('/api/plugins/') || path.startsWith('/api/lowcode/')) {
+  if (path.startsWith('/api/plugins/')) {
     if (method === 'HEAD') return
     if (!['POST','PUT','PATCH','DELETE'].includes(method)) return 405
   } else if (method !== 'POST' && !(path === '/api/accounts' && method === 'PATCH')
