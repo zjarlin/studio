@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
 import LayoutSettingsFields from '../layout/LayoutSettingsFields.vue'
+import ShellIcon from '../layout/ShellIcon.vue'
 import { contextKey, service } from '../../kernel/registry'
 import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
 import type { Settings } from './model'
@@ -66,7 +66,7 @@ const reset = () => {
 
 <template>
   <button class="icon-button" aria-label="设置中心" title="设置中心" @click="open = true">
-    <ElIcon><Setting /></ElIcon>
+    <ShellIcon name="settings" />
   </button>
   <ElDrawer v-model="open" title="设置中心" size="min(520px, 95vw)" append-to-body>
     <ElTabs v-model="section" class="settings-tabs">

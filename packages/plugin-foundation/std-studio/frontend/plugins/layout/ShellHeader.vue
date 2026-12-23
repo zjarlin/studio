@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, onMounted, onUnmounted } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowUp, Search, FullScreen, User, OfficeBuilding, ChatDotRound } from '@element-plus/icons-vue'
+import { Search, User, OfficeBuilding } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { service, type Registry } from '../../kernel/registry'
 import type { Session } from '../auth'
@@ -10,6 +10,7 @@ import type { NavigationItem } from '@zjarlin/navigation/menu'
 import type { MenuMode } from './menuMode'
 import ShellHeaderBar from './ShellHeaderBar.vue'
 import UserMenu from './UserMenu.vue'
+import ShellIcon from './ShellIcon.vue'
 import Contribution from './Contribution.vue'
 import ShellBrand from './ShellBrand.vue'
 import { flattenShellMenu, type ShellMenuItem } from './menu'
@@ -32,6 +33,11 @@ const settings = service<Settings>('std:settings')
 /** 插件 SDK 注册与壳内助手共用同一份注册表；否则页面工具只写进插件服务，面板永远是空手。 */
 const pageAgentService = service<PageAgentService>('std:page-agent')
 providePageAgent(pageAgentService.registry)
+/** 页面助手顶栏入口的图标：PageAgent 只认一个组件，这里把共用图标表包成无参数组件。 */
+const PageAgentIcon = defineComponent({
+  name: 'ShellPageAgentIcon',
+  setup: () => () => h(ShellIcon, { name: 'agent' }),
+})
 const Accounts = defineAsyncComponent(() => import('../auth/Accounts.vue'))
 const managing = ref(false)
 const switching = ref(false)
@@ -138,12 +144,12 @@ async function toggleFullscreen() {
     </template>
     <template #actions>
       <button class="icon-button" aria-label="搜索页面" title="搜索页面" @click="searching = true">
-        <ElIcon><Search /></ElIcon>
+        <ShellIcon name="search" />
       </button>
       <PageAgent
         placement="header"
         :panel-position="settings.pageAgentPanelPosition"
-        :icon="ChatDotRound"
+        :icon="PageAgentIcon"
         :style="pageAgentPanelStyle"
         :scope-key="route.path"
         :identity-key="pageAgentIdentity"
@@ -160,7 +166,7 @@ async function toggleFullscreen() {
         :title="fullscreen ? '退出全屏' : '全屏'"
         @click="toggleFullscreen"
       >
-        <ElIcon><FullScreen /></ElIcon>
+        <ShellIcon name="fullscreen" />
       </button>
       <UserMenu
         :account-label="account"
@@ -174,7 +180,7 @@ async function toggleFullscreen() {
         title="收起顶部工具条"
         @click="emit('collapseHeader')"
       >
-        <ElIcon><ArrowUp /></ElIcon>
+        <ShellIcon name="collapse" />
       </button>
     </template>
   </ShellHeaderBar>

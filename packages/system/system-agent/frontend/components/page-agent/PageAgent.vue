@@ -1665,6 +1665,9 @@ const Chat = defineComponent({
   gap: 0;
   pointer-events: auto;
   font-size: 14px;
+  /* 顶栏图标属于宿主顶栏：整窗覆盖页面的工作区（如组态编辑器）必须盖住它；
+     独立浮层还要比覆盖层高，所以只让面板自己保留层级。 */
+  z-index: auto;
 }
 /* 顶栏里只放图标位：尺寸/字号取 tokens.css 的 `--top-icon-button-*`，与 .icon-button 同源
    （同一壳里并排，差 1px 就看成错位）；不加边框/阴影/圆角，只保留 hover 底色。
@@ -1672,7 +1675,8 @@ const Chat = defineComponent({
    借宿主类名会变成隐式依赖，删了宿主样式就静默变样。 */
 .page-agent.is-header .page-agent-pill {
   width: var(--top-icon-button-width, 38px);
-  height: var(--top-tool-height, 50px);
+  /* 与 .icon-button 同高（方形），别再取整条顶栏高度：高度不一致时图标会向下错位。 */
+  height: var(--top-icon-button-width, 38px);
   /* 与 .icon-button 一致：工具条变挤时不参与收缩，否则图标位会被压扁。 */
   flex-shrink: 0;
   padding: 0;
@@ -1685,7 +1689,7 @@ const Chat = defineComponent({
   color: var(--el-text-color-regular, #606266);
   background: transparent;
   border: 0;
-  border-radius: 0;
+  border-radius: 6px;
   box-shadow: none;
   transition: background var(--transition-time-02, 0.2s);
 }
@@ -1721,6 +1725,8 @@ const Chat = defineComponent({
   left: 50%;
   right: auto;
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  /* 顶栏入口不再靠整块 aside 的 z-index 顶到最前，面板自己保底。 */
+  z-index: 2000;
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px - env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);

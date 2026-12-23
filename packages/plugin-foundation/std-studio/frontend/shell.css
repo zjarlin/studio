@@ -129,7 +129,8 @@ body {
     /* 共享菜单用 top-tool-height 决定横向菜单高度，必须与顶栏实际高度一致。 */
     --top-tool-height: 40px;
     --top-icon-button-width: 28px;
-    --top-icon-font-size: 16px;
+    /* 顶栏图标已统一为彩色 SVG：18px 与组态工作台工具条图标同尺寸。 */
+    --top-icon-font-size: 18px;
     --layout-header-gap: 12px;
     height: var(--top-tool-height);
     min-height: var(--top-tool-height);

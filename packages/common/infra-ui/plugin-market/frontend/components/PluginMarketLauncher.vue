@@ -59,20 +59,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
       :aria-expanded="open"
       @click="open = true"
     >
-      <svg
-        class="market-launcher-icon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <rect x="4" y="4" width="6.6" height="6.6" rx="1.7" />
-        <rect x="13.4" y="4" width="6.6" height="6.6" rx="1.7" />
-        <rect x="4" y="13.4" width="6.6" height="6.6" rx="1.7" />
-        <rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.7" />
+      <svg class="market-launcher-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="7.6" height="7.6" rx="2" fill="#3B82F6" stroke="#1D4ED8" stroke-width="1" />
+        <rect x="12.9" y="3.5" width="7.6" height="7.6" rx="2" fill="#22C55E" stroke="#15803D" stroke-width="1" />
+        <rect x="3.5" y="12.9" width="7.6" height="7.6" rx="2" fill="#F59E0B" stroke="#C2410C" stroke-width="1" />
+        <rect x="12.9" y="12.9" width="7.6" height="7.6" rx="2" fill="#8B5CF6" stroke="#6D28D9" stroke-width="1" />
+        <path d="M5.6 5.6h2.2M15 5.6h2.2" stroke="#FFFFFF" stroke-width=".9" stroke-linecap="round" opacity=".75" />
       </svg>
     </button>
     <Teleport v-if="visible" to="body">
@@ -127,10 +119,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  /* 与宿主 .icon-button 同为正圆角方钮：高度跟着宽度走，不能撑满整条顶栏。 */
   width: var(--top-icon-button-width, 38px);
-  height: var(--top-tool-height, 50px);
+  height: var(--top-icon-button-width, 38px);
   padding: 0;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--el-text-color-regular, #606266);
   font-size: var(--top-icon-font-size, 18px);

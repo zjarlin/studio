@@ -93,6 +93,8 @@ export interface PageAgentOptions {
 /** 宿主提供的 `std:page-agent` 服务；`registerPageAgent` 用 `ctx.effect()` 托管页面级工具与提示词。 */
 export interface PageAgentService {
   register(options: PageAgentOptions): () => void
+  /** 打开宿主已挂载的页面助手面板；旧宿主可能没有该方法。 */
+  open?(): void
 }
 
 /** 宿主提供的 `std:devtools` 服务（只有 DevTools 实际安装后才存在）。 */
