@@ -18,10 +18,10 @@ export function installSourceDrawable(channel, reply) {
     bodyChanges?.disconnect()
     waiting = false
     if (!['requested-dom', 'reconfigure', 'unmounted'].includes(reason)) failed = true
-    if (root && canvas) {
+    if (root) {
       const focused = document.activeElement
-      while (root.firstChild) document.body.insertBefore(root.firstChild, canvas)
-      canvas.remove()
+      while (root.firstChild) document.body.insertBefore(root.firstChild, root)
+      root.remove()
       if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true })
     }
     canvas = root = context = undefined
@@ -77,15 +77,23 @@ export function installSourceDrawable(channel, reply) {
       return
     }
     canvas.setAttribute('content' in canvas ? 'content' : 'layoutsubtree', 'content' in canvas ? 'drawable' : '')
+    // `div[drawable]` 直接挂在 `body` 下，**不能**塞进 `<canvas>` 当子节点：`<canvas>`
+    // 是替换元素，子节点只是 fallback 内容、不参与布局，`height:100%` 会解析成 0，
+    // 整页（`100vh` 网格）和绝对定位的页面容器就一起塌成 0 高——画布上什么也看不见
+    // （HALOFLUX 这类整页图元在「无原生 drawable」的浏览器回退路径上必现）。
+    // 原生路径靠 `content="drawable"` 把 `root` 画进 canvas；回退路径下 `root` 就是
+    // 普通块，铺满 iframe 视口，几何与原生一致。
     canvas.style.cssText = 'display:block;position:absolute;inset:0;width:100%;height:100%;'
+    document.body.appendChild(canvas)
     root = document.createElement('div')
     root.setAttribute('drawable', '')
-    root.style.cssText = 'position:relative;width:100vw;height:100vh;overflow:hidden;'
+    // 设计视口 → 图元盒子的缩放由外层元素做（iframe 本身按 1440×900 开框）；
+    // 这里用 `100vw` 会把未缩放的视口尺寸带进来，整页被裁成左上角一块。
+    root.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;'
     root.style.background = getComputedStyle(document.body).background
     const focused = document.activeElement
     while (document.body.firstChild) root.appendChild(document.body.firstChild)
-    canvas.appendChild(root)
-    document.body.appendChild(canvas)
+    document.body.appendChild(root)
     if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true })
     active = true
     canvas.addEventListener('paint', paint)
@@ -93,7 +101,7 @@ export function installSourceDrawable(channel, reply) {
     changes.observe(root, { subtree: true, attributes: true, childList: true, characterData: true })
     // Teleport 的锚点归原 target；不搬新节点，回到同一实例的 DOM 渲染。
     bodyChanges = new MutationObserver(() => {
-      if ([...document.body.childNodes].some(node => node !== canvas)) stop('body-teleport')
+      if ([...document.body.childNodes].some(node => node !== canvas && node !== root)) stop('body-teleport')
     })
     bodyChanges.observe(document.body, { childList: true })
     request()
