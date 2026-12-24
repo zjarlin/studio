@@ -44,13 +44,11 @@ export function systemServices(db:HostDatabase, existingAudit?: Audit) {
         if (req.method !== 'GET') { return unsupported() }
         const query = new URL(req.url).searchParams
         switch (kind) {
-          case 'login_log': case 'operate_log': return audit.page(kind,tenant,query)
           case 'dept': case 'post': return organization.page(kind,tenant,query)
           case 'role': return roles.page(query)
           default: return tenants.page(kind,tenant,query)
         }
       }))
-      if (kind === 'login_log' || kind === 'operate_log') { continue }
       for (const [action,method] of Object.entries({create:'POST',update:'PUT',delete:'DELETE'})) {
         ctx.effect(() => http.register(`/system/${kind.replace('_','-')}/${action}`,(req,{role,tenant}) => {
           if (role !== 'admin') { return deny() }

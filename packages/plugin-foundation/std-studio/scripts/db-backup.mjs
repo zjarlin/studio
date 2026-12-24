@@ -2,9 +2,11 @@
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const url = process.env.STD_DATABASE_URL ?? 'sqlite:data/studio.sqlite'
+const xdgDataHome = process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share')
+const url = process.env.STD_DATABASE_URL ?? `sqlite:${join(xdgDataHome, 'std-studio', 'studio.sqlite')}`
 if (!url.startsWith('sqlite:')) {
   console.error('仅支持 SQLite 现场库；PostgreSQL 请使用 pg_dump')
   process.exit(2)

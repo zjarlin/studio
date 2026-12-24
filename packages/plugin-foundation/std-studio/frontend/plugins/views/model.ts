@@ -32,9 +32,16 @@ export function applyViewOverrides(entries: readonly Entry[], overrides: Readonl
     const item = overrides[entry.id]
     if (!item) return entry
     const menu = { ...(entry.menu ?? {}) }
-    if (item.sort !== undefined && item.sort !== null) menu.order = item.sort
-    if (item.hidden !== undefined && item.hidden !== null) menu.hidden = item.hidden
-    if (item.permission !== undefined && item.permission !== null) menu.permission = item.permission
+    if (typeof item.sort === 'number') menu.order = item.sort
+    // `null` 表示「读不到该列」：保留声明值；空串才是「清空权限」。
+    if (typeof item.hidden === 'boolean') menu.hidden = item.hidden
+    if (typeof item.permission === 'string') {
+      const permission = item.permission.trim()
+      if (permission) menu.permission = permission
+      else delete menu.permission
+    } else if (item.permission === null) {
+      delete menu.permission
+    }
     return {
       ...entry,
       ...(item.name !== undefined && item.name !== null && item.name.trim() !== '' ? { title: item.name } : {}),

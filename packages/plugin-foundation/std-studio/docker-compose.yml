@@ -14,7 +14,7 @@ services:
       STD_ANONYMOUS_TENANT: ${STD_ANONYMOUS_TENANT:-default}
     ports: ['${BIND_IP:?}:${PORT:?}:3000']
     volumes:
-      - ./data:/app/data
+      - ${STD_STUDIO_DATA_DIR:-../xdg-data/std-studio}:/home/std-studio/.local/share/std-studio
     healthcheck:
       test: ['CMD','bun','-e',"if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)"]
       interval: 20s

@@ -76,14 +76,26 @@ function createSession() {
     const result = await request('session/tenant', JSON.stringify({ tenant }))
     principal.value = identity.parse(result)
   }
-  return { principal, ready, isAdmin, tabsKey, login, logout, switchTenant, request, component: Login }
+  async function refreshSession() {
+    try {
+      principal.value = identity.optional().parse(await request('session'))
+    } catch {
+      principal.value = undefined
+    }
+  }
+  return { principal, ready, isAdmin, tabsKey, login, logout, switchTenant, refreshSession, request, component: Login }
 }
 export type Session = ReturnType<typeof createSession>
 export default {
   name: 'auth',
   async apply(ctx: Context) {
     const session = createSession()
-    session.principal.value = identity.optional().parse(await session.request('session'))
+    try {
+      session.principal.value = identity.optional().parse(await session.request('session'))
+    } catch (error) {
+      // runtime 包会关闭匿名回退：未登录时让登录页承担 401，而不是把登录页整棵打崩。
+      session.principal.value = undefined
+    }
     ctx.provide('std:auth', session)
     ctx.effect(() => installHostPorts(session))
   },

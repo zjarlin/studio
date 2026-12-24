@@ -9,3 +9,5 @@ export declare function openDatabase(url: string, runtime: {
   bunSqliteDriver: { connect(options: {location: string}): unknown }
   bindSqlPlaceholders: Function
 }): Promise<HostDatabase>
+/** 打开一个只读的 SQLite 资源库；表已存在，不做迁移。 */
+export declare function openSqlite(path: string): Promise<HostDatabase>

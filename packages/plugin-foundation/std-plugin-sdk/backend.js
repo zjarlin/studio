@@ -6,6 +6,13 @@ export function db(ctx) {
   return database
 }
 
+/** 取宿主给该插件准备的独立数据库；没配置返回 undefined。 */
+export function pluginDb(ctx, pluginId) {
+  const service = ctx.get('std:plugin-db')
+  if (!service) return undefined
+  return service.database(pluginId)
+}
+
 export function http(ctx, path, handler) {
   const server = ctx.get('std:http')
   if (!server) throw new Error('缺少 std:http 服务')

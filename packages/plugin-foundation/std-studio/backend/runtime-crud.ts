@@ -6,7 +6,7 @@ import { RuntimeCrud, type RuntimeCrudApi } from '@zjarlin/system-runtime-crud/b
 import { Db, modelOfDescriptor, registerDescriptors } from '@zjarlin/tgm-ext/backend'
 import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
 import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
-import { domainResources } from './system/domain-resources.ts'
+import { LOG_RESOURCE_CODES, domainResources } from './system/domain-resources.ts'
 
 /**
  * 壳侧的运行期资源登记。
@@ -65,12 +65,15 @@ export const REGISTRY_RESOURCE = {
  */
 async function migrateLegacyLowcode(db: HostDatabase): Promise<void> {
   const domainCodes = new Set(domainResources.map(item => item.code))
+  const logCodes = new Set(LOG_RESOURCE_CODES)
   let rows: Array<{ code: string; definition: string }> = []
   try {
     rows = await db.query<{ code: string; definition: string }>(
       'SELECT code,definition FROM std_lowcode_resource ORDER BY code')
   } catch { /* 新库没有旧表 */ }
   for (const row of rows) {
+    // 日志只走 operation-log 一个入口：旧登记行不再搬进 runtime_resource，已有的一并清掉。
+    if (logCodes.has(row.code)) continue
     const definition = domainCodes.has(row.code) ? '{}' : row.definition
     await db.query(
       'INSERT INTO runtime_resource(code,definition) VALUES(?,?) ON CONFLICT(code) DO NOTHING',
@@ -86,6 +89,9 @@ export async function seedRuntimeRegistry(db: HostDatabase): Promise<void> {
     ['runtime_resource', JSON.stringify(REGISTRY_RESOURCE)],
   )
   await migrateLegacyLowcode(db)
+  for (const code of LOG_RESOURCE_CODES) {
+    await db.query('DELETE FROM runtime_resource WHERE code=?', [code])
+  }
   for (const item of domainResources) {
     await db.query(
       'INSERT INTO runtime_resource(code,definition) VALUES(?,?) ON CONFLICT(code) DO NOTHING',
@@ -234,8 +240,11 @@ export function createRuntimeCrudHttpHandler(options: ShellRuntimeCrudOptions) {
         const [head] = segments
         if (head === 'resources' && request.method === 'GET') {
           const entries = await runtime.resources(context) as Array<{ code: string }>
-          const known = new Set(entries.map(item => item.code))
+          // 日志只走 operation-log 一个入口：登记表里历史留下的 `system_*_log` 行不再露出。
+          const logCodes = new Set(LOG_RESOURCE_CODES)
+          const visible = entries.filter(item => !logCodes.has(item.code))
           const registered = new Set(await options.registeredCodes?.() ?? [])
+          const known = new Set(visible.map(item => item.code))
           const domain = principal.role === 'admin'
             ? domainResources
               .filter(item => !known.has(item.code) && registered.has(item.code))
@@ -246,7 +255,7 @@ export function createRuntimeCrudHttpHandler(options: ShellRuntimeCrudOptions) {
                 metadataEditable: false,
               }))
             : []
-          return json([...entries, ...domain])
+          return json([...visible, ...domain])
         }
         if (head === 'tables' && request.method === 'GET') {
           return json(await runtime.registrableTables(context))

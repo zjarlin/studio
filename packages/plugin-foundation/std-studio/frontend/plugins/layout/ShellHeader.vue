@@ -24,7 +24,7 @@ const props = defineProps<{
   showBreadcrumb: boolean
   isMobile: boolean
 }>()
-const emit = defineEmits<{ toggleMenu: []; collapseHeader: [] }>()
+const emit = defineEmits<{ toggleMenu: []; collapseHeader: []; contextmenu: [item: NavigationItem, event: MouseEvent] }>()
 const route = useRoute()
 const router = useRouter()
 const { slots } = service<Registry>('std:layout')
@@ -144,6 +144,7 @@ async function toggleFullscreen() {
     :icon-for="iconFor"
     @toggle-menu="emit('toggleMenu')"
     @select="selectMenu"
+    @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"
   >
     <template #brand="{ collapsed: brandCollapsed }">
       <ShellBrand :collapsed="brandCollapsed" />

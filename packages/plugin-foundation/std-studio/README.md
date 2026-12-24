@@ -60,7 +60,7 @@ SQLite 现场库用 `bun run db:backup` 生成一致性快照（`VACUUM INTO`，
 
 每次 MR 和 main 提交若涉及 `packages/**`、根依赖或 CI 配置，根目录 `.gitlab-ci.yml` 会执行类型检查、单测、生产构建和无网络启动验证（`verify` 用仓根 `bun.lock`，镜像里那两层 `bun install` 用本目录自己的 `bun.lock`；两份锁的判据与漂移排查见 `docs/agents/bun-in-studio.md`）；CI 产物为 `std-studio/dist`。main 验证通过后，`deploy:std-studio` 会在带 `std-aio` 标签的 252 专用 runner 上按当前提交构建本地镜像，改写 Compose 部署目录的 `.env` 并执行 `docker compose up -d --wait`，随后用 `/api/about` 校验 commit；构建、启动或版本校验失败都会恢复旧镜像。该 runner 需要挂载宿主 `docker.sock`，并把 Compose 部署目录挂到容器内的同一路径。tag 流水线的部署为手动触发。Compose 部署目录下放 `docker-compose.yml`、权限 0600 的 `.env`，建立 `data/`（归 UID 1000），`.env` 中的 `STUDIO_IMAGE` 保存当前镜像标签。升级前使用 SQLite 在线备份或停机后备份整个 data 目录。
 
-配置 BIND_IP、PORT、ADMIN_PASSWORD（至少 8 字符），STD_DATABASE_URL 选择 sqlite:data/studio.sqlite（默认）或 postgresql://user:password@host:5432/database。切换连接不会跨库搬运数据。原 SQLite 首次启动在事务中校验并转换 Base64 归档，升级前备份并预留临时空间；回退旧镜像须同时还原旧库。只读容器须允许写入 /tmp。SAFE_MODE=1 禁止执行、安装和上传，允许卸载。
+配置 BIND_IP、PORT、ADMIN_PASSWORD（至少 8 字符），STD_DATABASE_URL 选择 SQLite 或 postgresql://user:password@host:5432/database；SQLite 缺省为 XDG 数据目录 `$XDG_DATA_HOME/std-studio/studio.sqlite`（`XDG_DATA_HOME` 未设时为 `~/.local/share/std-studio/studio.sqlite`），素材库 `STD_RESOURCE_DATABASE` 缺省同目录 `scada-resource.sqlite`。数据目录由 Compose 挂载 `../xdg-data/std-studio:/home/std-studio/.local/share/std-studio`（可用 `STD_STUDIO_DATA_DIR` 覆盖），不放进源码目录；启动时旧 `data/studio.sqlite` 会自动复制到 XDG 目录，确认后删除旧文件。切换连接不会跨库搬运数据。原 SQLite 首次启动在事务中校验并转换 Base64 归档，升级前备份并预留临时空间；回退旧镜像须同时还原旧库。只读容器须允许写入 /tmp。SAFE_MODE=1 禁止执行、安装和上传，允许卸载。
 
 ### PostgreSQL 三插件异库恢复演练
 
@@ -77,8 +77,9 @@ STD_TEST_PG_CONTAINER=pg bun run test:plugin-roles "$IOT_FILE" "$SCADA_FILE" "$M
 升级前记录 `docker inspect std-studio --format '{{.Image}}'` 返回的完整本地镜像 ID，保留对应镜像和受保护的部署配置。在部署目录中为默认数据库建立一致性快照，快照路径须为新的文件名：
 
 ```bash
-SNAPSHOT="data/pre-upgrade-$(date +%s).sqlite"
-bun -e 'import {Database} from "bun:sqlite"; process.umask(0o077); const db=new Database("data/studio.sqlite",{readonly:true}); db.run("VACUUM INTO ?",[process.argv[1]]); db.close()' "$SNAPSHOT"
+DATA_DIR="${STD_STUDIO_DATA_DIR:-../xdg-data/std-studio}"
+SNAPSHOT="$DATA_DIR/pre-upgrade-$(date +%s).sqlite"
+bun -e 'import {Database} from "bun:sqlite"; process.umask(0o077); const db=new Database(process.argv[2],{readonly:true}); db.run("VACUUM INTO ?",[process.argv[1]]); db.close()' "$SNAPSHOT" "$DATA_DIR/studio.sqlite"
 sha256sum "$SNAPSHOT"
 ```
 

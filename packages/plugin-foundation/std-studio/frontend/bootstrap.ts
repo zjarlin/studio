@@ -31,6 +31,11 @@ export async function mountStudio(root: Context, devToolsReady?: Promise<unknown
   for (const plugin of [auth, router, layout, operationLog, views, menuCatalog, pageAgent, runtimeCrud, settings, theme, marketplace]) {
     await root.plugin(plugin)
   }
+  // 屏蔽浏览器原生右键菜单（返回/重新加载/翻译/检查等）：window 捕获阶段统一 preventDefault，
+  // 子组件 @contextmenu.prevent 仍收到事件弹自绘菜单，没被处理的一律不弹系统菜单。
+  const onContextMenu = (event: MouseEvent) => event.preventDefault()
+  window.addEventListener('contextmenu', onContextMenu, { capture: true })
+  root.effect(() => () => window.removeEventListener('contextmenu', onContextMenu, { capture: true }))
   const navigation = root.get('std:router')!
   const app = createApp(App).provide(contextKey, root).use(navigation).use(ElementPlus, { locale: zhCN })
   await navigation.isReady()

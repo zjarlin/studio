@@ -49,10 +49,13 @@ test('底座快照校验、保留份数与恢复保护', () => {
     expect(run('scripts/db-restore.mjs', [kept.path, '--to', restored], env).exitCode).toBe(1)
     expect(run('scripts/db-restore.mjs', [kept.path, '--to', restored, '--force'], env).exitCode).toBe(0)
     const owned = run('scripts/db-restore.mjs', [kept.path, '--to', restored, '--force'], { ...env, STD_DB_OWNER: '1000:1000' })
-    expect(owned.exitCode).toBe(0)
-    const stat = statSync(restored)
-    expect([stat.uid, stat.gid]).toEqual([1000, 1000])
-    expect(stat.mode & 0o777).toBe(0o660)
+    // 非 root 的 macOS 本机无法 chown 到 1000；root 环境（CI 容器）才校验所有者。
+    if (process.getuid?.() === 0) {
+      expect(owned.exitCode).toBe(0)
+      const stat = statSync(restored)
+      expect([stat.uid, stat.gid]).toEqual([1000, 1000])
+      expect(stat.mode & 0o777).toBe(0o660)
+    }
 
     const plain = join(dir, 'plain.sqlite')
     new Database(plain).close()

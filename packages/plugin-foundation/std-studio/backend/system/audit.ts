@@ -297,18 +297,6 @@ export class Audit {
     await this.db.query('DELETE FROM studio_audit WHERE expires_at<=?', [now])
   }
 
-  async page(kind: 'login_log' | 'operate_log', tenant: string, query: URLSearchParams): Promise<Response> {
-    const source = kind === 'operate_log' ? query.get('source')?.trim() : undefined
-    const where = ['tenant=?', kind === 'login_log' ? "kind IN ('login','logout')" : "kind='operation'"]
-    const values: (string | number)[] = [tenant]
-    if (source) {
-      if (!sourceId.test(source)) return Response.json({ code: 400, msg: '操作日志来源标识不合法' }, { status: 400 })
-      where.push('source=?')
-      values.push(source)
-    }
-    return this.pageWhere(where, values, query)
-  }
-
   async pageSource(source: string, tenant: string, query: URLSearchParams): Promise<Response> {
     if (!sourceId.test(source)) return Response.json({ code: 400, msg: '操作日志来源标识不合法' }, { status: 400 })
     const values: (string | number)[] = [tenant]

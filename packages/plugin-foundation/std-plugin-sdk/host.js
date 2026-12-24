@@ -21,3 +21,15 @@ export async function openDatabase(url, runtime) {
     throw error
   }
 }
+
+/** 没有 tgm-ext 运行包时直接打开 SQLite 资源库；只依赖标准 SQL，读取时按需懒加载。 */
+export async function openSqlite(path) {
+  const { Database } = await import('bun:sqlite')
+  const sqlite = new Database(path, { readonly: true })
+  const query = async (sql, values = []) => sqlite.query(sql).all(...values)
+  return {
+    dialect: 'sqlite', query,
+    transaction: fn => sqlite.transaction(() => fn({ query }))(),
+    close: async () => { sqlite.close() },
+  }
+}

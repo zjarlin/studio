@@ -22,10 +22,14 @@ watchEffect(() => {
 })
 
 const anonymousAvailable = computed(() => auth.principal.value?.anonymous === true)
+function currentRouteTarget(): string {
+  const raw = route.fullPath
+  return raw.startsWith('/') && raw !== '/login' ? raw : '/'
+}
 function redirectTarget(): string {
   const raw = route.query.redirect
   const redirect = Array.isArray(raw) ? raw[0] : raw
-  return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && !/[\\\u0000-\u0020]/.test(redirect) ? redirect : '/'
+  return typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//') && !/[\\\u0000-\u0020]/.test(redirect) ? redirect : currentRouteTarget()
 }
 function continueAnonymous() {
   void router.replace(redirectTarget())

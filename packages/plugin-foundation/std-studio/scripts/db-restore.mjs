@@ -1,13 +1,15 @@
 // 从已验证快照恢复 SQLite 底座。必须在底座停止时执行；默认不覆盖已有目标。
 import { Database } from 'bun:sqlite'
 import { chmodSync, chownSync, copyFileSync, existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 
 const args = process.argv.slice(2)
 const backup = args.find(arg => !arg.startsWith('--'))
 const force = args.includes('--force')
 const toIndex = args.indexOf('--to')
-const url = process.env.STD_DATABASE_URL ?? 'sqlite:data/studio.sqlite'
+const xdgDataHome = process.env.XDG_DATA_HOME?.trim() || join(homedir(), '.local', 'share')
+const url = process.env.STD_DATABASE_URL ?? `sqlite:${join(xdgDataHome, 'std-studio', 'studio.sqlite')}`
 if (!backup) { console.error('用法：bun run db:restore <备份文件> [--to 目标路径] [--force]'); process.exit(2) }
 if (!url.startsWith('sqlite:')) { console.error('仅支持 SQLite；PostgreSQL 请使用 pg_restore'); process.exit(2) }
 const target = resolve(toIndex >= 0 ? args[toIndex + 1] ?? '' : url.slice(7))

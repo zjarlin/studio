@@ -24,9 +24,12 @@ ENV STD_BUILD_COMMIT=$STD_BUILD_COMMIT \
 WORKDIR /src/studio/packages/plugin-foundation/std-studio
 COPY package.json bun.lock ./
 COPY --from=studio-packages . /src/studio/packages
+ENV HOME=/home/std-studio
 RUN bun install --production --filter std-studio --frozen-lockfile --ignore-scripts \
-  && mkdir -p data \
-  && chown 1000:1000 data
+  && mkdir -p /home/std-studio/.local/share/std-studio \
+  && echo 'std-studio:x:1000:1000:std-studio:/home/std-studio:/usr/sbin/nologin' >> /etc/passwd \
+  && echo 'std-studio:x:1000:' >> /etc/group \
+  && chown -R 1000:1000 /home/std-studio
 COPY backend backend
 COPY shared shared
 COPY --from=build /src/studio/packages/plugin-foundation/std-studio/dist dist

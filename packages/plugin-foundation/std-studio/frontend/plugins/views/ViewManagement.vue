@@ -129,7 +129,7 @@ async function saveEdit() {
       icon: form.value.icon.trim() || null,
       sort: Number.isFinite(Number(form.value.sort)) ? Number(form.value.sort) : 0,
       hidden: !form.value.visible,
-      permission: form.value.permission.trim() || null,
+      permission: form.value.permission.trim() || '',
     })
     ElMessage.success('视图已更新')
     editing.value = undefined

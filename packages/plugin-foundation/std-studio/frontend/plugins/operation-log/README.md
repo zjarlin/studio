@@ -1,6 +1,6 @@
 # 操作日志
 
-壳内统一操作日志页，路由为 `/system/log/operate-log-page`。页面从
+壳内统一操作日志页，路由为 `/system/operate-log-page`。页面从
 `/api/operation-logs/sources` 读取可用分类，并按插件 id 分 tab 查询，不再为每个插件复制一套日志页。
 
 - 内置分类：登录日志、底座操作。

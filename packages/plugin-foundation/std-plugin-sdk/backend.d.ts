@@ -76,6 +76,8 @@ export interface HostDepartmentsService {
 declare module '@deepseek-ai/cordis/lib/types/context' {
   interface Context {
     'std:db': Database
+    /** 按插件标识打开的独立数据库（例如资源库）；宿主没给该插件配库时不存在。 */
+    'std:plugin-db': PluginDatabaseService
     'std:http': HttpService
     'std:operation-log': OperationLogService
     'std:agent-tools': AgentToolRegistry
@@ -84,6 +86,12 @@ declare module '@deepseek-ai/cordis/lib/types/context' {
 }
 
 export declare function db(ctx: Context): Database
+
+/** 宿主按插件标识提供的独立数据库；未配置该插件的库时返回 undefined。 */
+export interface PluginDatabaseService {
+  database(pluginId: string): Database | undefined
+}
+export declare function pluginDb(ctx: Context, pluginId: string): Database | undefined
 export declare function http(ctx: Context, path: string, handler: HttpHandler): void
 export declare function registerAgentTool(ctx: Context, tool: AgentTool): void
 export declare function registerOperationLogSource(ctx: Context, source: OperationLogSource): void

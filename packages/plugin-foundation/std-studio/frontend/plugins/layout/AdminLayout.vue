@@ -15,9 +15,13 @@ import type { MarketService } from '../marketplace'
 import ShellBrand from './ShellBrand.vue'
 import ShellHeader from './ShellHeader.vue'
 import TagsView from './TagsView.vue'
+import MenuTreeEditor from './MenuTreeEditor.vue'
 import { usePageTabs } from './usePageTabs.ts'
 import Contribution from './Contribution.vue'
+import type { NavigationItem } from '@zjarlin/navigation/menu'
 import { buildShellMenu, shellMenuPages, shellNavigationItems } from './menu'
+import type { MenuTreeNode } from './menu-admin'
+import { menuTreeOf } from './menu-admin'
 import { iconFor, t } from './menuIcons'
 import { applyViewOverrides, filterViewPermissions } from '../views/model'
 import type { ViewsService } from '../views'
@@ -33,21 +37,25 @@ const props = defineProps<{ bare?: boolean }>()
 const mobileMenuOpen = ref(false)
 const pending = computed(() => loader.loading.value || !data.value)
 const views = service<ViewsService>('std:views')
+const runtimeMode = computed(() => route.query.mode === 'run')
+const menuEditor = ref<{ open: (node: MenuTreeNode) => void }>()
+const session = service<Session>('std:auth')
 const effectivePages = computed(() => filterViewPermissions(
   applyViewOverrides(Array.from(pages.values()), views.overrides.value),
   views.permissions.value,
 ))
+const visiblePages = computed(() => runtimeMode.value ? effectivePages.value.filter((page) => page.id === 'scada' || page.id === 'scada-startup') : effectivePages.value)
 const allPages = computed(() =>
-  effectivePages.value
+  visiblePages.value
     .filter((page) => page.slot === undefined)
     .map((page) => ({ page, path: resolvePagePath(page), title: page.title, icon: page.icon || 'page' })),
 )
-const menu = computed(() => shellMenuPages(effectivePages.value).map((page) => ({
+const menu = computed(() => shellMenuPages(visiblePages.value).map((page) => ({
   path: page.path,
   title: page.title,
   icon: page.icon || 'page',
 })))
-const navigation = computed(() => buildShellMenu(effectivePages.value))
+const navigation = computed(() => buildShellMenu(visiblePages.value))
 const menuItems = computed(() => shellNavigationItems(navigation.value))
 const menuMode = computed(() => menuModeForViewport(settings.menuMode, isMobile.value))
 const collapsed = computed(() => settings.collapsed && !isMobile.value)
@@ -180,6 +188,57 @@ function expandColumns() {
   settings.collapsed = false
 }
 
+/** 菜单右键：有管理权限时弹编辑层并接管默认菜单，否则放行（壳会显示浏览器原生菜单）。 */
+function openMenuContext(item: NavigationItem, event: MouseEvent): void {
+  if (!session.isAdmin.value && !(session.principal.value?.permissions ?? []).includes('system:menu:update')) {
+    return
+  }
+  const node = menuNodeOf(item)
+  if (!node) return
+  event.preventDefault()
+  menuEditor.value?.open(node)
+}
+
+/** 右键命中的导航项 → 菜单树节点；目录本身没有实体身份，取第一个可编辑子项。 */
+function menuNodeOf(item: NavigationItem): MenuTreeNode | undefined {
+  const tree = menuTreeOf(Array.from(pages.values()), views.overrides.value)
+  const findLeaf = (nodes: readonly MenuTreeNode[], id: string): MenuTreeNode | undefined => {
+    for (const node of nodes) {
+      if (node.key === id) return node
+      if (node.children?.length) {
+        const found = findLeaf(node.children, id)
+        if (found) return found
+      }
+    }
+    return undefined
+  }
+  const self = findLeaf(tree, item.id)
+  if (self && !self.directory) return self
+  // 目录节点：落到树里的同名分组，取其第一个叶子节点。
+  const firstEditable = (nodes: readonly MenuTreeNode[]): MenuTreeNode | undefined => {
+    for (const node of nodes) {
+      if (!node.directory) return node
+      const first = node.children?.length ? firstEditable(node.children) : undefined
+      if (first) return first
+    }
+    return undefined
+  }
+  const walk = (nodes: readonly MenuTreeNode[]): MenuTreeNode | undefined => {
+    for (const node of nodes) {
+      if (node.directory && node.label === item.label) {
+        const first = firstEditable(node.children ?? [])
+        if (first) return first
+      }
+      if (node.children?.length) {
+        const found = walk(node.children)
+        if (found) return found
+      }
+    }
+    return undefined
+  }
+  return walk(tree)
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     closeMobileMenu()
@@ -244,6 +303,7 @@ watch(() => settings.autoHideHeader, () => {
         navigation-label="工作台导航"
         :icon-for="iconFor"
         @select="selectPage"
+        @contextmenu="openMenuContext"
       >
         <template #brand="{ collapsed: brandCollapsed }">
           <ShellBrand :collapsed="brandCollapsed" />
@@ -269,6 +329,7 @@ watch(() => settings.autoHideHeader, () => {
         :icon-for="iconFor"
         @select="selectPage"
         @expand="expandColumns"
+        @contextmenu="openMenuContext"
       >
         <template #brand="{ collapsed: brandCollapsed }">
           <ShellBrand :collapsed="brandCollapsed" />
@@ -284,6 +345,7 @@ watch(() => settings.autoHideHeader, () => {
         navigation-label="工作台导航"
         :icon-for="iconFor"
         @select="selectPage"
+        @contextmenu="openMenuContext"
       >
         <template #brand="{ collapsed: brandCollapsed }">
           <ShellBrand :collapsed="brandCollapsed" />
@@ -330,6 +392,7 @@ watch(() => settings.autoHideHeader, () => {
               :is-mobile="isMobile"
               @toggle-menu="toggleMenu"
               @collapse-header="collapseHeader"
+              @contextmenu="openMenuContext"
             />
           </div>
         </div>
@@ -359,5 +422,11 @@ watch(() => settings.autoHideHeader, () => {
         </main>
       </div>
     </div>
+    <MenuTreeEditor
+      ref="menuEditor"
+      :entries="Array.from(pages.values())"
+      :views="views"
+      :on-saved="views.refresh"
+    />
   </div>
 </template>

@@ -1,23 +1,28 @@
 import pages from './pages.json'
 
-type PageKind = keyof typeof pages
-
 /**
  * 系统域（领域服务支撑）的运行期资源。
  *
  * 页面定义沿用 `pages.json` 的 Avue option（写侧走 `option.writePath` 指向领域端点），
  * 数据由壳的系统服务提供 —— 这些表不在 `runtime_resource` 里，也没有表名。
  * 菜单是本壳的统一入口；`runtime_resource` 里若有同名有效登记，则由登记自己的 menu 优先。
+ *
+ * 登录日志 / 操作日志不在这里：它们不是领域资源，也没有 CRUD 页面。
+ * 壳内唯一的日志入口是 `frontend/plugins/operation-log` 的「日志管理」页，
+ * 按分类 tab 查 `/api/operation-logs/*`（`/runtime-crud` 那条路已删除）。
  */
+export type PageKind = keyof typeof pages
+
 const menus: Readonly<Record<PageKind, Record<string, unknown>>> = {
   dept: { name: '部门管理', path: 'dept', parentPath: '/system', icon: 'user', sort: 10, visible: true },
   role: { name: '角色管理', path: 'role', parentPath: '/system', icon: 'user', sort: 20, visible: true },
   post: { name: '岗位管理', path: 'post', parentPath: '/system', icon: 'postcard', sort: 30, visible: true },
   tenant: { name: '租户管理', path: 'tenant', parentPath: '/system', icon: 'office-building', sort: 40, visible: true },
   tenant_package: { name: '租户套餐', path: 'tenant-package', parentPath: '/system', icon: 'grid', sort: 50, visible: true },
-  login_log: { name: '登录日志', path: 'login-log', parentPath: '/log', icon: 'key', sort: 10, visible: true },
-  operate_log: { name: '操作日志', path: 'operate-log', parentPath: '/log', icon: 'document', sort: 20, visible: true },
 }
+
+/** 日志资源的历史编码，只在清登记表残留时用，不再有任何页面/接口。 */
+export const LOG_RESOURCE_CODES: readonly string[] = ['system_login_log', 'system_operate_log']
 
 export type DomainResource = {
   readonly kind: PageKind

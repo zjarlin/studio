@@ -61,9 +61,10 @@ test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内�
       handle(new Request(`http://localhost/api/plugins/runtime-crud${sub}`, init), principal)
 
     const before = await (await call('/resources')).json() as Array<{ code: string; label: string }>
+    // 日志只有 operation-log 一个入口：领域资源清单里不能再出现登录日志 / 操作日志。
     expect(before.map(item => item.code)).toEqual([
       'runtime_resource', 'system_post', 'system_role', 'system_dept', 'system_tenant',
-      'system_tenant_package', 'system_login_log', 'system_operate_log',
+      'system_tenant_package',
     ])
     expect(before.find(item => item.code === 'system_role')?.label).toBe('角色管理')
 

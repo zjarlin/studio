@@ -1,11 +1,12 @@
-import { openDatabase } from '@zjarlin/plugin-sdk/host'
+import { openDatabase, openSqlite, type HostDatabase } from '@zjarlin/plugin-sdk/host'
 import * as runtime from './tgm-runtime.mjs'
 import { Context } from '@deepseek-ai/cordis'
-import { existsSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { homedir } from 'node:os'
 import { Accounts, type Login } from './service/accounts.ts'
 import { systemServices } from './system/index.ts'
 import { Audit } from './system/audit.ts'
@@ -26,10 +27,17 @@ import { AgentToolStore, PiAgentChatEngine } from '@zjarlin/system-agent-ui/back
 import { UserSettingsStore } from './service/user-settings.ts'
 import { createDatabaseTransfer } from '@zjarlin/database-transfer'
 
+// XDG 数据目录：$XDG_DATA_HOME/std-studio（默认 ~/.local/share/std-studio），
+// 不再把库文件放进源码/工作目录。容器内 HOME=/home/std-studio，挂载到 /home/std-studio/.local/share/std-studio。
+const dataHome = process.env.XDG_DATA_HOME?.trim() || path.join(homedir(), '.local', 'share')
+const appDataDir = path.join(dataHome, 'std-studio')
 const env = z.object({
   ADMIN_PASSWORD: z.preprocess(value => value === '' ? undefined : value, z.string().min(8).optional()),
-  STD_DATABASE_URL: z.string().default('sqlite:data/studio.sqlite'),
+  STD_DATABASE_URL: z.string().default(`sqlite:${path.join(appDataDir, 'studio.sqlite')}`),
+  // 图元工坊素材库（独立 SQLite，只读）。缺省与底座库同目录；文件不存在时插件退化为空素材库。
+  STD_RESOURCE_DATABASE: z.string().default(path.join(appDataDir, 'scada-resource.sqlite')),
   SAFE_MODE: z.enum(['0','1']).optional(),
+  STD_RUNTIME_MODE: z.enum(['runtime']).optional(),
   STD_ANONYMOUS_TENANT: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('default'),
   STD_PAGE_AGENT_MODEL: z.preprocess(value => value === '' ? undefined : value, z.string().trim().min(1).max(255).optional()),
   STD_PUBLIC_ORIGINS: z.string().default(''),
@@ -49,12 +57,37 @@ const baseVersion = (() => {
     return '0.0.0'
   }
 })()
+const runtimeMode = env.STD_RUNTIME_MODE === 'runtime'
 const baseAbout = {
   version: baseVersion,
   commit: process.env.STD_BUILD_COMMIT ?? '',
   buildTime: process.env.STD_BUILD_TIME ?? '',
+  ...(runtimeMode ? { packageType: 'runtime' } : {}),
 }
 const root = new Context()
+mkdirSync(appDataDir, { recursive: true, mode: 0o700 })
+// 旧布局（工作目录 data/）的文件自动复制到 XDG 数据目录；目标已存在或源即目标时不覆盖。
+function migrateLegacyDataFile(name: string, target: string) {
+  const legacy = path.resolve('data', name)
+  const destination = path.resolve(target)
+  if (legacy === destination || !existsSync(legacy) || !statSync(legacy).isFile() || existsSync(destination)) return false
+  mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 })
+  copyFileSync(legacy, destination)
+  return true
+}
+if (env.STD_DATABASE_URL.startsWith('sqlite:')) {
+  const target = path.resolve(env.STD_DATABASE_URL.slice('sqlite:'.length))
+  mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 })
+  if (migrateLegacyDataFile('studio.sqlite', target)) {
+    console.warn(`已把旧 data/studio.sqlite 复制到 ${target}；确认启动正常后可删除旧文件。`)
+  }
+  for (const suffix of ['-wal', '-shm']) {
+    migrateLegacyDataFile(`studio.sqlite${suffix}`, `${target}${suffix}`)
+  }
+}
+if (migrateLegacyDataFile('scada-resource.sqlite', env.STD_RESOURCE_DATABASE)) {
+  console.warn(`已把旧 data/scada-resource.sqlite 复制到 ${path.resolve(env.STD_RESOURCE_DATABASE)}。`)
+}
 const db = await openDatabase(env.STD_DATABASE_URL, runtime)
 const databaseTransfer = createDatabaseTransfer(db)
 const repository = new ArtifactRepository(db)
@@ -118,6 +151,13 @@ await root.plugin({ name: 'agent-tools', apply(ctx) {
 await root.plugin({ name: 'database', apply(ctx) {
   ctx.provide('std:db', { query: db.query, transaction: db.transaction, transfer: databaseTransfer })
 } })
+// 插件独立库（图元工坊素材库）：按插件标识提供，只有 std-plugin-scada 使用；文件不存在时返回 undefined。
+const resourceDb = await openSqlite(env.STD_RESOURCE_DATABASE).catch(() => undefined)
+const pluginDatabases = new Map<string, HostDatabase>()
+if (resourceDb) pluginDatabases.set('std-plugin-scada', resourceDb)
+await root.plugin({ name: 'plugin-db', apply(ctx) {
+  ctx.provide('std:plugin-db', { database: (id: string) => pluginDatabases.get(id) })
+} })
 await root.plugin({ name: 'http', apply(ctx) {
   ctx.provide('std:http', { register: (path:string,handler:Parameters<PluginRoutes['register']>[1]) => routes.register(path,handler) })
 } })
@@ -153,6 +193,7 @@ const anonymousPrincipal: Login['principal'] = Object.freeze({
   user: 'admin',
   role: 'admin',
 })
+const runtimeAnonymousAllowed = !runtimeMode
 const attempts = new Map<string, number>()
 setInterval(() => {
   attempts.clear()
@@ -204,6 +245,9 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (path === '/health') return json({ok:true})
     if (path === '/api/about') return json(baseAbout)
     if (path === '/') return new Response(Bun.file('dist/index.html'), {headers:{'X-Frame-Options':'DENY','Cache-Control':'no-cache'}})
+    if (runtimeMode && path.startsWith('/api/market') && req.method !== 'GET') {
+      return json('运行包不提供插件市场管理接口', 403)
+    }
     if (/^\/assets\/[\w.-]+\.(js|css|woff2|svg)$/.test(path)) {
       const asset = Bun.file('dist'+path)
       if (!await asset.exists()) { return json('资源不存在',404) }
@@ -266,7 +310,8 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       session = undefined
     }
     // 未登录（或会话失效）回退匿名 admin，可完整使用 SCADA，也可随时补登录切换为真实身份。
-    const base = session?.principal ?? anonymousPrincipal
+    const base = session?.principal ?? (runtimeAnonymousAllowed ? anonymousPrincipal : undefined)
+    if (!base) return json('请登录', 401)
     const principal = session?.visitTenant ? {...base,tenant:session.visitTenant} : base
     const admin = principal.role === 'admin'
     const operationLogRequested = path === '/api/operation-logs/sources' || path.startsWith('/api/operation-logs/')
@@ -475,6 +520,9 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (path === '/api/plugin-roles') {
       return admin ? system.pluginRoles.manage(req,market.operatorTargets()) : json({code:403,msg:'仅管理员可管理插件角色'},403)
     }
+    if (runtimeMode && path.startsWith('/api/plugins/') && /(?:publish|release|delete|upload)/.test(path)) {
+      return json('运行包不提供管理接口', 403)
+    }
     if (path.startsWith('/api/plugins/')) {
       const relative = path.slice('/api/plugins'.length)
       const route = routes.match(relative)
@@ -501,6 +549,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (!admin && post) return json('仅管理员可管理插件',403)
     if (!post && path === '/api/market') {
       const status = market.status()
+      if (runtimeMode) return json({ safe: true, online: false, retain: 3, plugins: market.list(admin).filter(item => item.active && item.enabled) })
       return json({ ...(admin ? status : {safe:status.safe,online:status.online}), retain:market.retainVersions(), plugins:market.list(admin) })
     }
     if (path === '/api/market/settings') {
