@@ -150,7 +150,7 @@ await root.plugin({ name: 'runtime-crud', apply(ctx) {
 const sessions = new Map<string, Login & {expiry:number;visitTenant?:string}>()
 const anonymousPrincipal: Login['principal'] = Object.freeze({
   tenant: env.STD_ANONYMOUS_TENANT,
-  user: 'anonymous',
+  user: 'admin',
   role: 'admin',
 })
 const attempts = new Map<string, number>()

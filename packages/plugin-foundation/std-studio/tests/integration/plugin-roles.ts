@@ -71,7 +71,7 @@ async function assertAnonymousAdmin(){
   const session=await anonymousApi('session')
   assert.equal(session.anonymous,true)
   assert.equal(session.role,'admin')
-  assert.equal(session.user,'anonymous')
+  assert.equal(session.user,'admin')
   return session
 }
 
