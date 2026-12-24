@@ -1,4 +1,4 @@
-const MAX_TOOL_CALLS = 32
+const MAX_TOOL_CALLS = 500
 const MAX_TOOL_BYTES = 256 * 1024
 const byteLength = value => new TextEncoder().encode(value).byteLength
 

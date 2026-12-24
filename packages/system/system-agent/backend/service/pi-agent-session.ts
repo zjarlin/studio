@@ -35,7 +35,7 @@ export interface PiAgentSessionConfig {
   readonly cwd?: string
   /** 单轮总运行时限；默认 180 秒，超时后中止模型与全部工具。 */
   readonly runTimeoutMs?: number
-  /** 单轮白名单工具调用上限；默认 24 次，超出后中止本轮。 */
+  /** 单轮白名单工具调用上限；默认 500 次，超出后中止本轮。 */
   readonly maxToolCalls?: number
 }
 
@@ -45,9 +45,28 @@ export interface PiAgentInputImage {
   readonly mimeType: string
 }
 
+export interface PiAgentToolActivity {
+  readonly id: string
+  readonly name: string
+  readonly args?: unknown
+  readonly parentId?: string
+}
+
+export interface PiAgentToolResultActivity {
+  readonly id: string
+  readonly name: string
+  readonly isError: boolean
+  readonly durationMs?: number
+  readonly error?: string
+  readonly parentId?: string
+}
+
 export interface PiAgentRunOptions {
   readonly signal?: AbortSignal
   readonly onText?: (text: string) => void
+  readonly onThinking?: (text: string) => void
+  readonly onToolStart?: (activity: PiAgentToolActivity) => void
+  readonly onToolEnd?: (activity: PiAgentToolResultActivity) => void
   readonly images?: readonly PiAgentInputImage[]
 }
 
@@ -83,11 +102,18 @@ interface PiSdkSession {
 interface PiSessionEvent {
   type?: string
   assistantMessageEvent?: { type?: string; delta?: string }
+  toolCallId?: string
+  toolName?: string
+  args?: unknown
+  result?: unknown
+  isError?: boolean
+  durationMs?: number
+  parentToolCallId?: string
 }
 
 const PROVIDER = 'studio'
 const DEFAULT_RUN_TIMEOUT_MS = 180_000
-const DEFAULT_MAX_TOOL_CALLS = 24
+const DEFAULT_MAX_TOOL_CALLS = 500
 /** 非字面量：可选 peer 未安装时不让宿主构建期解析失败。 */
 const PI_AGENT_SDK_MODULE = '@earendil-works/pi-coding-agent'
 
@@ -110,7 +136,7 @@ export async function createPiAgentSession(
   config: PiAgentSessionConfig,
 ): Promise<PiAgentSessionHandle> {
   const runTimeoutMs = boundedInteger(config.runTimeoutMs, DEFAULT_RUN_TIMEOUT_MS, 60_000_000, '运行时限')
-  const maxToolCalls = boundedInteger(config.maxToolCalls, DEFAULT_MAX_TOOL_CALLS, 256, '工具调用上限')
+  const maxToolCalls = boundedInteger(config.maxToolCalls, DEFAULT_MAX_TOOL_CALLS, 500, '工具调用上限')
 
   const baseUrl = normalizeBaseUrl(config.baseUrl)
   const protocol = config.protocol ?? 'responses'
@@ -205,10 +231,37 @@ export async function createPiAgentSession(
         const abort = () => stop(new DOMException('Request cancelled', 'AbortError'))
         options.signal?.addEventListener('abort', abort, { once: true })
         const unsubscribe = session.subscribe((event) => {
-          if (event.type !== 'message_update') return
-          if (event.assistantMessageEvent?.type !== 'text_delta') return
-          const delta = event.assistantMessageEvent.delta
-          if (typeof delta === 'string' && delta !== '') options.onText?.(delta)
+          if (event.type === 'message_update') {
+            const update = event.assistantMessageEvent
+            const delta = update?.delta
+            if (typeof delta !== 'string' || delta === '') return
+            if (update?.type === 'text_delta') options.onText?.(delta)
+            else if (update?.type === 'thinking_delta') options.onThinking?.(delta)
+            return
+          }
+          if (event.type === 'tool_execution_start') {
+            if (typeof event.toolCallId !== 'string' || typeof event.toolName !== 'string') return
+            options.onToolStart?.({
+              id: event.toolCallId,
+              name: event.toolName,
+              ...(event.args === undefined ? {} : { args: event.args }),
+              ...(typeof event.parentToolCallId === 'string' ? { parentId: event.parentToolCallId } : {}),
+            })
+            return
+          }
+          if (event.type === 'tool_execution_end') {
+            if (typeof event.toolCallId !== 'string' || typeof event.toolName !== 'string') return
+            const isError = event.isError === true
+            const error = isError ? toolResultText(event.result) : ''
+            options.onToolEnd?.({
+              id: event.toolCallId,
+              name: event.toolName,
+              isError,
+              ...(typeof event.durationMs === 'number' ? { durationMs: event.durationMs } : {}),
+              ...(error === '' ? {} : { error }),
+              ...(typeof event.parentToolCallId === 'string' ? { parentId: event.parentToolCallId } : {}),
+            })
+          }
         })
         try {
           const promptOptions = options.images?.length ? { images: [...options.images] } : undefined
@@ -233,6 +286,21 @@ export async function createPiAgentSession(
     await rm(agentDir, { recursive: true, force: true })
     throw error
   }
+}
+
+function toolResultText(result: unknown): string {
+  if (result === null || typeof result !== 'object' || !('content' in result)) return ''
+  const content = result.content
+  if (!Array.isArray(content)) return ''
+  const text = content
+    .map((item) => item !== null && typeof item === 'object' && 'type' in item && item.type === 'text'
+      && 'text' in item && typeof item.text === 'string'
+      ? item.text
+      : '')
+    .filter((part) => part !== '')
+    .join('\n')
+    .trim()
+  return text.length > 1000 ? `${text.slice(0, 1000)}…` : text
 }
 
 function composePrompt(prompt: string, context: unknown): string {

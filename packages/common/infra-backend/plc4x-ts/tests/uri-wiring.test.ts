@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test"
 import { PlcConnectionImpl } from "../backend/connection.ts"
 import { BUILTIN_DRIVERS } from "../backend/drivers/index.ts"
 import { parsePlcUri } from "../shared/uri.ts"
+import { mewtocolBcc } from "../backend/drivers/mewtocol/framing.ts"
+import { bytesToAscii } from "../backend/frame.ts"
 import { FakeTransport } from "./fake-transport.ts"
 
 /**
@@ -195,6 +197,40 @@ describe("FINS：节点号与网络号进帧头", () => {
     expect(frame[4]).toBe(5) // DA1
     expect(frame[5]).toBe(1) // DA2
     expect(frame[7]).toBe(7) // SA1
+    await conn.close()
+  })
+})
+
+describe("MEWTOCOL：station 进 ASCII 帧头", () => {
+  const response = (body: string) => {
+    const text = `${body}${mewtocolBcc(body)}\r`
+    return Uint8Array.from(text, (char) => char.charCodeAt(0))
+  }
+
+  test("URI 的 station 覆盖默认 01", async () => {
+    const { conn, transport } = connectionOf(
+      "mewtocol://h:2049?station=7",
+      "tcp",
+      () => response("%07$RD3412"),
+    )
+    conn.registerTags([{ id: "t", address: "DT0", dataType: "uint16" }])
+    const sample = await conn.read("t")
+    expect(sample.quality).toBe("good")
+    expect(sample.value).toBe(0x1234)
+    const sent = bytesToAscii(transport.sent[0]!.frame)
+    expect(sent).toBe("%07#RDD0000000000" + mewtocolBcc("%07#RDD0000000000") + "\r")
+    await conn.close()
+  })
+
+  test("不给 station 时仍为 01", async () => {
+    const { conn, transport } = connectionOf(
+      "mewtocol://h:2049",
+      "tcp",
+      () => response("%01$RD3412"),
+    )
+    conn.registerTags([{ id: "t", address: "DT0", dataType: "uint16" }])
+    await conn.read("t")
+    expect(bytesToAscii(transport.sent[0]!.frame).startsWith("%01#RDD")).toBe(true)
     await conn.close()
   })
 })

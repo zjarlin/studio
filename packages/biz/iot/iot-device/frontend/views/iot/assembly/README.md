@@ -144,17 +144,18 @@ AG Grid 33+ 的两个静默坑（2026-12 实测，升级 `ag-grid-community` 到
 
 旧产品由 `LegacyProductSetup` 显式转换：归属和协议唯一的基础属性映射可以保留；高级换算、动作、事件或歧义映射计入确认框的重配数量，禁止静默猜测。转换只修改草稿，顶部保存才落库；已有设备及历史不受影响。未转换的旧产品不能继续复制现场连接。
 
-验证入口：`bun run --cwd studio/packages/biz/iot/iot-device test`（纯逻辑：`instanceScope` / `connectionValidation` / `productTemplate` / `assemblyCopy` / `i18nKeys` / `protocolCascader`）、`node ui/scripts/iot-assembly-copy/verify.mjs`（浏览器：真实 `CopyFromDevice.vue` 与页面入口）、`node ui/scripts/iot-assembly-list/verify.mjs`（浏览器：成套清单四条增删入口、确认判据与产品页差异，14 条断言）、`node ui/scripts/iot-component-wizard/verify.mjs`（浏览器：真实 `ComponentWizard.vue`；新建第一步走完整的「选族 → 选系列」，并断言同族两条都在；S7 合并后该族只有一条，Modbus 用它守分组）。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。
+验证入口：`bun run --cwd studio/packages/biz/iot/iot-device test`（纯逻辑：`instanceScope` / `connectionValidation` / `productTemplate` / `assemblyCopy` / `i18nKeys` / `protocolCascader`）、`node ui/scripts/iot-assembly-copy/verify.mjs`（浏览器：真实 `CopyFromDevice.vue` 与页面入口）、`node ui/scripts/iot-assembly-list/verify.mjs`（浏览器：成套清单四条增删入口、确认判据与产品页差异，14 条断言）、`node ui/scripts/iot-component-wizard/verify.mjs`（浏览器：真实 `ComponentWizard.vue`；新建第一步走完整的「选厂家 → 选协议」，并断言同族两条都在；S7 合并后该族只有一条，Modbus 用它守分组）。浏览器用例使用真实组件和隔离 API 替身；后端集成测试实际执行迁移和保存，不等于真实设备通信验收。
 
 ### 协议选择的形态
 
-`ProtocolSelect` 是**族 → 系列**两级级联，只有末级（具体协议变体）可选中，
+`ProtocolSelect` 是**厂家目录 → 中文协议名**两级级联，只有末级（具体协议变体）可选中，
 第一级点开不写值。族表不在本包：`@zjarlin/plc4x-ts/shared` 的 `PLC_PROTOCOL_FAMILIES`
-（Modbus / Siemens S7 / Mitsubishi MC / Omron FINS / GE SRTP，外加未登记协议的「其他协议」），
-`authoring/protocolCascader.ts` 只把驱动目录投影成选项树并汇总搜索文本（族名中英两套 / 协议名 /
-驱动 id / 传输 / 能力词与其中文译名，所以按 `s7-200smart`、`plc4x:siemens-s7-200smart`、`订阅` 都搜得到）。
-候选行只显示**系列名**：选协议这一步只回答「哪一族、哪一档」，传输与「读取 / 写入 / 订阅」
-这类能力词属于使用协议时才关心的信息，只进搜索文本、不上屏。
+（西门子 / 三菱电机 / 欧姆龙 / 通用电气 / 松下 / 梅特勒-托利多 / 罗克韦尔 / 发那科，以及
+Modbus / BACnet / DL/T 645 / CJ/T 188 等标准目录，外加未登记协议的「其他协议」）。
+`authoring/protocolCascader.ts` 只把驱动目录投影成选项树并汇总搜索文本（厂家名中英两套 / 中文协议名 /
+库内系列名 / 驱动 id / 传输 / 能力词与其中文译名，所以按 `s7-200smart`、`plc4x:siemens-s7-200smart`、`松下`、`订阅` 都搜得到）。
+末级显示中文协议名与档位，例如「西门子 / S7 协议（S7-200 SMART / 1200 / 1500）」「松下 /
+MEWTOCOL-COM 协议（TCP）」；传输与「读取 / 写入 / 订阅」能力词仍只进搜索文本、不上屏。
 族与族内成员的先后都由族表决定，页面不排序：驱动目录是 `code` 字母序的，照搬会把 `ASCII`
 排到 `TCP` 前面。选中值仍是 `driverId`，与旧下拉逐字一致：落库字段、`protocolCode` 派生、
 `driverId` 比对都不用改。存量装配里留着当前目录没有的协议时（且目录已到），控件退化成只读

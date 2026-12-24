@@ -72,7 +72,7 @@ await ctx.plc.close(line.id)
    比一条 400 难查一个数量级。读存量数据时才用宽容入口 `createFromConnectionString()`
    （把未实现的键收进 `ignored` 并打 warn 日志）。
 3. **日志与回显只用 `connection.uri`**（已打码），或自己调 `redactPlcUri()`。凭据按 PLC4X 惯例放在
-   query（`?username=…&password=…`），只有声明了 `supportsAuth` 的驱动接受；当前 14 个现场总线协议
+   query（`?username=…&password=…`），只有声明了 `supportsAuth` 的驱动接受；当前 23 个现场总线协议
    全部 `false`，写了会得到「不接受认证参数」的明确报错。
    被接受的凭据会随 `PlcSessionContext.auth` 进握手，**不**留在 `uri` 里；
    扁平入口的 `auth: { username, password, token }` 与 URI query 完全同义（同一条校验、同一份打码）。
@@ -249,7 +249,7 @@ interface PlcSample<T> {
 
 ## 协议与传输
 
-下表由 `backend/drivers/*.ts` 的实际注册项导出（14 个），不是设计稿。
+下表由 `backend/drivers/*.ts` 的实际注册项导出（23 个），不是设计稿。
 「单帧上限」是驱动 `capabilities.maxBytesPerRequest`，连接层按它切段。
 
 | protocol                | 传输 | 默认端口 | 默认字节序 | 单帧上限            | 连接参数（URI query）                    | 说明                                |
@@ -268,6 +268,15 @@ interface PlcSample<T> {
 | `omron-fins-tcp`        | TCP  | 9600     | CDAB       | 960 B（480 字）     | `station`、`client-node`、`unit-number`、`network-no` | FINS/TCP，含节点地址握手 |
 | `omron-fins-udp`        | UDP  | 9600     | CDAB       | 960 B               | 同上                                     | FINS/UDP                            |
 | `ge-srtp`               | TCP  | 18245    | DCBA       | 1024 B              | —（无协议参数）                          | GE SRTP（CCM）                      |
+| `mewtocol`              | TCP  | 2049     | DCBA       | 54 B（27 字）       | `station`                                | Panasonic MEWTOCOL-COM；字区低字节/低字先发，接点支持 X/Y/R/T/C/L |
+| `bacnet`                | UDP  | 47808    | ABCD       | 8 B                 | —（无协议参数）                          | BACnet/IP ReadProperty / WriteProperty，对象属性寻址 |
+| `mtsics`                | TCP  | 1701     | DCBA       | 64 B                | —（无协议参数）                          | Mettler-Toledo MT-SICS 行命令；`net` / `stable` / `tare` / `zero` |
+| `ab-eth`                | TCP  | 44818    | DCBA       | 8 B                 | —（无协议参数）                          | EtherNet/IP CIP：RegisterSession + Unconnected Read/Write Tag |
+| `fanuc`                 | TCP  | 8193     | DCBA       | 64 B                | —（无协议参数）                          | FANUC FOCAS DBP 只读：状态、程序、转速/进给、坐标、参数、刀具 |
+| `dlt645`                | 串口 | —        | ABCD       | 200 B               | `meter-address`、`level-2-password`、`operator-code`、`control-layout`、`control-codes` | DL/T 645-2007；表号可逐点 `s=…;` 覆盖 |
+| `dlt645-over-tcp`       | TCP  | 502      | ABCD       | 200 B               | 同 `dlt645`                              | DL/T 645 串口服务器透传             |
+| `cjt188`                | 串口 | —        | ABCD       | 100 B               | `meter-address`、`meter-type`、`wakeup-bytes` | CJ/T 188 只读：DI + 表号             |
+| `cjt188-over-tcp`       | TCP  | 37121    | ABCD       | 100 B               | 同 `cjt188`                              | CJ/T 188 采集终端透传               |
 
 所有驱动另外都接受连接级通用参数 `zero-based`（地址零基，默认 `true`）与 `byte-order`
 （默认字节序，别名 `format` / `default-payload-byte-order`，接受 `ABCD` / `BADC` / `CDAB` / `DCBA`
@@ -275,17 +284,17 @@ interface PlcSample<T> {
 `reconnect`。每个驱动实际接受哪些键由它自己的 `connectionParameters` 声明，`parsePlcUri()` 的报错
 `detail.accepted` 列的就是这份清单（`transportParametersOf()` 与 `CONNECTION_PARAMETERS` 也在其中）。
 
-**例外：有些协议把这两项钉死了，界面不该给下拉。** `siemens-s7-200smart` 声明
-`connectionParameterExclusions: ["zero-based", "byte-order"]` —— `parseSiemensAddress()` 恒按零基
-字节地址解析（`%DB1.DBW0` 的第 0 字节），线上恒为大端 `ABCD`，两项都改不动。URI 侧仍然照旧接受
-这两个键（老连接串不会因为这次收敛读不出来），受影响的是**界面目录**
+**例外：有些协议把这两项钉死了，界面不该给下拉。** 例如 `siemens-s7-200smart`、`bacnet`、
+`mtsics`、`ab-eth`、`fanuc` 以及表计协议都声明了 `connectionParameterExclusions: ["zero-based",
+"byte-order"]` —— 它们的地址基数与线上字节序由协议固定，改下拉不会让报文跟着变。URI 侧仍然照旧
+接受这两个键（老连接串不会因为这次收敛读不出来），受影响的是**界面目录**
 （`PlcDriverDescriptor.connectionParameterExclusions` → `iot-driver` 的 `optionsOf()` 把它们从
 「通用参数」块里剔掉）：表单上不出现，就不会让人以为能改。新增协议时如果地址语义是固定的，
 就在驱动上声明同样的排除，不要在前端按协议名再列一张表。
 
 ### 协议族：界面上的「族 → 系列」两级
 
-14 个协议里有 7 对只差一个后缀（`modbus-rtu` / `modbus-rtu-over-tcp`、
+23 个协议里有多组只差一个传输后缀（`modbus-rtu` / `modbus-rtu-over-tcp`、
 `modbus-ascii` / `modbus-ascii-over-tcp`、`melsec-mc-tcp` / `melsec-mc-ascii-tcp` …）。
 平铺成一张下拉时，选错档位的症状不是报错，而是「连不上 / 握手协商失败 / 读到错位数据」，
 所以界面按**协议族 → 系列**两级选择。族表住在本包的 `shared/protocol-families.ts`：
@@ -297,6 +306,13 @@ interface PlcSample<T> {
 | `melsec` | Mitsubishi MC | `melsec-mc-{tcp,udp}`（3E binary）、`melsec-mc-ascii-{tcp,udp}`（3E ASCII） |
 | `omron` | Omron FINS | `omron-fins-tcp`、`omron-fins-udp` |
 | `ge` | GE SRTP | `ge-srtp` |
+| `mewtocol` | Panasonic MEWTOCOL | `mewtocol`（COM · TCP） |
+| `bacnet` | BACnet/IP | `bacnet`（UDP） |
+| `mtsics` | Mettler-Toledo MT-SICS | `mtsics`（TCP） |
+| `ab` | Rockwell EtherNet/IP | `ab-eth`（CIP · TCP） |
+| `fanuc` | FANUC FOCAS / DBP | `fanuc`（CNC status · TCP） |
+| `dlt645` | DL/T 645 电能表 | `dlt645`（RS-485）、`dlt645-over-tcp`（透传） |
+| `cjt188` | CJ/T 188 水表 / 热量表 | `cjt188`（RS-485）、`cjt188-over-tcp`（透传） |
 
 - `PLC_PROTOCOL_FAMILIES` 只回答「谁和谁同一族、界面先列谁」，**不是第二份协议清单**：
   协议是否存在仍由 `PLC_PROTOCOLS` 回答，两者闭合由 `tests/protocol-families.test.ts` 钉住
@@ -322,17 +338,22 @@ siemens-s7-200smart://10.0.0.5:102?rack=0&slot=1&model=S1200
 melsec-mc-tcp://10.0.0.5:6000?network-no=0&pc-no=0xFF&station=1
 omron-fins-tcp://10.0.0.5:9600?station=1&client-node=10
 ge-srtp://10.0.0.5:18245
+mewtocol://10.0.0.5:2049?station=1
+bacnet://10.0.0.5:47808
+mtsics://10.0.0.5:1701
+ab-eth://10.0.0.5:44818
+fanuc://10.0.0.5:8193
 modbus-rtu:///dev/ttyUSB0?baud-rate=9600&parity=even&unit-id=1
 modbus-rtu://COM3?baud-rate=19200          # Windows：`///COM3` 等价
 ```
 
-- 全部 14 个驱动都声明 `read` / `write` / `bitRead` / `bitWrite` 四项能力；
+- 每个驱动都显式声明 `read` / `write` / `bitRead` / `bitWrite` 四项能力；FANUC、CJ/T 188 等只读驱动把写能力置为 `false`；
   驱动内部仍会按区拒掉不合法的组合（例：GE 的 `R` / `AI` / `AQ` 只能按字访问）。
-- 默认端口只是「不填 `port` 时的取值」，两个串口驱动没有默认端口。
+- 默认端口只是「不填 `port` 时的取值」，串口驱动没有默认端口。
 - 单帧上限是**手册/经验值**：S7 的 222 B 取的是老 CPU（300/200 Smart）PDU 240 减报文头的保守值，
   尽管握手时按机型请求了更大的 PDU —— 现场常有一柜子混装，声明大了会在 300 上整段读失败。
-- 内置驱动里只有 `modbus-rtu` 与 `modbus-ascii` 走串口（`transportKind: "serial"`）；
-  S7 / MC / FINS / GE 目前都只有 TCP/UDP 形态。串口形态需要可选依赖 `serialport`。
+- 走串口（`transportKind: "serial"`）的内置驱动是 `modbus-rtu`、`modbus-ascii`、`dlt645` 与
+  `cjt188`；其余现场总线 / TCP 透传形态使用 TCP/UDP。串口形态需要可选依赖 `serialport`。
 
 ### 站号（`unit-id`）的合法区间由**帧格式**决定
 
@@ -744,7 +765,7 @@ studio/packages/common/infra-backend/plc4x-ts/
 │   ├── serialport.d.ts     # 可选 peer 依赖的最小类型声明（没装 serialport 也能编译）
 │   ├── debug/index.ts      # TraceTransport / hexDump / probeTcp（现场排障）
 │   └── drivers/
-│       ├── index.ts        # BUILTIN_DRIVERS（14 个）
+│       ├── index.ts        # BUILTIN_DRIVERS（23 个）
 │       ├── modbus/         # address.ts / framing.ts / session.ts / index.ts
 │       ├── siemens.ts      # S7comm（含 200 Smart）
 │       ├── melsec.ts       # MC 3E（二进制 / ASCII × TCP / UDP）

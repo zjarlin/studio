@@ -9,6 +9,8 @@ export type Entry = {
   layout?: 'admin' | 'mobile' | 'fullscreen'
   slot?: string
   menu?: PageMenu
+  /** 页面自己用 vue-router 管理子路径时，宿主把 `<路径>/*` 都交给同一页面实例。 */
+  subpaths?: boolean
   actions?: readonly PageAction[]
   /** 注册该页面的插件 id（来自 fiber.name），供菜单目录的 metaId 前缀使用。 */
   pluginId?: string
@@ -27,7 +29,21 @@ export function resolvePagePath(entry: Pick<Entry, 'id' | 'menu'>): string {
 }
 
 export function findPageByPath(pages: ReadonlyMap<string, Entry>, path: string): Entry | undefined {
-  return Array.from(pages.values()).find((entry) => resolvePagePath(entry) === path)
+  const entries = Array.from(pages.values())
+  const exact = entries.find((entry) => resolvePagePath(entry) === path)
+  if (exact) return exact
+  let matched: Entry | undefined
+  let matchedLength = -1
+  for (const entry of entries) {
+    if (!entry.subpaths) continue
+    const base = resolvePagePath(entry)
+    if (!path.startsWith(`${base}/`)) continue
+    if (base.length > matchedLength) {
+      matched = entry
+      matchedLength = base.length
+    }
+  }
+  return matched
 }
 
 function joinRoutePath(parent: string | undefined, child: string): string {

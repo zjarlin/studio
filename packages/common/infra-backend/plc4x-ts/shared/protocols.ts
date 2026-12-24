@@ -28,6 +28,11 @@ export const PLC_PROTOCOLS = [
   "dlt645-over-tcp",
   "cjt188",
   "cjt188-over-tcp",
+  "mewtocol",
+  "bacnet",
+  "mtsics",
+  "ab-eth",
+  "fanuc",
 ] as const
 
 export type PlcProtocolName = (typeof PLC_PROTOCOLS)[number]

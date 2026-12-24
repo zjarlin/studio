@@ -149,6 +149,23 @@ export const PROTOCOL_ALIASES: Readonly<Record<string, string>> = {
   "dlt645-2007": "dlt645",
   "cjt-188": "cjt188",
   "cjt188-2018": "cjt188",
+  panasonic: "mewtocol",
+  "mewtocol-com": "mewtocol",
+  matsushita: "mewtocol",
+  "bacnet-ip": "bacnet",
+  "bacnet/ip": "bacnet",
+  toledo: "mtsics",
+  "mt-sics": "mtsics",
+  ab: "ab-eth",
+  "ab-eip": "ab-eth",
+  eip: "ab-eth",
+  "ethernet-ip": "ab-eth",
+  "ethernet/ip": "ab-eth",
+  "ethernet-ip-cip": "ab-eth",
+  cip: "ab-eth",
+  logix: "ab-eth",
+  focas: "fanuc",
+  "fanuc-focas": "fanuc",
   // PLC4X 给 OPC UA 的规范 scheme 是 `opc.tcp://`（点号是 scheme 的一部分，合法）。
   // 本包现在没有 OPC UA 驱动（它在 `@zjarlin/opcua-ts` 里），但别名先收：
   // 否则将来 `plc.register(opcuaDriver)` 之后，社区写法 `opc.tcp://…` 仍然会被

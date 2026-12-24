@@ -8,16 +8,14 @@
 
 设置只走 `/agent/settings` 运行时加密存储，Base URL/API Key 必填；禁止显示 Pi/协议选项，禁止代码默认或 `PI_*` .env/配置中心副本。
 
-**不要把它搬回 `common`**：那会让 `common` 需要 import `system` 才能渲染顶栏助手，或者又要在壳里实现一份 AI 能力。
-
 真实公共入口 `index.ts`：`PageAgent`、`providePageAgent()`、`usePageAgent(options)`、`PageAgentTool`、`PageAgentOptions`、`JSONSchema`。最小示例与配置参见 README。源码依赖 Vue 3 与 Deep Chat 2.5.1；不安装第二套 Vue。
 
 **注册表走容器，不走「祖先 provider」**：`PAGE_AGENT_REGISTRY`（`Symbol.for('zjarlin.page-agent.registry')`）由 `./layout-plugin` 的 `ctx.di.bindInstance` 绑进唯一容器，`usePageAgent` / `injectPageAgent` 用可选取法读。所以页面深处的 `usePageAgent` 也能注册工具，不再要求祖先恰好是壳组件。`providePageAgent(existing)` 可把 Cordis 服务已经创建的同一个注册表绑进 Vue 作用域；无 Cordis 的夹具可无参调用自建。**不要**在宿主里无参另建再与 `std:page-agent` 分离 —— 两个注册表会让顶层页面注册的工具在面板里看不见。`injectPageAgent()` 做兜底：容器里没有时返回空注册表，面板退化成「能聊但没有页面工具」，绝不抛错白屏。
 
-props 为 scopeKey、identityKey?、pageTitle、title?、placeholder?、context?、prompt?、locale?（zh/en）、placement?（`bottom` 默认 / `header` 内联进宿主顶栏，须排在头像左侧）、panelPosition?（顶栏面板 `top` 默认 / `bottom`，宿主设置可切换；顶栏形态可注入 `--page-agent-panel-top` 避开宿主 chrome）、icon?（顶栏形态的图标组件，由使用方注入，本组件不引图标库；不传回退 ✦）。`placement="header"` 是纯图标按钮：宽度取 `tokens.css` 的 `--top-icon-button-width`（与 `.icon-button` 同源），与壳里主题/全屏/设置同尺寸，文字只进 aria-label 与 title，顶栏不出现可见文案。identityKey 必须随用户、租户变化；scopeKey 随页面变化（identityKey 不传时回退 scopeKey）；context 不可带认证凭据。配置/密钥/消息禁止持久化。库使用 h 创建 deep-chat，不要求宿主 isCustomElement 编译规则。
+props 为 scopeKey、identityKey?、pageTitle、title?、placeholder?、context?、prompt?、locale?、placement?（`bottom` 默认 / `header` 顶栏纯图标按钮，宽高与壳 `.icon-button` 同源，细节见 README）、panelPosition?、icon?。identityKey 必须随用户/租户变化，scopeKey 随页面变化（identityKey 缺省回退 scopeKey）；context 不可带认证凭据；配置/密钥/消息禁止持久化。库用 h 创建 deep-chat，不要求宿主 isCustomElement 编译规则。
 
 面板视觉参考 OpenSky 的紧凑指令条：上方只在有会话时展示 deep-chat 历史与流式气泡，下方是可见的 `.page-agent-command-input`、设置/停止/语音/发送按钮和模型状态行。
-回车与右侧主色发送按钮（`type="submit"` 走同一个 `@submit.prevent="submitDraft"`）等价，空输入且无附件时发送按钮置灰。视觉参考本身不代表具备系统能力；桌面截屏与鼠标键盘控制只由下述桌面壳桥提供。deep-chat 的原生输入区必须保持隐藏，可见输入统一通过 `submitUserMessage({ text })` 进入原有协议与工具续轮；不得另写第二套请求或消息状态实现。
+回车与主色发送按钮（`type="submit"` 走 `@submit.prevent="submitDraft()"`）等价，空输入且无附件时置灰。回复中发送入队并按序续发；`Ctrl/⌘+Enter`/闪电按钮打断并立即发送，队列项可打断/移除；细则见 README。deep-chat `requestInProgress` 会丢弃 `submitUserMessage`，派发须等上一轮 `onClose` 后下一 tick；队列只走 `submitUserMessage({ text })`，不得另写请求状态。思考/工具过程在输入条上方按行折叠（不进 `Chat` 渲染），运行中旋转/计时/摘要持续变化；SSE 事件 `thinking`/`tool_started`/`tool_finished`，`tool_call` 仍只做浏览器回传。视觉参考本身不代表具备系统能力；桌面截屏与鼠标键盘控制只由下述桌面壳桥提供。
 
 桌面实时操控只在预加载了 `window.stdDesktopControl` 的桌面 Electron 壳中出现。系统截屏、输入驱动、动作校验与取消必须复用 `@zjarlin/opensky` 包内的 OpenSky MIT 运行期，不在浏览器、本组件或桌面安装器里另写 OS 控制逻辑。UI 默认关闭 AI 操控与自动确认，开启会话必须显式同意；`effect` 非 `none` 的动作每次都必须由用户确认。截图只存在内存，通过 `__pageAgentContent` 信封送回 Pi 工具链，必须经后端校验内容块和 Base64 后才进入模型。虚拟鼠标必须由桥接层的真实动作事件驱动，不能伪造；关面板、切页、切身份、窗口销毁或卸载时都要停止会话并取消当前批次。
 
@@ -29,11 +27,9 @@ Browser Use 同样只在桌面壳预加载 `window.stdBrowserControl` 后出现�
 
 附件：`attachments.ts` 处理选择/粘贴/拖放与单帧截图；细节见 README。禁止内联任意二进制，丢弃取消/切页后的迟到结果；失败保留待发附件。
 
-语音输入：新增内部模块 `voice.ts`（浏览器 Web Speech API 的 `SpeechRecognition` / `webkitSpeechRecognition` 薄封装，状态机 `idle | listening | stopping | error | unsupported`），**不从 `index.ts` 导出**，宿主不要 import；**不启用** deep-chat 内置 `speechToText`。独立语音工具条放在 `Chat` 之外（不得在 `Chat` 渲染函数里读取语音状态，见面板约束第 4 条），识别完成后用 deep-chat `submitUserMessage({ text })` 复用现有发送/工具续轮路径。能力检测必须同时满足安全上下文、`SpeechRecognition` 与 `navigator.mediaDevices.getUserMedia`；明文页面与仅暴露构造器的情况必须禁用，原因只放在麦克风按钮的 `title` / `aria-label` 中，不常驻渲染说明小字。用户点击后先由 `getUserMedia` 申请权限并立即停止音轨，再启动识别；权限拒绝/无语音/麦克风不可用/网络错误分别映射到可读错误行。语音内容、中间结果与配置**禁止持久化**。`scopeKey` / `revision` / `generation` / `voiceSubmitVersion` 守卫必须保留：换页、目标/身份切换、取消、清空、卸载时停止并丢弃迟到结果。改动 `voice.ts` 同步单测。
+语音输入：内部模块 `voice.ts` 封装 Web Speech API，**不从 `index.ts` 导出**；不启用 deep-chat 内置 `speechToText`。语音工具条在 `Chat` 之外（不读进渲染函数），识别完成后用 `submitUserMessage({ text })` 复用发送链。能力检测需安全上下文 + `SpeechRecognition` + `navigator.mediaDevices.getUserMedia`；明文/缺能力禁用，原因只放 `title`/`aria-label`。语音内容与配置**禁止持久化**；换页、目标/身份切换、取消、清空、卸载停止并丢弃迟到结果。错误映射、中文拼接与去重见 README；改动 `voice.ts` 同步单测。
 
-在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-runtime.test.mjs`、`node --test studio/packages/system/system-agent/tests/page-agent-voice.test.mjs`与 `node --test studio/packages/system/system-agent/tests/page-agent-pi-transport.test.mjs`（覆盖 Pi 请求、工具回传与可选页面提示词）。浏览器验收由消费宿主负责，真实工具交互与麦克风权限均需证据。测试入口 `tests/page-agent-runtime.test.mjs`、`tests/page-agent-voice.test.mjs`、`tests/page-agent-pi-transport.test.mjs`，不伪造通过结果。
-
-注意 `node --test` 对单文件的汇总行会显示 `# tests 1`（把整个文件算一个子测试），真实条数以直接 `node <file>` 列出的子测试为准。别把 `1` 当成「只剩一条测试」。
+在仓库根目录执行 `node --test studio/packages/system/system-agent/tests/page-agent-{runtime,voice,pi-transport}.test.mjs`（覆盖 Pi 请求、工具回传与可选页面提示词；浏览器验收、真实工具交互与麦克风权限由消费宿主负责，不伪造通过结果）。`node --test` 单文件汇总显示 `# tests 1` 是把整个文件算一个子测试，真实条数直接 `node <file>` 看。
 
 3D 高斯溅射：`splat/` 下的查看器使用 `@sparkjsdev/spark`（MIT），单图生成使用
 `frontend/public/models/depth-anything-v2-small-q4f16.onnx`（Apache-2.0）+ ONNX Runtime Web；

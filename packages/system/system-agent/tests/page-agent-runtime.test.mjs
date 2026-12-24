@@ -167,7 +167,7 @@ test('tool count limit rejects the entire batch before side effects', async () =
   let executed = false
   await assert.rejects(runAgent({ ...options('responses'),
     tools: [{ name: 'mutate', execute: () => { executed = true } }],
-    fetchImpl: async () => response({ output: Array.from({ length: 33 }, (_, i) => ({ type: 'function_call', call_id: String(i), name: 'mutate', arguments: '{}' })) }),
+    fetchImpl: async () => response({ output: Array.from({ length: 501 }, (_, i) => ({ type: 'function_call', call_id: String(i), name: 'mutate', arguments: '{}' })) }),
   }), /Tool call limit/)
   assert.equal(executed, false)
 })

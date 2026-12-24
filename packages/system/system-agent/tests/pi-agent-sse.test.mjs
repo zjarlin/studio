@@ -13,6 +13,9 @@ test('Pi SSE 按事件写出 text / tool_call / done 并收流', async () => {
     cancelled: [],
     async start(_key, _request, sink) {
       sink.text('你')
+      sink.thinking('想想')
+      sink.toolStarted({ id: 'c1', name: 't', args: { a: 1 } })
+      sink.toolFinished({ id: 'c1', name: 't', isError: false, durationMs: 12 })
       sink.toolCall({ id: 'c1', name: 't', arguments: {} })
       sink.text('好')
       sink.done('你好')
@@ -23,6 +26,9 @@ test('Pi SSE 按事件写出 text / tool_call / done 并收流', async () => {
   assert.equal(response.headers.get('content-type'), 'text/event-stream; charset=utf-8')
   const body = await textOf(response)
   assert.match(body, /event: text\ndata: \{"text":"你"\}/)
+  assert.match(body, /event: thinking\ndata: \{"text":"想想"\}/)
+  assert.match(body, /event: tool_started\ndata: \{"id":"c1","name":"t","args":\{"a":1\}\}/)
+  assert.match(body, /event: tool_finished\ndata: \{"id":"c1","name":"t","isError":false,"durationMs":12\}/)
   assert.match(body, /event: tool_call\ndata: \{"id":"c1","name":"t","arguments":\{\}\}/)
   assert.match(body, /event: done\ndata: \{"text":"你好"\}/)
   assert.deepEqual(fake.cancelled, [])

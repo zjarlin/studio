@@ -1017,7 +1017,7 @@ describe('保存：有模型或组件时编译完整计划（真 sql.js）', () 
         enabled: true,
         // `enabled=true` 的判据顺序与 JVM 一致：先要求产品，再校验连接。
         productId: PRODUCT,
-        connections: [{ ...configuration.connections[0]!, driverId: 'plc4x:ab-eth', protocolCode: 'ab-eth' }],
+        connections: [{ ...configuration.connections[0]!, driverId: 'plc4x:slmp', protocolCode: 'slmp' }],
       }))
       // Kotlin 在 `reader.plan()` 之后逐条校验启用连接；这里同样报在保存期。
       expect(message).toBe('驱动未安装或协议不匹配：A 柜')

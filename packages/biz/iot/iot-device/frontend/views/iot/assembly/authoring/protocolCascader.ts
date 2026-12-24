@@ -1,5 +1,5 @@
 /**
- * 协议选择器的**选项树**：族 → 系列 → 驱动。
+ * 协议选择器的**选项树**：厂家目录 → 中文协议名 → 驱动。
  *
  * 为什么先落成纯函数再给组件用：级联选项的形状（哪一级可点、value 是谁、搜索命中什么）
  * 是能被单测钉住的判据，而组件测试要起浏览器。分组本身只有一份实现，在
@@ -9,7 +9,8 @@
  * ## 两级、只有末级可选
  *
  * 用户要选的是**协议变体**（`modbus-rtu` 还是 `modbus-rtu-over-tcp`），族只是归类
- * （Modbus / 西门子 S7 / 三菱 MC …）。所以族节点带 `kind: 'family'` 且**不参与选中**
+ * （西门子 / 松下 / 三菱电机；Modbus / BACnet 这类无厂家标准按协议名归类）。所以族节点带
+ * `kind: 'family'` 且**不参与选中**
  * （组件用 `checkStrictly: false`），末级 `kind: 'protocol'` 的值就是 `driverId`，
  * 与原来下拉的取值逐字一致 —— 落库字段、`driverId` 比对、`protocolCode` 派生都不用改。
  *
@@ -17,7 +18,8 @@
  *
  * 族的先后、族内成员的先后都由库的 `PLC_PROTOCOL_FAMILIES` 决定（`groupByProtocolFamily()`
  * 会按它重排），页面不排序：驱动目录是 `code` 字母序的，照搬会把 `ASCII` 排到 `TCP` 前面。
- * 末级的 `keywords` 汇总了族名（中英两套）、系列、协议名、驱动 id、传输与能力词，
+ * 末级 `label` 可由页面的 `protocols` 文案覆盖成中文协议名（缺省回落库里的系列文案）。
+ * 末级的 `keywords` 汇总了族名（中英两套）、系列、显示名、协议名、驱动 id、传输与能力词，
  * 因为组件库默认只比显示路径，「s7-200smart」「订阅」这类现场说法会一条都搜不到。
  */
 import { groupByProtocolFamily, normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
@@ -43,8 +45,10 @@ export interface ProtocolCascaderNode {
 export const FAMILY_VALUE_PREFIX = 'family:'
 
 export interface ProtocolCascaderLabels {
-  /** 族 id → 显示名；缺省回落到库里的英文族名。 */
+  /** 厂家/协议族 id → 显示名；缺省回落到库里的英文族名。 */
   readonly family: Readonly<Record<string, string>>
+  /** 规范协议名 → 界面显示名；缺省回落到库里的系列文案。 */
+  readonly protocols?: Readonly<Record<string, string>>
   /** 未登记协议（MQTT / OPC UA / 存量实现）那一组的标题。 */
   readonly other: string
   /**
@@ -82,9 +86,10 @@ export function protocolCascaderOptions(
       keywords: '',
       children: group.leaves.map((leaf) => {
         const driver = leaf.item
+        const protocolLabel = labels.protocols?.[leaf.protocol] ?? leaf.series
         return {
           value: driver.driverId,
-          label: leaf.series,
+          label: protocolLabel,
           kind: 'protocol' as const,
           keywords: [
             // 族名既是英文兜底（`Siemens S7`）也是界面语言里的标题（`西门子 S7`），
@@ -92,6 +97,7 @@ export function protocolCascaderOptions(
             group.label,
             familyLabel,
             leaf.series,
+            protocolLabel,
             driver.name,
             driver.code,
             driver.driverId,

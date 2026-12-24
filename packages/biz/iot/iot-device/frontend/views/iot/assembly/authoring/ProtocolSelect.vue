@@ -1,5 +1,5 @@
 <!--
-  协议选择：**族 → 系列**两级级联，只有末级（具体协议变体）可选。
+  协议选择：**厂家目录 → 中文协议名**两级级联，只有末级（具体协议变体）可选。
 
   为什么改成级联而不是一张平铺下拉：同族的变体只差一个后缀
   （`modbus-rtu` 与 `modbus-rtu-over-tcp`、`melsec-mc-tcp` 与 `melsec-mc-udp`），
@@ -97,7 +97,7 @@ watch(label, () => nextTick(syncAriaLabel), { immediate: true, flush: 'post' })
 onMounted(() => nextTick(syncAriaLabel))
 
 /**
- * 族标题按界面语言给：库里的 `label` 是英文兜底，中文界面用这里覆盖。
+ * 厂家目录标题按界面语言给：库里的 `label` 是英文兜底，中文界面用这里覆盖。
  * 键是族 id（`modbus` / `siemens` / …），族 id 由库的族表定义，不在页面另起名字。
  */
 const familyLabels = computed<Record<string, string>>(() => ({
@@ -105,7 +105,44 @@ const familyLabels = computed<Record<string, string>>(() => ({
   siemens: t('iotSetup.familySiemens'),
   melsec: t('iotSetup.familyMelsec'),
   omron: t('iotSetup.familyOmron'),
-  ge: t('iotSetup.familyGe')
+  ge: t('iotSetup.familyGe'),
+  mewtocol: t('iotSetup.familyMewtocol'),
+  bacnet: t('iotSetup.familyBacnet'),
+  mtsics: t('iotSetup.familyMtsics'),
+  ab: t('iotSetup.familyAb'),
+  fanuc: t('iotSetup.familyFanuc'),
+  dlt645: t('iotSetup.familyDlt645'),
+  cjt188: t('iotSetup.familyCjt188')
+}))
+
+/**
+ * 协议末级的显示名同样走界面语言：厂家目录只回答「谁家」，末级用中文说明
+ * 「哪种协议、哪一档传输」，搜索时还会同时收进库里的英文系列文案。
+ */
+const protocolLabels = computed<Record<string, string>>(() => ({
+  'modbus-tcp': t('iotSetup.protocolModbusTcp'),
+  'modbus-udp': t('iotSetup.protocolModbusUdp'),
+  'modbus-rtu': t('iotSetup.protocolModbusRtu'),
+  'modbus-rtu-over-tcp': t('iotSetup.protocolModbusRtuOverTcp'),
+  'modbus-ascii': t('iotSetup.protocolModbusAscii'),
+  'modbus-ascii-over-tcp': t('iotSetup.protocolModbusAsciiOverTcp'),
+  'siemens-s7-200smart': t('iotSetup.protocolSiemensS7'),
+  'melsec-mc-tcp': t('iotSetup.protocolMelsecMcTcp'),
+  'melsec-mc-udp': t('iotSetup.protocolMelsecMcUdp'),
+  'melsec-mc-ascii-tcp': t('iotSetup.protocolMelsecMcAsciiTcp'),
+  'melsec-mc-ascii-udp': t('iotSetup.protocolMelsecMcAsciiUdp'),
+  'omron-fins-tcp': t('iotSetup.protocolOmronFinsTcp'),
+  'omron-fins-udp': t('iotSetup.protocolOmronFinsUdp'),
+  'ge-srtp': t('iotSetup.protocolGeSrtp'),
+  mewtocol: t('iotSetup.protocolMewtocol'),
+  bacnet: t('iotSetup.protocolBacnet'),
+  mtsics: t('iotSetup.protocolMtsics'),
+  'ab-eth': t('iotSetup.protocolAbEth'),
+  fanuc: t('iotSetup.protocolFanuc'),
+  dlt645: t('iotSetup.protocolDlt645'),
+  'dlt645-over-tcp': t('iotSetup.protocolDlt645OverTcp'),
+  cjt188: t('iotSetup.protocolCjt188'),
+  'cjt188-over-tcp': t('iotSetup.protocolCjt188OverTcp')
 }))
 
 /**
@@ -126,6 +163,7 @@ const operationLabels = computed<Record<string, string>>(() => ({
 const options = computed<ProtocolCascaderNode[]>(() =>
   protocolCascaderOptions(props.drivers, {
     family: familyLabels.value,
+    protocols: protocolLabels.value,
     other: t('iotSetup.otherProtocols'),
     operations: operationLabels.value
   })

@@ -241,8 +241,8 @@ export function createSplatControl(options: SplatControlOptions) {
   const generateTool: PageAgentTool = {
     name: 'generate_gaussian_splat_from_image',
     description:
-      '先从用户上传的单张图片抠出主体（U2Netp），再用 Depth Anything V2 生成主体的可旋转高斯溅射 .ply，并在页面助手里打开。' +
-      '这是单图 2.5D 深度反投影，不是多视角 3DGS 训练；需要真实环绕视角时应使用外部多图重建。',
+      '用户给一张图片并要求重建/高斯泼溅/3DGS 时调用：先从单张图片抠出主体（U2Netp），再用 Depth Anything V2 生成主体的可旋转高斯溅射 .ply，并在页面助手里打开。' +
+      '这是单图 2.5D 深度反投影，不是多视角 3DGS 训练；回复必须说明这一点并让用户在查看器中拖动查看，不要声称已完成真实环绕重建；需要真实环绕视角时应使用外部多图重建。',
     parameters: generateSchema,
     execute: async (raw) => {
       const args = (raw ?? {}) as ToolArgs

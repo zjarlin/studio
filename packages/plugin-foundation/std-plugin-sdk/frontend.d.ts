@@ -47,6 +47,8 @@ export interface Contribution {
   layout?: 'admin' | 'mobile' | 'fullscreen'
   /** 菜单层级、路径、显隐与权限码；省略 = 根级、无权限码。 */
   menu?: PageMenu
+  /** 页面自己用 vue-router 管理子路径时，宿主把 `<路径>/*` 都交给同一页面实例。 */
+  subpaths?: boolean
   /** 页面按钮与权限声明；管理端据此给角色分配按钮权限。 */
   actions?: readonly PageAction[]
   mount(target: HTMLElement): void | (() => void)
@@ -88,6 +90,8 @@ export interface PageAgentOptions {
   suggestions?: string[] | (() => string[])
   enabled?: () => boolean
   panelTarget?: () => HTMLElement | null
+  /** 页面需要宿主内置的高斯溅射查看/生成工具；未声明的页面不暴露这两个工具。 */
+  splat?: boolean
 }
 
 /** 宿主提供的 `std:page-agent` 服务；`registerPageAgent` 用 `ctx.effect()` 托管页面级工具与提示词。 */

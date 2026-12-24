@@ -88,7 +88,7 @@ describe('协议码检查：与地址准备同一条件', () => {
 
   test('目录里没有该 driverId → 协议码比较放行，随后报驱动未安装', () => {
     expect(messageOf(() => validateConnection(
-      connectionOf({ driverId: 'plc4x:ab-eth', protocolCode: 'ab-eth' }),
+      connectionOf({ driverId: 'plc4x:slmp', protocolCode: 'slmp' }),
       planOf([]),
     ))).toBe('驱动未安装或协议不匹配：A 柜')
   })
@@ -109,7 +109,7 @@ describe('plc4x 离线地址准备', () => {
       scale: 1, offset: 0, quadratic: 0,
     }])
     expect(messageOf(() => validateConnection(connectionOf({
-      name: '备用柜', driverId: 'plc4x:ab-eth', protocolCode: 'ab-eth',
+      name: '备用柜', driverId: 'plc4x:slmp', protocolCode: 'slmp',
     }), plan))).toBe('驱动未安装或协议不匹配：备用柜')
   })
 

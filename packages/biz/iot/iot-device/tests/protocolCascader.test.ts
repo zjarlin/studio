@@ -71,6 +71,36 @@ describe('协议级联选项树', () => {
     expect(options[0]?.label).toBe('Modbus')
   })
 
+  test('一级按厂家目录显示，末级用中文协议名，value 仍是原 driverId', () => {
+    const vendorDrivers = [
+      driver({
+        driverId: 'plc4x:siemens-s7-200smart',
+        code: 'siemens-s7-200smart',
+        name: 'siemens-s7-200smart'
+      }),
+      driver({ driverId: 'mewtocol', code: 'mewtocol', name: 'mewtocol' })
+    ]
+    const options = protocolCascaderOptions(vendorDrivers, {
+      family: { siemens: '西门子', mewtocol: '松下' },
+      protocols: {
+        'siemens-s7-200smart': 'S7 协议（S7-1200 / S7-1500）',
+        mewtocol: 'MEWTOCOL-COM 协议（TCP）'
+      },
+      other: '其他协议'
+    })
+    const siemens = options.find((node) => node.value === `${FAMILY_VALUE_PREFIX}siemens`)
+    expect(siemens?.label).toBe('西门子')
+    expect(siemens?.children?.[0]?.label).toBe('S7 协议（S7-1200 / S7-1500）')
+    expect(siemens?.children?.[0]?.value).toBe('plc4x:siemens-s7-200smart')
+    const panasonic = options.find((node) => node.value === `${FAMILY_VALUE_PREFIX}mewtocol`)
+    expect(panasonic?.label).toBe('松下')
+    expect(panasonic?.children?.[0]?.label).toBe('MEWTOCOL-COM 协议（TCP）')
+    // 中文显示名不改落库值；搜索仍能命中库里的中英文兜底文案。
+    expect(panasonic?.children?.[0]?.value).toBe('mewtocol')
+    expect(panasonic?.children?.[0]?.keywords).toContain('松下')
+    expect(panasonic?.children?.[0]?.keywords).toContain('panasonic mewtocol')
+  })
+
   test('搜索文本覆盖协议名、驱动 id、传输与能力词（默认只比显示路径会搜不到）', () => {
     const options = protocolCascaderOptions(drivers, labels)
     const s7 = options

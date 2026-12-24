@@ -12,6 +12,22 @@ export interface PiToolCall {
   arguments: unknown
 }
 
+export interface PiToolActivity {
+  id: string
+  name: string
+  args?: unknown
+  parentId?: string
+}
+
+export interface PiToolResultActivity {
+  id: string
+  name: string
+  isError: boolean
+  durationMs?: number
+  error?: string
+  parentId?: string
+}
+
 export interface RunPiAgentOptions {
   apiBase?: string
   runId?: string
@@ -24,6 +40,9 @@ export interface RunPiAgentOptions {
   tools: PiToolDescriptor[]
   onToolCall: (call: PiToolCall, signal: AbortSignal) => unknown | Promise<unknown>
   onText?: (delta: string) => void
+  onThinking?: (delta: string) => void
+  onToolStarted?: (activity: PiToolActivity) => void
+  onToolFinished?: (activity: PiToolResultActivity) => void
   signal?: AbortSignal
   headers?: Record<string, string>
   fetchImpl?: typeof fetch

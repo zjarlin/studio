@@ -30,7 +30,7 @@ export function createPageRouteSync(router: Router, component: Component, pages:
     for (const [path, entry] of wanted) {
       if (registered.has(path)) continue
       const remove = router.addRoute({
-        path,
+        path: entry.subpaths ? `${path}/:subpath(.*)*` : path,
         name: pageRouteName(entry.id),
         component,
         meta: { title: entry.title, icon: entry.icon, hidden: entry.menu?.hidden === true },

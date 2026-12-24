@@ -35,6 +35,11 @@ import { isPlcProtocolName, type PlcProtocolName } from "./protocols.ts"
 import { normalizeProtocolName } from "./uri.ts"
 import { PLC_AREA_LIMITS, plcAreaAliasesOf, plcAreaOf } from "./plc-areas.ts"
 import { S7_ADDRESS_LIMITS } from "./plc-point-areas.ts"
+import { mewtocolAreaSpecOf } from "./mewtocol.ts"
+import { parseBacnetAddressParts } from "./bacnet.ts"
+import { mtsicsAddressSpecOf } from "./mtsics.ts"
+import { parseAbTagText } from "./ab.ts"
+import { parseFanucAddressParts } from "./fanuc.ts"
 import { modbusAreaNameOf, modbusAreaSpecOf, modbusDriverAreaOf } from "./modbus.ts"
 
 /** 地址方向。同一个点位读/写地址可以不同，换算规则也因此有差异（输入区不可写）。 */
@@ -418,6 +423,170 @@ function convertMeter(
   return { address: body, dataType, length: 1 }
 }
 
+/** MEWTOCOL：`DT100:FLOAT32`、`R0:BOOL`、`DT0[0..3]:INT16`，可带 `s=N;` 站号前缀。 */
+function convertMewtocol(text: string, direction: PlcAddressDirection): ConvertedPlcPoint {
+  const match =
+    /^(?:([A-Za-z]+)=(\d+);)?([A-Za-z]+)(\d+)(?:\[0\.\.(\d+)\])?(?::([A-Z][A-Z0-9_]*))?$/u.exec(
+      text,
+    )
+  if (match === null) {
+    throw invalid(text, `MEWTOCOL 地址格式不对（示例：DT100:FLOAT32 / R0:BOOL）`)
+  }
+  const prefixKey = match[1]
+  const prefixStation = match[2]
+  if (prefixKey !== undefined) {
+    if (prefixKey.toLowerCase() !== "s" && prefixKey.toLowerCase() !== "station") {
+      throw invalid(text, `MEWTOCOL 只支持 s= / station= 站号前缀：${prefixKey}=`)
+    }
+    const station = Number(prefixStation)
+    if (!Number.isInteger(station) || station < 1 || station > 99) {
+      throw invalid(text, `MEWTOCOL 站号必须在 1..99：${prefixStation}`)
+    }
+  }
+  const areaName = match[3] ?? ""
+  const spec = mewtocolAreaSpecOf(areaName)
+  if (spec === undefined) throw invalid(text, `不支持的 MEWTOCOL 区：${areaName}`)
+  const countText = match[5]
+  const count = countText === undefined ? 1 : Number(countText) + 1
+  if (!Number.isInteger(count) || count < 1) {
+    throw invalid(text, `MEWTOCOL 数组长度不合法：${text}`)
+  }
+  const typeName = match[6]
+  const dataType = spec.bit
+    ? plcDataType(typeName ?? "BOOL", text)
+    : plcDataType(typeName ?? "UINT16", text)
+  if (spec.bit && dataType !== "bool") {
+    throw invalid(text, `MEWTOCOL 接点区 ${spec.area} 只能是 BOOL：${text}`)
+  }
+  if (!spec.bit && dataType === "bool") {
+    throw invalid(text, `MEWTOCOL 字区 ${spec.area} 不能按 BOOL 访问：${text}`)
+  }
+  if (direction === "write" && !spec.writable) {
+    throw invalid(text, `MEWTOCOL ${spec.area} 是只读区，不能写入：${text}`)
+  }
+  const prefix = prefixKey === undefined ? "" : `${prefixKey}=${prefixStation};`
+  return {
+    address: `${prefix}${areaName}${match[4] ?? ""}`,
+    dataType,
+    length: count,
+  }
+}
+
+/** BACnet：`analog-input:1/present-value`，可追加 `:FLOAT32` / `:BOOL` 明确点位类型。 */
+function convertBacnet(text: string, direction: PlcAddressDirection): ConvertedPlcPoint {
+  const typed = /^(.*?)(?::([A-Z][A-Z0-9_]*))?$/u.exec(text)
+  const body = (typed?.[1] ?? text).trim()
+  const typeName = typed?.[2]
+  const parts = parseBacnetAddressParts(body)
+  if (parts.property.id !== 85) {
+    throw invalid(text, `BACnet 平台换算当前只支持 present-value，避免属性类型猜错：${text}`)
+  }
+  const dataType = plcDataType(
+    typeName ?? (parts.objectType.binary ? "BOOL" : "FLOAT32"),
+    text,
+  )
+  if (parts.objectType.binary && dataType !== "bool") {
+    throw invalid(text, `BACnet 二进制对象只能是 BOOL：${text}`)
+  }
+  if (parts.objectType.analog && dataType === "bool") {
+    throw invalid(text, `BACnet 模拟量对象不能是 BOOL：${text}`)
+  }
+  if (parts.objectType.analog && dataType !== "float" && dataType !== "double") {
+    throw invalid(text, `BACnet 模拟量 present-value 只能是 FLOAT32 / FLOAT64：${text}`)
+  }
+  if (direction === "write") {
+    if (!parts.objectType.writable) {
+      throw invalid(text, `BACnet ${parts.objectType.name} 是输入对象，不能写入：${text}`)
+    }
+    if (parts.property.id !== 85) {
+      throw invalid(text, `BACnet 写操作只支持 present-value：${text}`)
+    }
+  }
+  return { address: parts.canonical, dataType, length: 1 }
+}
+
+/** MT-SICS：`net:FLOAT32`、`stable:BOOL`、`tare:FLOAT32`、`zero:BOOL`。 */
+function convertMtsics(text: string, direction: PlcAddressDirection): ConvertedPlcPoint {
+  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?::([A-Z][A-Z0-9_]*)(?:\((\d+)\))?)?$/u.exec(text)
+  if (match === null) {
+    throw invalid(text, `MT-SICS 地址格式不对（示例：net:FLOAT32 / stable:BOOL）`)
+  }
+  const spec = mtsicsAddressSpecOf(match[1] ?? "")
+  if (spec === undefined) throw invalid(text, `不支持的 MT-SICS 点位：${match[1] ?? ""}`)
+  if (direction === "read" && !spec.readable) {
+    throw invalid(text, `MT-SICS ${spec.name} 是命令点，不能读取：${text}`)
+  }
+  if (direction === "write" && !spec.writable) {
+    throw invalid(text, `MT-SICS ${spec.name} 是只读点，不能写入：${text}`)
+  }
+  const typeName = match[2]
+  if (typeName === undefined) {
+    if (spec.kind === "weight" || spec.kind === "tare") {
+      return { address: spec.name, dataType: "float", length: 1 }
+    }
+    if (spec.kind === "status" || spec.kind === "zero" || spec.kind === "tare-clear" || spec.kind === "reset") {
+      return { address: spec.name, dataType: "bool", length: 1 }
+    }
+    return { address: spec.name, dataType: "string", length: 16 }
+  }
+  const dataType = plcDataType(typeName, text)
+  if (spec.kind === "identify" && dataType !== "string") {
+    throw invalid(text, `MT-SICS identify 只能是 STRING：${text}`)
+  }
+  if (dataType === "string") {
+    const length = match[3] === undefined ? 16 : Number(match[3])
+    if (!Number.isInteger(length) || length < 1) throw invalid(text, `字符串长度不合法：${text}`)
+    if (spec.kind !== "identify") throw invalid(text, `MT-SICS ${spec.name} 不是字符串点位：${text}`)
+    return { address: spec.name, dataType, length }
+  }
+  if (spec.kind === "status" || spec.kind === "zero" || spec.kind === "tare-clear" || spec.kind === "reset") {
+    if (dataType !== "bool") throw invalid(text, `MT-SICS ${spec.name} 只能是 BOOL：${text}`)
+  } else if (dataType !== "float" && dataType !== "double") {
+    throw invalid(text, `MT-SICS ${spec.name} 只能是 FLOAT32 / FLOAT64：${text}`)
+  }
+  return { address: spec.name, dataType, length: 1 }
+}
+
+/** EtherNet/IP：CIP 符号 tag，可选 `:INT32` / `:FLOAT32` 后缀明确写入类型码。 */
+function convertAb(text: string): ConvertedPlcPoint {
+  const parsed = parseAbTagText(text)
+  const typeSpec = parsed.type
+  if (typeSpec?.dataType === "string") {
+    throw invalid(text, "EtherNet/IP STRING 需要固定长度，请使用 FLOAT32/INT32 等原子类型")
+  }
+  const dataType = typeSpec === undefined
+    ? plcDataType("INT32", text)
+    : plcDataType(typeSpec.name.toUpperCase(), text)
+  return {
+    address: typeSpec === undefined ? parsed.tag : `${parsed.tag}:${typeSpec.name.toUpperCase()}`,
+    dataType,
+    length: 1,
+  }
+}
+
+/** FANUC：`status:UINT16`、`absolute.0:INT32`、`program_name:STRING(32)`。 */
+function convertFanuc(text: string, direction: PlcAddressDirection): ConvertedPlcPoint {
+  if (direction === "write") {
+    throw invalid(text, `FANUC DBP 当前只支持读取，不能写入：${text}`)
+  }
+  const parts = parseFanucAddressParts(text)
+  if (parts.field.text === true) {
+    if (parts.typeToken !== undefined && parts.typeToken.toUpperCase() !== "STRING") {
+      throw invalid(text, `FANUC ${parts.field.name} 只能是 STRING：${text}`)
+    }
+    const length = parts.stringLength ?? parts.field.maxLength ?? parts.field.width
+    return { address: parts.canonical, dataType: "string", length }
+  }
+  const expected = plcDataType(parts.field.dataType, text)
+  const dataType = parts.typeToken === undefined
+    ? expected
+    : plcDataType(parts.typeToken, text)
+  if (dataType !== expected) {
+    throw invalid(text, `FANUC ${parts.field.name} 的数据类型必须是 ${parts.field.dataType}：${text}`)
+  }
+  return { address: parts.canonical, dataType, length: 1 }
+}
+
 /** 本包内置的协议是否都有地址换算实现（清单只有一份，见 `protocols.ts`）。 */
 export function supportsPlc4xPointAddress(protocol: string): protocol is PlcProtocolName {
   // 兼容判断走归一：旧装配里 `s7` / `siemens-s7` 仍算“地址可换算”，
@@ -466,6 +635,11 @@ export function convertPlc4xAddress(
       example: "901F.1:INT64",
     })
   }
+  if (canonical === "mewtocol") return convertMewtocol(text, direction)
+  if (canonical === "bacnet") return convertBacnet(text, direction)
+  if (canonical === "mtsics") return convertMtsics(text, direction)
+  if (canonical === "ab-eth") return convertAb(text)
+  if (canonical === "fanuc") return convertFanuc(text, direction)
   throw invalid(text, `协议 ${protocol} 的地址换算尚未实现：${text}`)
 }
 

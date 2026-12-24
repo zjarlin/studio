@@ -164,14 +164,12 @@ const INSTALLED: readonly Descriptor[] = [
     'custom:udp://127.0.0.1:38001?request=01&byte-order=big-endian', '0:FLOAT32'),
   descriptor('modbus-strict', 'Modbus TCP（严格帧校验 · 只读诊断）', 'modbus-strict', READ_OBSERVE, ['tcp'], 'tcp',
     'modbus-strict:tcp://127.0.0.1:502?unit-id=1&max-registers-per-request=12', 'input-register:101:INT'),
-  descriptor('mtsics', 'Mettler-Toledo MT-SICS', 'mtsics', READ_OBSERVE, ['tcp'], 'tcp',
-    'mtsics:tcp://127.0.0.1:1701', 'net'),
+  descriptor('mtsics', 'Mettler-Toledo MT-SICS', 'mtsics', READ_WRITE_OBSERVE, ['tcp'], 'tcp',
+    'mtsics:tcp://127.0.0.1:1701', 'net:FLOAT32'),
   descriptor('iec61850', 'IEC 61850 MMS', 'iec61850', READ_OBSERVE, ['tcp'], 'tcp',
     'iec61850:tcp://127.0.0.1:102', 'IED1/MMXU1.Vol.phsA:FLOAT32'),
   descriptor('gb28181', 'GB/T 28181 信令', 'gb28181', READ_OBSERVE, ['udp'], 'udp',
     'gb28181:udp://0.0.0.0:5060?server-id=34020000002000000001&password=pf-probe-2026', 'Query:DeviceStatus/Online'),
-  descriptor('mewtocol', 'Panasonic MEWTOCOL-COM', 'mewtocol', READ_OBSERVE, ['tcp'], 'tcp',
-    'mewtocol:tcp://127.0.0.1:2049?station=1', 'DT100:FLOAT32'),
   // 104 由 `@zjarlin/iec104-ts`（订阅栈）实现，不是 plc4x 驱动，所以只能手写目录项：
   // 它没有 `PlcDriverDescriptor`，参数表由那个包自己导出（`IEC104_CONNECTION_PARAMETERS`）。
   // `WRITE` 是**遥控**（选择-执行、设定值、时钟同步）—— 少了这一项，装配页的动作绑定
@@ -186,8 +184,6 @@ const INSTALLED: readonly Descriptor[] = [
   ...meterEntries(),
   descriptor('fins', 'Omron FINS', 'fins', READ_OBSERVE, ['tcp', 'udp'], 'tcp',
     'fins:tcp://127.0.0.1:9600', 'DM100:FLOAT32'),
-  descriptor('bacnet', 'BACnet/IP', 'bacnet', READ_OBSERVE, ['udp'], 'udp',
-    'bacnet:udp://127.0.0.1:47808?local-device-id=1234', 'analog-input:1/present-value'),
   descriptor('coap', 'CoAP JSON', 'coap', READ_OBSERVE, ['udp'], 'udp',
     'coap://127.0.0.1:5683', '/sensor/temperature#/value'),
   descriptor('http-json', 'HTTP JSON', 'http-json', READ_OBSERVE, ['http', 'https'], 'http',
@@ -261,12 +257,11 @@ const PLC4X_EXAMPLES: Readonly<Record<string, readonly [string, string]>> = {
   'omron-fins-udp': ['omron-fins-udp://127.0.0.1:9600?station=1', 'DM100:FLOAT32'],
   'ge-srtp': ['ge-srtp://127.0.0.1:18245', 'R1:INT'],
   slmp: ['slmp:tcp://127.0.0.1:5000', 'D0:INT'],
-  'ab-eth': ['ab-eth://127.0.0.1:44818', 'N7:0:WORD'],
-  eip: ['eip://127.0.0.1:44818', 'Tag1'],
-  logix: ['logix://127.0.0.1:44818?force-unconnected-operation=true', 'Tag1'],
+  'ab-eth': ['ab-eth://127.0.0.1:44818', 'Tag1:INT32'],
+  mewtocol: ['mewtocol://127.0.0.1:2049?station=1', 'DT100:FLOAT32'],
+  bacnet: ['bacnet://127.0.0.1:47808', 'analog-input:1/present-value'],
+  fanuc: ['fanuc://127.0.0.1:8193', 'status:UINT16'],
 }
-
-const UNREADABLE = new Set(['ab-eth', 'eip'])
 
 
 
@@ -381,13 +376,17 @@ function industrialOf(descriptors: readonly PlcDriverDescriptor[]): readonly Des
   const byProtocol = new Map(descriptors.map((item) => [item.protocol, item]))
   return Object.entries(PLC4X_EXAMPLES).map(
     ([code, [connectionExample, addressExample]]) => {
-      const operations = UNREADABLE.has(code) ? [] : READ_WRITE_OBSERVE
+      const driver = byProtocol.get(code)
+      const operations = driver === undefined
+        ? []
+        : driver.capabilities.write
+          ? READ_WRITE_OBSERVE
+          : READ_OBSERVE
       // 只有原生串口变体走 serial；`*-over-tcp`、三菱 ASCII（仍是 TCP/UDP）不能被误判。
       const transport = code === 'modbus-rtu' || code === 'modbus-ascii'
         ? 'serial'
         : code.endsWith('-udp') ? 'udp' : 'tcp'
       // 驱动声明是参数的唯一来源。目录 code 与协议名现在是同一个（S7 别名表已退役）。
-      const driver = byProtocol.get(code)
       return descriptor(
         code,
         code,

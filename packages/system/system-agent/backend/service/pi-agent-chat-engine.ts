@@ -44,12 +44,25 @@ export interface PiChatToolCall {
   readonly arguments: unknown
 }
 
-/** 服务端写回 SSE 的四个事件。 */
+export interface PiChatToolActivity {
+  readonly id: string
+  readonly name: string
+  readonly args?: unknown
+  readonly isError?: boolean
+  readonly durationMs?: number
+  readonly error?: string
+  readonly parentId?: string
+}
+
+/** 服务端写回 SSE 的事件；thinking / toolStarted / toolFinished 供过程展示，旧 sink 可不实现。 */
 export interface PiChatSink {
   text(delta: string): void
   toolCall(call: PiChatToolCall): void
   done(text: string): void
   error(message: string): void
+  thinking?(delta: string): void
+  toolStarted?(activity: PiChatToolActivity): void
+  toolFinished?(activity: PiChatToolActivity): void
 }
 
 interface PendingCall {
@@ -63,11 +76,20 @@ interface ActiveRun {
   readonly abort: AbortController
   readonly pending: Map<string, PendingCall>
   session?: {
-    prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void; images?: PiAgentInputImage[] }): Promise<string>
+    prompt(text: string, options?: PiAgentPromptOptions): Promise<string>
     dispose(): Promise<void>
   } | undefined
   onToolCall?: (call: PiChatToolCall) => void
   disposed: boolean
+}
+
+interface PiAgentPromptOptions {
+  signal?: AbortSignal
+  onText?: (text: string) => void
+  onThinking?: (text: string) => void
+  onToolStart?: (activity: PiChatToolActivity) => void
+  onToolEnd?: (activity: PiChatToolActivity) => void
+  images?: PiAgentInputImage[]
 }
 
 const MAX_MESSAGES = 50
@@ -94,7 +116,7 @@ export interface PiChatRuntime {
 }
 
 interface PiAgentSessionHandleLike {
-  prompt(text: string, options?: { signal?: AbortSignal; onText?: (text: string) => void; images?: PiAgentInputImage[] }): Promise<string>
+  prompt(text: string, options?: PiAgentPromptOptions): Promise<string>
   dispose(): Promise<void>
 }
 
@@ -194,6 +216,15 @@ export class PiAgentChatEngine {
         onText: (delta) => {
           text += delta
           if (!run.disposed) sink.text(delta)
+        },
+        onThinking: (delta) => {
+          if (!run.disposed) sink.thinking?.(delta)
+        },
+        onToolStart: (activity) => {
+          if (!run.disposed) sink.toolStarted?.(activity)
+        },
+        onToolEnd: (activity) => {
+          if (!run.disposed) sink.toolFinished?.(activity)
         },
       })
       if (!run.disposed) sink.done(final || text)

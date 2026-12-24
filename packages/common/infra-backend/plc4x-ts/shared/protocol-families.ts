@@ -97,6 +97,31 @@ export const PLC_PROTOCOL_FAMILIES: readonly PlcProtocolFamily[] = [
     variants: [{ protocol: "ge-srtp", series: "SRTP" }],
   },
   {
+    id: "mewtocol",
+    label: "Panasonic MEWTOCOL",
+    variants: [{ protocol: "mewtocol", series: "MEWTOCOL-COM · TCP" }],
+  },
+  {
+    id: "bacnet",
+    label: "BACnet/IP",
+    variants: [{ protocol: "bacnet", series: "BACnet/IP · UDP" }],
+  },
+  {
+    id: "mtsics",
+    label: "Mettler-Toledo MT-SICS",
+    variants: [{ protocol: "mtsics", series: "MT-SICS · TCP" }],
+  },
+  {
+    id: "ab",
+    label: "Rockwell EtherNet/IP",
+    variants: [{ protocol: "ab-eth", series: "CIP · TCP" }],
+  },
+  {
+    id: "fanuc",
+    label: "FANUC FOCAS / DBP",
+    variants: [{ protocol: "fanuc", series: "CNC status · TCP" }],
+  },
+  {
     id: "dlt645",
     label: "DL/T 645 电能表",
     // 表计协议与 PLC 的区别只在「一总线多表」：表号在点位地址里，连接对应一条物理总线。

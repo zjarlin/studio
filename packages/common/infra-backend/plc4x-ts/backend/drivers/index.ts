@@ -6,6 +6,11 @@ import { omronDrivers } from "./omron.ts"
 import { geDrivers } from "./ge.ts"
 import { dlt645Drivers } from "./dlt645/index.ts"
 import { cjt188Drivers } from "./cjt188/index.ts"
+import { mewtocolDrivers } from "./mewtocol/index.ts"
+import { bacnetDrivers } from "./bacnet/index.ts"
+import { mtsicsDrivers } from "./mtsics/index.ts"
+import { abDrivers } from "./ab/index.ts"
+import { fanucDrivers } from "./fanuc/index.ts"
 
 /**
  * 内置驱动清单。
@@ -22,4 +27,9 @@ export const BUILTIN_DRIVERS: readonly PlcDriver[] = [
   ...geDrivers,
   ...dlt645Drivers,
   ...cjt188Drivers,
+  ...mewtocolDrivers,
+  ...bacnetDrivers,
+  ...mtsicsDrivers,
+  ...abDrivers,
+  ...fanucDrivers,
 ]

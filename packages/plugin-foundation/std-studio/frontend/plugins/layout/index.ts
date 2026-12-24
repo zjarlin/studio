@@ -1,7 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { RouteLocationNormalized } from 'vue-router'
 import { watch } from 'vue'
-import { createRegistry, resolvePagePath } from '../../kernel/registry'
+import { createRegistry, findPageByPath, resolvePagePath } from '../../kernel/registry'
 import PageHost from './PageHost.vue'
 import { createPageRouteSync } from './pageRoutes'
 import ShellHost from './ShellHost.vue'
@@ -22,7 +22,7 @@ export default {
     }))
     ctx.effect(() =>
       router.beforeEach((to: RouteLocationNormalized) => {
-        const page = Array.from(registry.pages.values()).find((entry) => resolvePagePath(entry) === to.path)
+        const page = findPageByPath(registry.pages, to.path)
         if (page?.layout) to.meta.layout = page.layout
         else delete to.meta.layout
       }),

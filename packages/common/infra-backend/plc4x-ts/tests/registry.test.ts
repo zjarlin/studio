@@ -108,24 +108,29 @@ describe("驱动注册表：同名栈", () => {
 })
 
 describe("内置驱动清单", () => {
-  test("18 个协议名齐全，且与插件能力声明一致", () => {
+  test("23 个协议名齐全，且与插件能力声明一致", () => {
     const protocols = BUILTIN_DRIVERS.map((item) => item.protocol)
     expect([...protocols].sort()).toEqual([
+      "ab-eth",
+      "bacnet",
       "cjt188",
       "cjt188-over-tcp",
       "dlt645",
       "dlt645-over-tcp",
+      "fanuc",
       "ge-srtp",
       "melsec-mc-ascii-tcp",
       "melsec-mc-ascii-udp",
       "melsec-mc-tcp",
       "melsec-mc-udp",
+      "mewtocol",
       "modbus-ascii",
       "modbus-ascii-over-tcp",
       "modbus-rtu",
       "modbus-rtu-over-tcp",
       "modbus-tcp",
       "modbus-udp",
+      "mtsics",
       "omron-fins-tcp",
       "omron-fins-udp",
       "siemens-s7-200smart",

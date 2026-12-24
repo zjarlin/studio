@@ -66,6 +66,25 @@ const ALIASES: Readonly<Record<string, PlcProtocol>> = {
   'mc-ascii-tcp': 'melsec-mc-ascii-tcp',
   'mc-ascii-udp': 'melsec-mc-ascii-udp',
   'ge-srtp': 'ge-srtp',
+  mewtocol: 'mewtocol',
+  panasonic: 'mewtocol',
+  'mewtocol-com': 'mewtocol',
+  bacnet: 'bacnet',
+  'bacnet-ip': 'bacnet',
+  'bacnet-ipv4': 'bacnet',
+  mtsics: 'mtsics',
+  toledo: 'mtsics',
+  'mt-sics': 'mtsics',
+  'ab-eth': 'ab-eth',
+  ab: 'ab-eth',
+  'ab-eip': 'ab-eth',
+  eip: 'ab-eth',
+  'ethernet-ip': 'ab-eth',
+  'ethernet-ip-cip': 'ab-eth',
+  logix: 'ab-eth',
+  fanuc: 'fanuc',
+  focas: 'fanuc',
+  'fanuc-focas': 'fanuc',
 }
 
 
@@ -74,14 +93,10 @@ const NOT_IMPLEMENTED = [
   'opcua',
   'iec61850',
   'slmp',
-  'ab-eth',
-  'eip',
-  'logix',
   'custom-tcp',
   'custom-udp',
   'modbus-strict',
   'http-json',
-  'bacnet',
 ]
 
 /** 平台连接串在运行期驱动里的协议名（加载源码驱动后由调用方传入）。 */

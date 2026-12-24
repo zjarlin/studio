@@ -101,6 +101,9 @@ export function newRunId() {
  * @param {{name:string, description:string, parameters:object}[]} options.tools 白名单工具描述
  * @param {(call:{id:string,name:string,arguments:unknown}, signal:AbortSignal) => unknown|Promise<unknown>} options.onToolCall
  * @param {(delta:string)=>void} [options.onText]
+ * @param {(delta:string)=>void} [options.onThinking] 模型思考增量（折叠展示用）
+ * @param {(activity:{id:string,name:string,args?:unknown,parentId?:string})=>void} [options.onToolStarted]
+ * @param {(activity:{id:string,name:string,isError:boolean,durationMs?:number,error?:string,parentId?:string})=>void} [options.onToolFinished]
  * @param {AbortSignal} [options.signal]
  * @param {Record<string,string>} [options.headers]
  * @param {typeof fetch} [options.fetchImpl]
@@ -145,6 +148,12 @@ export async function runPiAgent(options) {
     const data = JSON.parse(dataLines.join('\n'))
     if (event === 'text') {
       options.onText?.(data.text ?? '')
+    } else if (event === 'thinking') {
+      options.onThinking?.(data.text ?? '')
+    } else if (event === 'tool_started') {
+      options.onToolStarted?.(data)
+    } else if (event === 'tool_finished') {
+      options.onToolFinished?.(data)
     } else if (event === 'tool_call') {
       let result
       let error

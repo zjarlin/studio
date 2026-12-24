@@ -76,6 +76,40 @@ export {
   s7AreaSpecOf,
 } from "./plc-point-areas.ts"
 
+export type { MewtocolAreaSpec } from "./mewtocol.ts"
+export { MEWTOCOL_AREA_SPECS, mewtocolAreaSpecOf } from "./mewtocol.ts"
+
+export type {
+  BacnetAddressParts,
+  BacnetObjectTypeSpec,
+  BacnetPropertySpec,
+} from "./bacnet.ts"
+export {
+  BACNET_OBJECT_TYPE_SPECS,
+  BACNET_PROPERTY_SPECS,
+  bacnetObjectTypeSpecOf,
+  bacnetPropertySpecOf,
+  parseBacnetAddressParts,
+} from "./bacnet.ts"
+
+export type { MtsicsAddressSpec, MtsicsValueKind } from "./mtsics.ts"
+export { MTSICS_ADDRESS_SPECS, mtsicsAddressSpecOf } from "./mtsics.ts"
+
+export type { AbCipTypeSpec, AbTagText } from "./ab.ts"
+export {
+  AB_CIP_TYPE_SPECS,
+  abCipTypeSpecOf,
+  abCipTypeSpecOfCode,
+  parseAbTagText,
+} from "./ab.ts"
+
+export type { FanucAddressParts, FanucFieldSpec } from "./fanuc.ts"
+export {
+  FANUC_FIELD_SPECS,
+  fanucFieldSpecOf,
+  parseFanucAddressParts,
+} from "./fanuc.ts"
+
 export type { PlcAreaSpec, PlcDeviceFamily } from "./plc-areas.ts"
 export {
   PLC_AREA_LIMITS,

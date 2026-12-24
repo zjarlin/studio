@@ -22,6 +22,8 @@ export interface PageAgentOptions {
   enabled?: () => boolean
   /** 弹窗内的挂载点，让全局对话框处于同一个焦点域。 */
   panelTarget?: () => HTMLElement | null
+  /** 页面需要宿主内置的高斯溅射查看/生成工具；未声明的页面不暴露这两个工具。 */
+  splat?: boolean
 }
 
 /** 通用组件只依赖注册能力，注册栈、对话与模型配置仍由助手插件持有。 */

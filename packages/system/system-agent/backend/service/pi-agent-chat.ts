@@ -24,6 +24,7 @@ export {
   type PiChatMessage,
   type PiChatRequest,
   type PiChatSink,
+  type PiChatToolActivity,
   type PiChatToolCall,
   type PiChatToolDescriptor,
 } from './pi-agent-chat-engine.ts'

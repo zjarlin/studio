@@ -199,7 +199,7 @@ describe("驱动目录的连接参数来自 plc4x-ts 声明", () => {
   })
 
   test("没实现的协议不给参数（不给出「能填但不生效」的表单）", () => {
-    const driver = byDriverId("plc4x:ab-eth")
+    const driver = byDriverId("plc4x:slmp")
     expect(driver?.options).toEqual([])
   })
 })

@@ -64,6 +64,42 @@ test('Pi 聊天把浏览器工具调用发回客户端，拿到结果后继续�
   assert.equal(service.resolveToolResult('tenant:1', 'run-1', 'nope', {}), false)
 })
 
+test('Pi 聊天把思考增量与工具起止事件转发给 sink', async () => {
+  const runtime = {
+    async open() {
+      return {
+        async prompt(_text, options) {
+          options.onThinking?.('想一想')
+          options.onToolStart?.({ id: 'c1', name: 'read_notice', args: { id: 1 } })
+          options.onToolEnd?.({ id: 'c1', name: 'read_notice', isError: false, durationMs: 6 })
+          options.onText?.('好')
+          return '好'
+        },
+        async dispose() {},
+      }
+    },
+  }
+  const events = []
+  const sink = {
+    text: (text) => events.push(['text', text]),
+    toolCall: () => {},
+    done: (text) => events.push(['done', text]),
+    error: (message) => events.push(['error', message]),
+    thinking: (delta) => events.push(['thinking', delta]),
+    toolStarted: (activity) => events.push(['tool_started', activity]),
+    toolFinished: (activity) => events.push(['tool_finished', activity]),
+  }
+  const engine = new PiAgentChatService(runtime)
+  await engine.start('tenant:1', request(), sink)
+  assert.deepEqual(events, [
+    ['thinking', '想一想'],
+    ['tool_started', { id: 'c1', name: 'read_notice', args: { id: 1 } }],
+    ['tool_finished', { id: 'c1', name: 'read_notice', isError: false, durationMs: 6 }],
+    ['text', '好'],
+    ['done', '好'],
+  ])
+})
+
 test('服务端领域工具与页面工具合并：服务端同名优先，并收到登录主体上下文', async () => {
   let opened
   const runtime = {

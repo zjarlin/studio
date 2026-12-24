@@ -172,7 +172,7 @@ API Key 必填，通过 `/agent/settings` 保存到后端加密运行时配置�
 
 页面助手不再让浏览器选择或直连某个模型协议。它把用户和页面工具发到宿主 `/agent/pi/chat`，服务端用
 运行时保存的 OpenAI 兼容 Base URL、API Key 和模型建立会话；工具调用通过 SSE 回到浏览器，再经
-`/agent/pi/tool-result` 提交结果。浏览器不接触已保存的密钥。单轮默认限时 180 秒、最多 24 次工具调用；
+`/agent/pi/tool-result` 提交结果。浏览器不接触已保存的密钥。单轮默认限时 180 秒、最多 500 次工具调用；
 工具结果和附件仍按后端协议校验。
 
 落位（`placement`）：
@@ -206,6 +206,22 @@ API Key 必填，通过 `/agent/settings` 保存到后端加密运行时配置�
 6. **取消（AbortError）走同一条零文本通道，但必须留一句提示**：`abort.signal.aborted` 且仍停在当前页时写 `error.value = t.cancelled`（不送给 deep-chat），否则用户点了「取消请求」什么反馈都没有。断言：`verify-web.mjs` 的 `cancel reports in panel without a stuck loading bubble`。
 
 Deep Chat 2.5.1 的 npm tarball 类型已静态核对：handler 的 `onResponse` 返回 `Promise<void>`，消息按序等待；`stopClicked.listener` 接取消；`stream: true` 有效。shadow DOM 内通过 `chatStyle`、`inputAreaStyle`、`textInput` 和 `messageStyles` 引用宿主 Element Plus 主题变量。库用 `h` 创建 deep-chat，不要求宿主配 `isCustomElement` 编译规则。
+
+## 排队发送与打断发送
+
+- 回复进行中仍可输入、粘贴/添加附件并按回车或发送按钮：本轮结束后按 FIFO 自动发送队列，队列区显示当前轮与待发项（含附件数量、移除、单条立即发送）。附件在入队时从输入条移入队列项，成功后丢弃；普通取消、失败或准备阶段失败会恢复本轮附件到输入条（有数量上限），打断发送不恢复。
+- `Ctrl/⌘+Enter` 或回复中出现的闪电按钮 = **打断并发送**：立即中止当前请求（不显示「请求已取消」），把本条放到队首开跑；已流式输出的部分气泡按 deep-chat 的 finalize 保留，被打断的用户输入与已输出片段同时写进模型历史，下一条指令仍能指代它们。队列项的「打断并发送」会把该项提到队首并中断当前轮，空闲时则直接发送。
+- 停止按钮只中止当前轮；若队列非空会继续下一条（与 `ai-agent-chat` 的停止后继续队列一致）。配置缺失、模型/附件准备失败会显示错误并暂停队列，修好设置后点队列项「立即发送」或再次发送即可继续。
+- 关面板、切页、切身份、清空会话或卸载会清空队列并中止当前轮；迟到回调不得再派发。deep-chat 的 `status.requestInProgress` 在 `onClose` 前会拒绝 `submitUserMessage`，派发必须等上一轮 `signals.onClose()` 之后下一 tick 进行，否则新消息被静默丢弃。
+- 真实浏览器验证需覆盖：忙时连续回车排队、队列项移除、`Ctrl+Enter`/闪电按钮打断发送、单条队列项立即发送，以及关面板后队列清空且无迟到发送。
+
+## 执行过程（思考与工具）一行展示
+
+- 每轮开始先在对话区与输入条之间显示一条「思考中…」占位；`thinking_delta` 增量只保留在这一行摘要里（预览取最新一行），点击可展开全文。回答文本开始输出或进入工具调用时思考行自动收起并冻结耗时。
+- 所有工具调用（服务端领域工具与浏览器页面工具）都通过后端 `tool_execution_start` / `tool_execution_end` 下发为 `tool_started` / `tool_finished` SSE：每行一条，摘要优先显示 `command`/`cmd`/`script`/`query`/`path` 等关键参数，展开显示完整参数 JSON；工具失败标红并在展开体附带错误文本。默认折叠，不把整屏铺满。
+- 「看得出来在干活」靠三处持续变化：运行中行左侧旋转指示、每 250ms 更新的耗时（`tabular-nums`）、思考摘要随增量更新；完成后切换为 ✓/失败/停止徽章并保留一行结果，可选展开。`prefers-reduced-motion` 关闭旋转与箭头过渡。
+- 事件协议向后兼容：旧后端不发 `thinking` / `tool_started` / `tool_finished` 时，界面只保留占位并随文本/结束收敛；`tool_call` 仍只负责浏览器执行与结果回传，不额外产生重复行。清空、切页、切身份、卸载与打断会收敛/清掉运行中的行，迟到回调不得改写新一轮。
+- 浏览器验收需覆盖：思考流式摘要更新与展开、工具运行计时到完成/失败、多个工具连续调用时行数折叠在一屏内、打断与清空后计时器停止。
 
 ## 附件、文件引用与截图
 

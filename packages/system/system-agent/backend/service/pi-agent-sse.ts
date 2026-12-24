@@ -35,6 +35,9 @@ export function piChatSseResponse(
       void chat.start(key, request, {
         text: (delta) => send('text', { text: delta }),
         toolCall: (call) => send('tool_call', call),
+        thinking: (delta) => send('thinking', { text: delta }),
+        toolStarted: (activity) => send('tool_started', activity),
+        toolFinished: (activity) => send('tool_finished', activity),
         done: (text) => { send('done', { text }); finish() },
         error: (message) => { send('error', { message }); finish() },
       }, signal, toolContext).catch((error: unknown) => {

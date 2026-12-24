@@ -54,6 +54,34 @@ test('Pi 通道发送页面提示词与工具描述，执行工具并回传结�
   assert.deepEqual(toolResult, { runId: 'run-1', callId: 'call-1', result: { ok: true } })
 })
 
+test('Pi 通道把思考增量与工具起止事件交给页面展示', async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith('/agent/pi/chat')) {
+      return new Response(streamOf([
+        { event: 'thinking', data: { text: '先看' } },
+        { event: 'tool_started', data: { id: 'c1', name: 'inspect', args: { key: 'a' } } },
+        { event: 'tool_finished', data: { id: 'c1', name: 'inspect', isError: false, durationMs: 18 } },
+        { event: 'text', data: { text: '完成' } },
+        { event: 'done', data: { text: '完成' } },
+      ]), { status: 200 })
+    }
+    return Response.json({ ok: true })
+  }
+  const thinking = []
+  const started = []
+  const finished = []
+  await runPiAgent({
+    apiBase: '', runId: 'r', pageKey: 'p', model: 'm', prompt: '', messages: [{ role: 'user', content: 'hi' }], tools: [],
+    onToolCall: () => {}, fetchImpl,
+    onThinking: (delta) => thinking.push(delta),
+    onToolStarted: (activity) => started.push(activity),
+    onToolFinished: (activity) => finished.push(activity),
+  })
+  assert.deepEqual(thinking, ['先看'])
+  assert.deepEqual(started, [{ id: 'c1', name: 'inspect', args: { key: 'a' } }])
+  assert.deepEqual(finished, [{ id: 'c1', name: 'inspect', isError: false, durationMs: 18 }])
+})
+
 test('工具错误与 SSE error 事件分别回传/抛出', async () => {
   const posted = []
   const fetchImpl = async (url, init) => {
