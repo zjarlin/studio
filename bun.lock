@@ -1136,6 +1136,7 @@
         "@zjarlin/entity-model": "workspace:*",
         "@zjarlin/http": "workspace:*",
         "@zjarlin/i18n": "workspace:*",
+        "@zjarlin/login-ui": "workspace:*",
         "@zjarlin/navigation": "workspace:*",
         "@zjarlin/platform-http-contract": "workspace:*",
         "@zjarlin/plugin-sdk": "workspace:*",
