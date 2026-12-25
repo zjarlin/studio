@@ -51,7 +51,7 @@
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import { userIdOf, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, createRoutePlugin, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveTextBody, type AnyElysia, defineRuntimeRoutes, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
 import {
   crudDetailOf,
   excelDetailOf,
@@ -126,11 +126,11 @@ export class ContractCrudController extends ApiController {
   private routeAppOf(spec: ContractCrudSpec): AnyElysia {
     const meta: LegacyCrudMetadata = { displayName: spec.displayName, tag: tagOf(spec) }
     return createRoutePlugin<HttpContext>(spec.path, (app) => {
-      let configured = app
+      let configured = defineRuntimeRoutes(app)
       for (const endpoint of endpointsOf(spec)) {
         configured = this.install(configured, spec, meta, endpoint.operation, endpoint.suffix)
       }
-      return configured
+      return app
     })
   }
 
@@ -141,12 +141,12 @@ export class ContractCrudController extends ApiController {
    * 有同名路径（`/list-by-condition` 的 GET 与 POST），只有操作名能区分它们。
    */
   private install(
-    app: AnyElysia,
+    app: RuntimeRoutes,
     spec: ContractCrudSpec,
     meta: LegacyCrudMetadata,
     operation: ContractEndpointOperation,
     suffix: string,
-  ): AnyElysia {
+  ): RuntimeRoutes {
     const detail = endpointDetailOf(meta, operation)
     switch (operation) {
       case 'PAGE':
@@ -159,7 +159,7 @@ export class ContractCrudController extends ApiController {
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return this.read.page(spec, pageNo, pageSize, conditionsOf(query), visitTenantIdOf(context))
-        }, { detail })
+        }, detail)
       case 'GET':
         return app.get('/get', ({ request, context }) => {
           return this.read.findOne(
@@ -167,33 +167,33 @@ export class ContractCrudController extends ApiController {
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
             visitTenantIdOf(context),
           )
-        }, { detail })
+        }, detail)
       case 'SIMPLE_LIST':
         // 六个别名在 `endpointsOf()` 里是**六条独立端点**（相对路径各不同），
         // 所以路径取 `suffix` 而不是常量：漏了这一点会让六个别名全落到第一条上，
         // 而 `app.routes` 反查会看到五条重复的 `/simple-list`（装配期直接抛冲突）。
         return app.get(suffix, ({ request, context }) => {
           return this.read.simpleList(spec, conditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
-        }, { detail })
+        }, detail)
       case 'LIST_BY_CONDITION':
         return app.post('/list-by-condition', ({ context, rawBody }) => {
           // 读侧的 `list-by-condition` 走 `receiveTextBody`（Ktor 的
           // `receiveText()` + `readValue`）：空体与字面量 `null` 是「不带条件」，
           // **不是**错误 —— 与写侧那条严格的 `receiveCrudWriteBody` 相反。
           return this.read.listByCondition(spec, receiveTextBody(rawBody), visitTenantIdOf(context))
-        }, { detail })
+        }, detail)
       case 'CREATE':
         return app.post('/create', ({ context, rawBody }) => {
           return this.write.create(context, spec, receiveCrudWriteBody(rawBody))
-        }, { detail })
+        }, detail)
       case 'UPSERT':
         return app.post('/upsert', ({ context, rawBody }) => {
           return this.write.upsert(context, spec, receiveCrudWriteBody(rawBody))
-        }, { detail })
+        }, detail)
       case 'UPDATE':
         return app.put('/update', ({ context, rawBody }) => {
           return this.write.update(context, spec, receiveCrudWriteBody(rawBody))
-        }, { detail })
+        }, detail)
       case 'DELETE':
         return app.delete('/delete', ({ request, context }) => {
           return this.write.remove(
@@ -201,7 +201,7 @@ export class ContractCrudController extends ApiController {
             spec,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        }, { detail })
+        }, detail)
       case 'EXPORT':
         // 导出的条件是**全量透传**（`excelExportConditionsOf`）：与六个别名不同，
         // 它把整个 query 交给读路径，由契约 `queryFields` 自己挑 —— 因为「导出与页面
@@ -218,11 +218,11 @@ export class ContractCrudController extends ApiController {
             excelExportConditionsOf(searchParamsOf(request)),
           ))
           return excelFileResponse(file)
-        }, { detail: { ...detail, rawResponse: true } })
+        }, { ...detail, rawResponse: true })
       case 'TEMPLATE':
         return app.get('/get-import-template', async ({ context }) => {
           return excelFileResponse(await withExcelValidation(() => this.excel.template(context, spec)))
-        }, { detail: { ...detail, rawResponse: true } })
+        }, { ...detail, rawResponse: true })
       case 'IMPORT':
         // `rawBytes` 而不是 `receiveCrudWriteBody`：导入是 multipart，判据有六步
         // （见 `excelUploadOf` 的表），而 `receiveCrudWriteBody` 只认 JSON。
@@ -233,7 +233,7 @@ export class ContractCrudController extends ApiController {
           const upload = excelUploadOf(rawBytes, request)
           return await withExcelValidation(() =>
             this.excel.import(context, spec, upload.bytes, upload.updateSupport))
-        }, { detail: { ...detail, rawBody: true } })
+        }, { ...detail, rawBody: true })
       case 'DELETE_LIST':
         return app.delete('/delete-list', ({ request, context }) => {
           // `?ids=1,2` 在 JVM 上是 **400**（`val ids: List<Long>` 每个取值各转一个
@@ -241,7 +241,7 @@ export class ContractCrudController extends ApiController {
           // `deleteXxxList()` 正是 `ids.join(',')` —— 补一层逗号切分就等于悄悄
           // 修掉一个前端 bug，而迁移的判据是「同一请求两端同结果」。
           return this.write.removeList(context, spec, legacyIdentifiers(searchParamsOf(request), 'ids'))
-        }, { detail })
+        }, detail)
     }
   }
 }

@@ -56,7 +56,7 @@
  * 这次测的是示例而不是现场配置 —— 早先的实现在缺参数时直接报「驱动未注册」，
  * 把「没填地址」误报成「驱动没装」。
  */
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -287,74 +287,71 @@ export class DriverController extends ApiController {
    */
   constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .get('/list', async () => {
-        // 已启用的运行期驱动也要出现在目录里；只读声明快照，不执行作者源码。
-        const directory = await this.directory()
-        return directory.map(driverVoOf)
-      }, { detail: DRIVER_DETAILS.LIST })
-      .get('/capabilities', () => {
-        return listCapabilities()
-      }, { detail: DRIVER_DETAILS.CAPABILITIES })
-      // 前端 `driver-api.ts` 的别名：与上一行同一份数据，只是名字不同。
-      // 两条都保留是因为 `driver-api.ts` 与 `iot-assembly` 都在调，改一边会掉线。
-      .get('/capability-list', () => {
-        return listCapabilities().map((item) => capabilityVoOf(item, item.capabilityKey, item.displayName))
-      }, { detail: DRIVER_DETAILS.CAPABILITY_LIST })
-      .get('/capability-group-list', () => {
-        return groupByVendor(listCapabilities())
-      }, { detail: DRIVER_DETAILS.CAPABILITY_GROUP_LIST })
-      // 路径段自己从 `request.url` 取，不用 Elysia 的 `params`：`bun` 下
-      // `%2F` 不解码、非法编码直接丢段（`component-controller.ts` 文件头有实测）。
-      // 能力键是 `MODBUS_TCP` 这类 ASCII，但口径统一比「这里恰好不会出问题」重要。
-      .get('/capabilities/:key', ({ request }) => {
-        const key = segmentOf(request, 3)
-        const capability = listCapabilities().find((item) => item.capabilityKey === key)
-        if (capability === undefined) throw platformError('notFound', `专有编解码能力不存在：${key || '(空)'}`)
-        return capability
-      }, { detail: DRIVER_DETAILS.CAPABILITY })
-      // TS 侧驱动是进程内类，没有 REST 描述符表；返回空数组而不是 404 ——
-      // 页面拿到空列表会显示「没有 REST 端点」，而 404 会被当成「端点没迁」。
-      .get('/rest-endpoint-list', () => {
-        return [] as IotDriverRestEndpointVO[]
-      }, { detail: DRIVER_DETAILS.REST_ENDPOINTS })
-      .get('/test', async ({ request }) => {
-        const query = new URL(request.url).searchParams
-        return await probeResponse(await this.directory(), query.get('driverKey') ?? '', query.get('url'))
-      }, { detail: DRIVER_DETAILS.TEST })
-      .get('/match', async ({ request }) => {
-        const protocolKey = new URL(request.url).searchParams.get('protocolKey') ?? ''
-        return matchOf(protocolKey, await this.directory())
-      }, { detail: DRIVER_DETAILS.MATCH })
-      // 与 `/iot/ingestion/config/validate` 是**同一个**判据（Kotlin 两侧都调
-      // `DriverConfigValidator.validate()`）。请求体判据也必须逐条对齐：
-      // 先 `receiveJsonBody()` 过 Content-Type / 空体 / 顶层形状，再用
-      // `parseJsonWithNumberSources()` 拿「值 + 数字 token 原文」。
-      // `1.0` 与 `1` 的差别只在原文里，朴素解析已经把它抹掉。
-      .post('/config/validate', ({ rawBody, request }) => {
-        receiveJsonBody(rawBody, request.headers.get('content-type'))
-        const parsed = parseJsonWithNumberSources(rawBody)
-        const body = parsed.value as Readonly<Record<string, unknown>>
-        return validateDriverConfig(driverConfigValidationInputOf(body, parsed.sources))
-      }, { detail: DRIVER_DETAILS.CONFIG_VALIDATE })
-      // 冻结 Kotlin 的两条预览端点与 `/iot/ingestion/*` 同源：通用 JSON 映射与
-      // 模板编码的判据只有一份（`../preview.ts`），能力目录非空时按三档错误
-      // （不存在 / 不支持 / 未迁移）如实返回。
-      .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), {
-        detail: DRIVER_DETAILS.DECODE_PREVIEW,
-      })
-      .post('/encode-preview', ({ rawBody, request }) => this.previewRequest('encode', rawBody, request), {
-        detail: DRIVER_DETAILS.ENCODE_PREVIEW,
-      })
-      // 冻结 Kotlin `DriverCatalog.health()` 先 `requireBinding()`，没有外部健康
-      // 贡献者时固定 `AVAILABLE`。这里按同一份默认行为实现，不建连接、不伪造探活。
-      // `config` 只要求键存在（值可为 `null` / 字符串 / 数组 / 对象），与 JVM 一致。
-      .post('/health-check', ({ rawBody, request }) => {
-        receiveJsonBody(rawBody, request.headers.get('content-type'))
-        const parsed = parseJsonWithNumberSources(rawBody)
-        const body = parsed.value as Readonly<Record<string, unknown>>
-        return checkDriverHealth(body, parsed.sources)
-      }, { detail: DRIVER_DETAILS.HEALTH_CHECK }))
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/list', async () => {
+          // 已启用的运行期驱动也要出现在目录里；只读声明快照，不执行作者源码。
+          const directory = await this.directory()
+          return directory.map(driverVoOf)
+        }, DRIVER_DETAILS.LIST)
+        .get('/capabilities', () => {
+          return listCapabilities()
+        }, DRIVER_DETAILS.CAPABILITIES)
+        // 前端 `driver-api.ts` 的别名：与上一行同一份数据，只是名字不同。
+        // 两条都保留是因为 `driver-api.ts` 与 `iot-assembly` 都在调，改一边会掉线。
+        .get('/capability-list', () => {
+          return listCapabilities().map((item) => capabilityVoOf(item, item.capabilityKey, item.displayName))
+        }, DRIVER_DETAILS.CAPABILITY_LIST)
+        .get('/capability-group-list', () => {
+          return groupByVendor(listCapabilities())
+        }, DRIVER_DETAILS.CAPABILITY_GROUP_LIST)
+        // 路径段自己从 `request.url` 取，不用 Elysia 的 `params`：`bun` 下
+        // `%2F` 不解码、非法编码直接丢段（`component-controller.ts` 文件头有实测）。
+        // 能力键是 `MODBUS_TCP` 这类 ASCII，但口径统一比「这里恰好不会出问题」重要。
+        .get('/capabilities/:key', ({ request }) => {
+          const key = segmentOf(request, 3)
+          const capability = listCapabilities().find((item) => item.capabilityKey === key)
+          if (capability === undefined) throw platformError('notFound', `专有编解码能力不存在：${key || '(空)'}`)
+          return capability
+        }, DRIVER_DETAILS.CAPABILITY)
+        // TS 侧驱动是进程内类，没有 REST 描述符表；返回空数组而不是 404 ——
+        // 页面拿到空列表会显示「没有 REST 端点」，而 404 会被当成「端点没迁」。
+        .get('/rest-endpoint-list', () => {
+          return [] as IotDriverRestEndpointVO[]
+        }, DRIVER_DETAILS.REST_ENDPOINTS)
+        .get('/test', async ({ request }) => {
+          const query = new URL(request.url).searchParams
+          return await probeResponse(await this.directory(), query.get('driverKey') ?? '', query.get('url'))
+        }, DRIVER_DETAILS.TEST)
+        .get('/match', async ({ request }) => {
+          const protocolKey = new URL(request.url).searchParams.get('protocolKey') ?? ''
+          return matchOf(protocolKey, await this.directory())
+        }, DRIVER_DETAILS.MATCH)
+        // 与 `/iot/ingestion/config/validate` 是**同一个**判据（Kotlin 两侧都调
+        // `DriverConfigValidator.validate()`）。请求体判据也必须逐条对齐：
+        // 先 `receiveJsonBody()` 过 Content-Type / 空体 / 顶层形状，再用
+        // `parseJsonWithNumberSources()` 拿「值 + 数字 token 原文」。
+        // `1.0` 与 `1` 的差别只在原文里，朴素解析已经把它抹掉。
+        .post('/config/validate', ({ rawBody, request }) => {
+          receiveJsonBody(rawBody, request.headers.get('content-type'))
+          const parsed = parseJsonWithNumberSources(rawBody)
+          const body = parsed.value as Readonly<Record<string, unknown>>
+          return validateDriverConfig(driverConfigValidationInputOf(body, parsed.sources))
+        }, DRIVER_DETAILS.CONFIG_VALIDATE)
+        // 冻结 Kotlin 的两条预览端点与 `/iot/ingestion/*` 同源：通用 JSON 映射与
+        // 模板编码的判据只有一份（`../preview.ts`），能力目录非空时按三档错误
+        // （不存在 / 不支持 / 未迁移）如实返回。
+        .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), DRIVER_DETAILS.DECODE_PREVIEW)
+        .post('/encode-preview', ({ rawBody, request }) => this.previewRequest('encode', rawBody, request), DRIVER_DETAILS.ENCODE_PREVIEW)
+        // 冻结 Kotlin `DriverCatalog.health()` 先 `requireBinding()`，没有外部健康
+        // 贡献者时固定 `AVAILABLE`。这里按同一份默认行为实现，不建连接、不伪造探活。
+        // `config` 只要求键存在（值可为 `null` / 字符串 / 数组 / 对象），与 JVM 一致。
+        .post('/health-check', ({ rawBody, request }) => {
+          receiveJsonBody(rawBody, request.headers.get('content-type'))
+          const parsed = parseJsonWithNumberSources(rawBody)
+          const body = parsed.value as Readonly<Record<string, unknown>>
+          return checkDriverHealth(body, parsed.sources)
+        }, DRIVER_DETAILS.HEALTH_CHECK)
+    return app })
   }
 
   /**

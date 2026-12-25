@@ -20,7 +20,7 @@
  * 校验失败不是 HTTP 错误（200 + `valid:false`），因为编辑器边输入边校验，
  * 请求拦截器不该为每一段未完成的源码弹一次错误。
  */
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -68,46 +68,47 @@ export class RuntimeDriverController extends ApiController {
   constructor(@inject(GRM_DB) db: Pick<Db, 'connection' | 'client'>) {
     super()
     this.service = new RuntimeDriverService(db)
-    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .get('/list', ({ context }) => {
-        this.authorizeRead(context)
-        return this.service.list()
-      }, { detail: OPERATION_DETAILS.LIST })
-      .get('/get', ({ context, request }) => {
-        this.authorizeRead(context)
-        return this.run(() => this.service.get(idOf(request)))
-      }, { detail: OPERATION_DETAILS.GET })
-      .get('/template', ({ context }) => {
-        this.authorizeRead(context)
-        return this.service.template()
-      }, { detail: OPERATION_DETAILS.TEMPLATE })
-      .post('/validate', ({ context, request, rawBody }) => {
-        this.authorizeWrite(context)
-        return this.run(() => this.service.validate(bodyOf(request, rawBody)))
-      }, { detail: OPERATION_DETAILS.VALIDATE })
-      .post('', ({ context, request, rawBody }) => {
-        this.authorizeWrite(context)
-        return this.run(() => this.service.create(bodyOf(request, rawBody)))
-      }, { detail: OPERATION_DETAILS.CREATE })
-      .put('', ({ context, request, rawBody }) => {
-        this.authorizeWrite(context)
-        return this.run(() => this.service.update(idOf(request), bodyOf(request, rawBody)))
-      }, { detail: OPERATION_DETAILS.UPDATE })
-      .post('/enable', ({ context, request }) => {
-        this.authorizeWrite(context)
-        return this.run(() => this.service.enable(idOf(request)))
-      }, { detail: OPERATION_DETAILS.ENABLE })
-      .post('/disable', ({ context, request }) => {
-        this.authorizeWrite(context)
-        return this.run(() => this.service.disable(idOf(request)))
-      }, { detail: OPERATION_DETAILS.DISABLE })
-      .delete('', ({ context, request }) => {
-        this.authorizeWrite(context)
-        return this.run(async () => {
-          await this.service.remove(idOf(request))
-          return { ok: true }
-        })
-      }, { detail: OPERATION_DETAILS.REMOVE }))
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/list', ({ context }) => {
+          this.authorizeRead(context)
+          return this.service.list()
+        }, OPERATION_DETAILS.LIST)
+        .get('/get', ({ context, request }) => {
+          this.authorizeRead(context)
+          return this.run(() => this.service.get(idOf(request)))
+        }, OPERATION_DETAILS.GET)
+        .get('/template', ({ context }) => {
+          this.authorizeRead(context)
+          return this.service.template()
+        }, OPERATION_DETAILS.TEMPLATE)
+        .post('/validate', ({ context, request, rawBody }) => {
+          this.authorizeWrite(context)
+          return this.run(() => this.service.validate(bodyOf(request, rawBody)))
+        }, OPERATION_DETAILS.VALIDATE)
+        .post('', ({ context, request, rawBody }) => {
+          this.authorizeWrite(context)
+          return this.run(() => this.service.create(bodyOf(request, rawBody)))
+        }, OPERATION_DETAILS.CREATE)
+        .put('', ({ context, request, rawBody }) => {
+          this.authorizeWrite(context)
+          return this.run(() => this.service.update(idOf(request), bodyOf(request, rawBody)))
+        }, OPERATION_DETAILS.UPDATE)
+        .post('/enable', ({ context, request }) => {
+          this.authorizeWrite(context)
+          return this.run(() => this.service.enable(idOf(request)))
+        }, OPERATION_DETAILS.ENABLE)
+        .post('/disable', ({ context, request }) => {
+          this.authorizeWrite(context)
+          return this.run(() => this.service.disable(idOf(request)))
+        }, OPERATION_DETAILS.DISABLE)
+        .delete('', ({ context, request }) => {
+          this.authorizeWrite(context)
+          return this.run(async () => {
+            await this.service.remove(idOf(request))
+            return { ok: true }
+          })
+        }, OPERATION_DETAILS.REMOVE)
+    return app })
   }
 
   /** 读目录只要求登录；与驱动目录端点同一口径。 */

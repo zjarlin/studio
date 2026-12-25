@@ -58,7 +58,7 @@ import {
   legacySingleParameter,
   type LegacyRouteDetail,
 } from '@zjarlin/system-api/backend'
-import { createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, defineRuntimeRoutes, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type {
   FileUploadInput,
   FileUploadOutput,
@@ -775,88 +775,95 @@ export function fileHttpPlugin(
   service: FileApplicationService,
   progress: FileUploadProgressService,
 ): AnyElysia {
-  return createRoutePlugin<HttpContext>(FILE_ROUTE_KEY, (app) => app
-    .post(
-      '/upload',
-      async ({ rawBytes, request, context }) => {
-        const parts = parseUploadBody(rawBytes, request)
-        const file = await service.upload(await receiveSingleUpload(parts, userIdOfContext(context)))
-        // Kotlin `call.respond<String>(file.url)`：`data` 是**裸字符串**
-        // （`f8.py` 实测 `{"code":0,"data":"/infra/file/content/<id>"}`）。
-        return file.url
-      },
-      { detail: { anonymous: true, rawBody: true, ...fileDocOf('上传文件（匿名，返回内容地址）') } },
-    )
-    .post(
-      '/upload-with-id',
-      async ({ rawBytes, request, context }) => {
-        const parts = parseUploadBody(rawBytes, request)
-        return fileUploadOutputOf(
-          await service.upload(await receiveSingleUpload(parts, userIdOfContext(context))),
-        )
-      },
-      { detail: { anonymous: true, rawBody: true, ...fileDocOf('上传文件（匿名，返回文件记录）') } },
-    )
-    .post(
-      '/upload-stream-with-id',
-      async ({ rawBytes, request, context }) => fileUploadOutputOf(
-        await receiveStreamUpload(
-          bytesOf(rawBytes),
-          request,
-          service,
-          progress,
-          userIdOfContext(context),
+  return createRoutePlugin<HttpContext>(FILE_ROUTE_KEY, (app) => {
+    defineRuntimeRoutes(app)
+      .post(
+        '/upload',
+        async ({ rawBytes, request, context }) => {
+          const parts = parseUploadBody(rawBytes, request)
+          const file = await service.upload(
+            await receiveSingleUpload(parts, userIdOfContext(context as HttpContext)),
+          )
+          // Kotlin `call.respond<String>(file.url)`：`data` 是**裸字符串**
+          // （`f8.py` 实测 `{"code":0,"data":"/infra/file/content/<id>"}`）。
+          return file.url
+        },
+        { anonymous: true, rawBody: true, ...fileDocOf('上传文件（匿名，返回内容地址）') },
+      )
+      .post(
+        '/upload-with-id',
+        async ({ rawBytes, request, context }) => {
+          const parts = parseUploadBody(rawBytes, request)
+          return fileUploadOutputOf(
+            await service.upload(
+              await receiveSingleUpload(parts, userIdOfContext(context as HttpContext)),
+            ),
+          )
+        },
+        { anonymous: true, rawBody: true, ...fileDocOf('上传文件（匿名，返回文件记录）') },
+      )
+      .post(
+        '/upload-stream-with-id',
+        async ({ rawBytes, request, context }) => fileUploadOutputOf(
+          await receiveStreamUpload(
+            bytesOf(rawBytes),
+            request,
+            service,
+            progress,
+            userIdOfContext(context as HttpContext),
+          ),
         ),
-      ),
-      { detail: { anonymous: true, rawBody: true, ...fileDocOf('流式上传文件（匿名，边传边报进度）') } },
-    )
-    .post(
-      '/upload-folder',
-      async ({ rawBytes, request, context }) => receiveFolderUpload(
-        parseUploadBody(rawBytes, request),
-        service,
-        userIdOfContext(context),
-      ),
-      { detail: { anonymous: true, rawBody: true, ...fileDocOf('上传目录（匿名，一次提交多个文件）') } },
-    )
-    .get(
-      '/upload-progress/stream',
-      ({ request }) => uploadProgressStream(
-        progress,
-        // `requiredTextOf` 在 `?uploadId=` 上给的是 `uploadId 不能为空`？不是 ——
-        // 那一句是**服务层**的文案。这里的 `requiredTextOf` 只判「键是不是出现了」，
-        // 空串原样放行，再由 `progress.snapshot()` 抛 `uploadId 不能为空`
-        // （`f12.py` 实测的就是这一句）。
-        requiredTextOf(searchParamsOf(request), 'uploadId'),
-      ),
-      { detail: { rawResponse: true, ...fileDocOf('订阅上传进度（SSE 事件流）') } },
-    )
-    .get(
-      '/upload-progress',
-      ({ request }) => progress.get(requiredTextOf(searchParamsOf(request), 'uploadId')),
-      { detail: fileDocOf('查询上传进度快照') },
-    )
-    .get(
-      '/content/:id',
-      async ({ request }) => {
-        const id = legacyIdentifier(segmentOf(request, CONTENT_ID_SEGMENT))
-        // `publicOnly` 恒为 `true`：实测（`f16.py`）`public_access=false` 的文件
-        // **带令牌**访问也是 `1001003001`，登录态不参与这条判定。
-        //
-        // 用 `findContentDetail()` 而不是 `findContent()`：后者的视图时间已被协议
-        // 口径截到秒，而 `ETag` 的时间基要**毫秒**（Kotlin 用内存里带微秒的
-        // `LocalDateTime`）。两者来自同一次查询，`Last-Modified` 与 `updateTime`
-        // 不会互相矛盾。
-        const { file, modifiedTimeText } = await service.findContentDetail(id, true)
-        return await storedFileResponse({ service, file, publicOnly: true, request, modifiedTimeText })
-      },
-      { detail: { anonymous: true, rawResponse: true, ...fileDocOf('读取文件内容（匿名，原样回字节）') } },
-    )
-    .delete(
-      '/delete',
-      ({ request }) => service.delete(
-        legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-      ),
-      { detail: fileDocOf('删除文件记录') },
-    ))
+        { anonymous: true, rawBody: true, ...fileDocOf('流式上传文件（匿名，边传边报进度）') },
+      )
+      .post(
+        '/upload-folder',
+        async ({ rawBytes, request, context }) => receiveFolderUpload(
+          parseUploadBody(rawBytes, request),
+          service,
+          userIdOfContext(context as HttpContext),
+        ),
+        { anonymous: true, rawBody: true, ...fileDocOf('上传目录（匿名，一次提交多个文件）') },
+      )
+      .get(
+        '/upload-progress/stream',
+        ({ request }) => uploadProgressStream(
+          progress,
+          // `requiredTextOf` 在 `?uploadId=` 上给的是 `uploadId 不能为空`？不是 ——
+          // 那一句是**服务层**的文案。这里的 `requiredTextOf` 只判「键是不是出现了」，
+          // 空串原样放行，再由 `progress.snapshot()` 抛 `uploadId 不能为空`
+          // （`f12.py` 实测的就是这一句）。
+          requiredTextOf(searchParamsOf(request), 'uploadId'),
+        ),
+        { rawResponse: true, ...fileDocOf('订阅上传进度（SSE 事件流）') },
+      )
+      .get(
+        '/upload-progress',
+        ({ request }) => progress.get(requiredTextOf(searchParamsOf(request), 'uploadId')),
+        fileDocOf('查询上传进度快照'),
+      )
+      .get(
+        '/content/:id',
+        async ({ request }) => {
+          const id = legacyIdentifier(segmentOf(request, CONTENT_ID_SEGMENT))
+          // `publicOnly` 恒为 `true`：实测（`f16.py`）`public_access=false` 的文件
+          // **带令牌**访问也是 `1001003001`，登录态不参与这条判定。
+          //
+          // 用 `findContentDetail()` 而不是 `findContent()`：后者的视图时间已被协议
+          // 口径截到秒，而 `ETag` 的时间基要**毫秒**（Kotlin 用内存里带微秒的
+          // `LocalDateTime`）。两者来自同一次查询，`Last-Modified` 与 `updateTime`
+          // 不会互相矛盾。
+          const { file, modifiedTimeText } = await service.findContentDetail(id, true)
+          return await storedFileResponse({ service, file, publicOnly: true, request, modifiedTimeText })
+        },
+        { anonymous: true, rawResponse: true, ...fileDocOf('读取文件内容（匿名，原样回字节）') },
+      )
+      .delete(
+        '/delete',
+        ({ request }) => service.delete(
+          legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
+        ),
+        fileDocOf('删除文件记录'),
+      )
+    return app
+  })
 }

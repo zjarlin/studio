@@ -19,7 +19,7 @@
  * CrudController 有这三条，TS 宿主此前只注册 `/page`，导致上报接入面板保存 404、
  * 两表始终为空。
  */
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
@@ -112,28 +112,25 @@ export class IngestionRoutes {
     this.driverBindingHttpPlugin = this.defineBindingRoutes(DRIVER_BINDING_ROUTE_KEY, 'connection')
     this.thingBindingHttpPlugin = this.defineBindingRoutes(THING_BINDING_ROUTE_KEY, 'thing')
 
-    this.ingestionHttpPlugin = createRoutePlugin<HttpContext>(INGESTION_ROUTE_KEY, (app: AnyElysia) => app
-      .get('/connection-schema', () => {
-        return genericSchemas().connectionSchema
-      }, { detail: INGESTION_DETAILS.CONNECTION_SCHEMA })
-      .get('/binding-schema', () => {
-        return genericSchemas().bindingSchema
-      }, { detail: INGESTION_DETAILS.BINDING_SCHEMA })
-      .post('/config/validate', ({ rawBody, request }) => {
-        // 先按 `call.receive<T>()` 的判据过一遍通道（Content-Type / 空体 / 顶层形状），
-        // 再用保真解析拿「值 + 数字 token 原文」。两步必须是**同一次**解析的产物：
-        // `1.0` 与 `19 位整数` 的差别只在原文里，朴素解析已经把它抹掉。
-        receiveJsonBody(rawBody, request.headers.get('content-type'))
-        const parsed = parseJsonWithNumberSources(rawBody)
-        const body = parsed.value as Readonly<Record<string, unknown>>
-        return this.configValidation.validate(this.configValidation.inputOf(body, parsed.sources))
-      }, { detail: INGESTION_DETAILS.CONFIG_VALIDATE })
-      .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), {
-        detail: INGESTION_DETAILS.DECODE_PREVIEW,
-      })
-      .post('/encode-preview', ({ rawBody, request }) => this.previewRequest('encode', rawBody, request), {
-        detail: INGESTION_DETAILS.ENCODE_PREVIEW,
-      }))
+    this.ingestionHttpPlugin = createRoutePlugin<HttpContext>(INGESTION_ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/connection-schema', () => {
+          return genericSchemas().connectionSchema
+        }, INGESTION_DETAILS.CONNECTION_SCHEMA)
+        .get('/binding-schema', () => {
+          return genericSchemas().bindingSchema
+        }, INGESTION_DETAILS.BINDING_SCHEMA)
+        .post('/config/validate', ({ rawBody, request }) => {
+          // 先按 `call.receive<T>()` 的判据过一遍通道（Content-Type / 空体 / 顶层形状），
+          // 再用保真解析拿「值 + 数字 token 原文」。两步必须是**同一次**解析的产物：
+          // `1.0` 与 `19 位整数` 的差别只在原文里，朴素解析已经把它抹掉。
+          receiveJsonBody(rawBody, request.headers.get('content-type'))
+          const parsed = parseJsonWithNumberSources(rawBody)
+          const body = parsed.value as Readonly<Record<string, unknown>>
+          return this.configValidation.validate(this.configValidation.inputOf(body, parsed.sources))
+        }, INGESTION_DETAILS.CONFIG_VALIDATE)
+        .post('/decode-preview', ({ rawBody, request }) => this.previewRequest('decode', rawBody, request), INGESTION_DETAILS.DECODE_PREVIEW)
+        .post('/encode-preview', ({ rawBody, request }) => this.previewRequest('encode', rawBody, request), INGESTION_DETAILS.ENCODE_PREVIEW)
+    return app })
   }
 
   /**
@@ -164,34 +161,34 @@ export class IngestionRoutes {
     // 一份词表喂工厂的两条链（驱动绑定 / 点位绑定）：写成字面量常量会让点位绑定的
     // 标题也叫「驱动绑定」，而编译不报错。
     const detail = BINDING_DETAILS[kind]
-    return createRoutePlugin<HttpContext>(routeKey, (app: AnyElysia) => app
-      .get('/page', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        /**
-         * `pageNo` / `pageSize` 走 `legacyOptionalInt()`，**不是** `Number()`。
-         *
-         * 判据来自 JVM 实测（48099）：`?pageNo=abc` 是 `400 请求参数 pageNo 格式错误`，
-         * `?pageSize=abc` 同理。上一版用 `Number()` + `Number.isFinite` 把它们静默
-         * 吞成「没传」—— 于是 `?pageNo=abc` 回全量首页而不是 400，而这类请求正是
-         * 前端拼参数出错时的形状（「筛选没生效」没有人会去看）。
-         */
-        const page = {
-          pageNo: legacyOptionalInt(query.get('pageNo'), 'pageNo'),
-          pageSize: legacyOptionalInt(query.get('pageSize'), 'pageSize'),
-          ownerNodeId: query.get('ownerNodeId'),
-        }
-        return kind === 'connection'
-          ? this.bindings.driverPage(page, visitTenantIdOf(context))
-          : this.bindings.thingPage(page, visitTenantIdOf(context))
-      }, { detail })
-      // `/create` / `/update` / `/delete` 三条**不在这里**：它们由
-      // `@zjarlin/system-contract-crud` 的契约 CRUD 按同一个契约接管
-      // （`HANDLED_ELSEWHERE` 里只留了 `/page`）。JVM 上它们也是同一个
-      // `PersistentCrudOperations`，与其余 16 个模型的写侧逐字同构 ——
-      // 手写一份等于把「强转 → 契约校验 → 拦截器 → modifiedEntity」整套判据
-      // 抄第二遍。契约说不出来的那一层（能力清单校验、轮询配置校验）在
-      // `backend/rule/binding-write-rules.ts` 的贡献点里。
-    )
+    return createRoutePlugin<HttpContext>(routeKey, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/page', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          /**
+           * `pageNo` / `pageSize` 走 `legacyOptionalInt()`，**不是** `Number()`。
+           *
+           * 判据来自 JVM 实测（48099）：`?pageNo=abc` 是 `400 请求参数 pageNo 格式错误`，
+           * `?pageSize=abc` 同理。上一版用 `Number()` + `Number.isFinite` 把它们静默
+           * 吞成「没传」—— 于是 `?pageNo=abc` 回全量首页而不是 400，而这类请求正是
+           * 前端拼参数出错时的形状（「筛选没生效」没有人会去看）。
+           */
+          const page = {
+            pageNo: legacyOptionalInt(query.get('pageNo'), 'pageNo'),
+            pageSize: legacyOptionalInt(query.get('pageSize'), 'pageSize'),
+            ownerNodeId: query.get('ownerNodeId'),
+          }
+          return kind === 'connection'
+            ? this.bindings.driverPage(page, visitTenantIdOf(context))
+            : this.bindings.thingPage(page, visitTenantIdOf(context))
+        }, detail)
+        // `/create` / `/update` / `/delete` 三条**不在这里**：它们由
+        // `@zjarlin/system-contract-crud` 的契约 CRUD 按同一个契约接管
+        // （`HANDLED_ELSEWHERE` 里只留了 `/page`）。JVM 上它们也是同一个
+        // `PersistentCrudOperations`，与其余 16 个模型的写侧逐字同构 ——
+        // 手写一份等于把「强转 → 契约校验 → 拦截器 → modifiedEntity」整套判据
+        // 抄第二遍。契约说不出来的那一层（能力清单校验、轮询配置校验）在
+        // `backend/rule/binding-write-rules.ts` 的贡献点里。
+    return app })
   }
 }
 

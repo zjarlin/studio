@@ -93,7 +93,7 @@ import {
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia, defineRuntimeRoutes, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 
 import type { UserPageQuery } from '../service/user-read.ts'
@@ -174,7 +174,7 @@ export class UserController extends ApiController {
    * `get("/simple-list")` 的 lambda 里根本没碰 `call.queryParameters`。
    * 这里也**不解析**它们：解析了就会把「参数合法但被忽略」变成「参数非法就 400」。
    */
-  private installSimpleListAliases(app: AnyElysia): AnyElysia {
+  private installSimpleListAliases(app: RuntimeRoutes): RuntimeRoutes {
     let configured = app
     for (const alias of USER_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ context }) => {
@@ -182,14 +182,14 @@ export class UserController extends ApiController {
         // （以前这里有一句手写兜底，现在是结构性的）。租户仍从处理器上下文取 ——
         // 它是「这次请求看哪个租户」，不是登录态。
         return this.read.findSimpleList(visitTenantIdOf(context))
-      }, { detail: crudDetailOf(USER_META, 'SIMPLE_LIST') })
+      }, crudDetailOf(USER_META, 'SIMPLE_LIST'))
     }
     return configured
   }
 
   private defineRoutes(): AnyElysia {
-    return createRoutePlugin<HttpContext>(USER_ROUTE_KEY, (app) =>
-      this.installSimpleListAliases(app)
+    return createRoutePlugin<HttpContext>(USER_ROUTE_KEY, (app) => {
+      this.installSimpleListAliases(defineRuntimeRoutes(app))
         .get('/page', ({ request, context }) => {
           const query = searchParamsOf(request)
           // ⚠️ 六个条件的解析顺序就是 `toUserPageQuery()` 的逐行顺序：
@@ -203,29 +203,29 @@ export class UserController extends ApiController {
           const pageSize = legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
             ?? DEFAULT_USER_PAGE_SIZE
           return this.read.findPage(pageNo, pageSize, pageQuery, visitTenantIdOf(context))
-        }, { detail: crudDetailOf(USER_META, 'PAGE') })
+        }, crudDetailOf(USER_META, 'PAGE'))
         .get('/get', ({ request, context }) => {
           return this.read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
             visitTenantIdOf(context),
           )
-        }, { detail: crudDetailOf(USER_META, 'GET') })
+        }, crudDetailOf(USER_META, 'GET'))
         // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity` =
         // `receiveText()` + `readValue`，所以判据是宽容的 {@link receiveTextBody}
         // （空体 / `null` / 坏 Content-Type 都能进），**不是**写侧那条严格的
         // `receiveJsonBody`。
         .post('/list-by-condition', ({ context, rawBody }) => {
           return this.read.findListByCondition(receiveTextBody(rawBody), visitTenantIdOf(context))
-        }, { detail: crudDetailOf(USER_META, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(USER_META, 'LIST_BY_CONDITION'))
         .post('/create', ({ context, rawBody, request }) => {
           return this.write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(USER_META, 'CREATE') })
+        }, crudDetailOf(USER_META, 'CREATE'))
         .post('/upsert', ({ context, rawBody, request }) => {
           return this.write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(USER_META, 'UPSERT') })
+        }, crudDetailOf(USER_META, 'UPSERT'))
         .put('/update', ({ context, rawBody, request }) => {
           return this.write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(USER_META, 'UPDATE') })
+        }, crudDetailOf(USER_META, 'UPDATE'))
         // 两条 `PUT` 的请求体是 `UserPasswordCommand` / `UserStatusCommand`，同样走
         // `receive<T>()` 的严格通道。**注意方法**：`update-password` 在 JVM 上是 PUT
         // （`installUserEndpoints` 里 `put("/update-password")`），写成 POST 会让
@@ -235,19 +235,19 @@ export class UserController extends ApiController {
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        }, { detail: { summary: '重置用户密码', tags: [USER_META.tag] } })
+        }, { summary: '重置用户密码', tags: [USER_META.tag] })
         .put('/update-status', ({ context, rawBody, request }) => {
           return this.write.updateStatus(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        }, { detail: { summary: '修改用户状态', tags: [USER_META.tag] } })
+        }, { summary: '修改用户状态', tags: [USER_META.tag] })
         .delete('/delete', ({ request, context }) => {
           return this.write.delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        }, { detail: crudDetailOf(USER_META, 'DELETE') })
+        }, crudDetailOf(USER_META, 'DELETE'))
         .delete('/delete-list', ({ request, context }) => {
           // `?ids=1,2` 在 JVM 上是 **400**（`val ids: List<Long>` 的每个取值各转一个
           // `Long`，逗号不是分隔符），只有 `?ids=1&ids=2` 合法。`legacyIdentifiers`
@@ -258,7 +258,7 @@ export class UserController extends ApiController {
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
           )
-        }, { detail: crudDetailOf(USER_META, 'DELETE_LIST') })
+        }, crudDetailOf(USER_META, 'DELETE_LIST'))
         // ③ Excel 三端点。两条是**二进制响应**（`rawResponse`），一条是**原始字节
         // 请求体**（`rawBody`）—— 四个开关里两个各自只出现一次。
         //
@@ -273,7 +273,7 @@ export class UserController extends ApiController {
             )
             return excelFileResponse(file)
           },
-          { detail: { ...excelDetailOf(USER_META, 'EXPORT'), rawResponse: true } },
+          { ...excelDetailOf(USER_META, 'EXPORT'), rawResponse: true },
         )
         .get(
           '/get-import-template',
@@ -282,7 +282,7 @@ export class UserController extends ApiController {
               await requireExcel(this.excel).importTemplate(visitTenantIdOf(context)),
             )
           },
-          { detail: { ...excelDetailOf(USER_META, 'TEMPLATE'), rawResponse: true } },
+          { ...excelDetailOf(USER_META, 'TEMPLATE'), rawResponse: true },
         )
         .post(
           '/import',
@@ -296,9 +296,10 @@ export class UserController extends ApiController {
               () => requireExcel(this.excel).import(upload.bytes, upload.updateSupport, context),
             )
           },
-          { detail: { ...excelDetailOf(USER_META, 'IMPORT'), rawBody: true } },
-        ),
-    )
+          { ...excelDetailOf(USER_META, 'IMPORT'), rawBody: true },
+        )
+      return app
+    })
   }
 }
 

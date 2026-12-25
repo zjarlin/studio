@@ -16,7 +16,7 @@
  * 由 `home-stats-controller.ts` 独立注册。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, createRoutePlugin, queryFirst, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, queryFirst, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -41,21 +41,22 @@ export class IotStatsController extends ApiController {
 
   constructor(@inject(IotStatsService) private readonly service: IotStatsService) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .get('/dashboard', ({ query, context }) => this.service.dashboard(
-        optionalLongOf(queryFirst(query, 'startTime'), 'startTime'),
-        optionalLongOf(queryFirst(query, 'endTime'), 'endTime'),
-        visitTenantIdOf(context),
-      ), { detail: DETAILS.DASHBOARD })
-      .get('/overview', ({ context }) => this.service.overview(visitTenantIdOf(context)),
-        { detail: DETAILS.OVERVIEW })
-      .get('/message-trend', ({ query, context }) => this.service.messageTrendQuery(
-        optionalLongOf(queryFirst(query, 'startTime'), 'startTime'),
-        optionalLongOf(queryFirst(query, 'endTime'), 'endTime'),
-        visitTenantIdOf(context),
-      ), { detail: DETAILS.MESSAGE_TREND })
-      .get('/device-distribution', ({ context }) => this.service.deviceDistribution(visitTenantIdOf(context)),
-        { detail: DETAILS.DEVICE_DISTRIBUTION }))
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/dashboard', ({ query, context }) => this.service.dashboard(
+          optionalLongOf(queryFirst(query, 'startTime'), 'startTime'),
+          optionalLongOf(queryFirst(query, 'endTime'), 'endTime'),
+          visitTenantIdOf(context),
+        ), DETAILS.DASHBOARD)
+        .get('/overview', ({ context }) => this.service.overview(visitTenantIdOf(context)),
+          DETAILS.OVERVIEW)
+        .get('/message-trend', ({ query, context }) => this.service.messageTrendQuery(
+          optionalLongOf(queryFirst(query, 'startTime'), 'startTime'),
+          optionalLongOf(queryFirst(query, 'endTime'), 'endTime'),
+          visitTenantIdOf(context),
+        ), DETAILS.MESSAGE_TREND)
+        .get('/device-distribution', ({ context }) => this.service.deviceDistribution(visitTenantIdOf(context)),
+          DETAILS.DEVICE_DISTRIBUTION)
+    return app })
   }
 }
 

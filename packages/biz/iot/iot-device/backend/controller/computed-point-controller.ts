@@ -15,7 +15,7 @@
  * `assemblyOwnerText()` 取出并交给业务的归属校验——它已经把「缺失/重复」判在前面，
  * 与装配工作台报同一句中文。
  */
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { businessError, type LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -45,48 +45,49 @@ export class ComputedPointController extends ApiController {
 
   constructor(@inject(ComputedPointService) private readonly points: ComputedPointService) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .get('/page', ({ request, context }) => {
-        const query = new URL(request.url).searchParams
-        return this.points.list(assemblyOwnerText(request), visitTenantIdOf(context), {
-          keyword: query.get('keyword'),
-          pageNo: integerOf(query.get('pageNo'), 1, 'pageNo'),
-          pageSize: integerOf(query.get('pageSize'), 20, 'pageSize'),
-        })
-      }, { detail: PAGE_DETAIL })
-      .get('/detail', ({ request, context }) => {
-        const query = new URL(request.url).searchParams
-        return this.points.detail(
-          assemblyOwnerText(request),
-          visitTenantIdOf(context),
-          requiredQuery(query.get('pointId'), 'pointId'),
-        )
-      }, { detail: DETAIL_DETAIL })
-      .post('/save', ({ request, context, rawBody }) => {
-        const owner = assemblyOwnerText(request)
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        return this.points.save(owner, visitTenantIdOf(context), saveInputOf(body))
-      }, { detail: SAVE_DETAIL })
-      .post('/delete', ({ request, context, rawBody }) => {
-        const owner = assemblyOwnerText(request)
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        return this.points.remove(owner, visitTenantIdOf(context), requiredText(body, 'pointId'))
-      }, { detail: DELETE_DETAIL })
-      .post('/test', ({ request, context, rawBody }) => {
-        const owner = assemblyOwnerText(request)
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        return this.points.test(owner, visitTenantIdOf(context), {
-          pointId: optionalText(body, 'pointId'),
-          kind: optionalText(body, 'kind'),
-          expression: body.expression,
-          values: plainValues(body.values),
-          baseline: plainValues(body.baseline),
-          windowSeconds: optionalNumber(body, 'windowSeconds'),
-          rateWindowSeconds: optionalNumber(body, 'rateWindowSeconds'),
-          precision: optionalNumber(body, 'precision'),
-          durationSeconds: optionalNumber(body, 'durationSeconds'),
-        })
-      }, { detail: TEST_DETAIL }))
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/page', ({ request, context }) => {
+          const query = new URL(request.url).searchParams
+          return this.points.list(assemblyOwnerText(request), visitTenantIdOf(context), {
+            keyword: query.get('keyword'),
+            pageNo: integerOf(query.get('pageNo'), 1, 'pageNo'),
+            pageSize: integerOf(query.get('pageSize'), 20, 'pageSize'),
+          })
+        }, PAGE_DETAIL)
+        .get('/detail', ({ request, context }) => {
+          const query = new URL(request.url).searchParams
+          return this.points.detail(
+            assemblyOwnerText(request),
+            visitTenantIdOf(context),
+            requiredQuery(query.get('pointId'), 'pointId'),
+          )
+        }, DETAIL_DETAIL)
+        .post('/save', ({ request, context, rawBody }) => {
+          const owner = assemblyOwnerText(request)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+          return this.points.save(owner, visitTenantIdOf(context), saveInputOf(body))
+        }, SAVE_DETAIL)
+        .post('/delete', ({ request, context, rawBody }) => {
+          const owner = assemblyOwnerText(request)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+          return this.points.remove(owner, visitTenantIdOf(context), requiredText(body, 'pointId'))
+        }, DELETE_DETAIL)
+        .post('/test', ({ request, context, rawBody }) => {
+          const owner = assemblyOwnerText(request)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+          return this.points.test(owner, visitTenantIdOf(context), {
+            pointId: optionalText(body, 'pointId'),
+            kind: optionalText(body, 'kind'),
+            expression: body.expression,
+            values: plainValues(body.values),
+            baseline: plainValues(body.baseline),
+            windowSeconds: optionalNumber(body, 'windowSeconds'),
+            rateWindowSeconds: optionalNumber(body, 'rateWindowSeconds'),
+            precision: optionalNumber(body, 'precision'),
+            durationSeconds: optionalNumber(body, 'durationSeconds'),
+          })
+        }, TEST_DETAIL)
+    return app })
   }
 }
 

@@ -10,7 +10,7 @@
  */
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { platformError, visitTenantIdOf } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { requireLegacyPrincipal } from '@zjarlin/system-api/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -37,22 +37,23 @@ export class NotifyTemplateSendController extends ApiController {
     @inject(NotifyTemplateSendService) private readonly service: NotifyTemplateSendService,
   ) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
-      app.post('/test-send', async ({ context, rawBody, request }) => {
-        requireLegacyPrincipal(context)
-        const body = json<Record<string, unknown>>(rawBody, request.headers.get('content-type'))
-        const channel = Number(body['channel'])
-        if (channel !== 1 && channel !== 2 && channel !== 3) {
-          throw platformError('validation', '通知渠道只能是 1（短信）/ 2（邮件）/ 3（站内信）')
-        }
-        const input: TemplateSendInput = {
-          channel: channel as TemplateSendChannel,
-          code: textOf(body['code']),
-          recipient: textOf(body['recipient']),
-          params: paramsOf(body['params']),
-        }
-        return await this.service.sendTest(input, tenantOf(context))
-      }, { detail: DOCS.testSend }),
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) => { defineRuntimeRoutes(app)
+        .post('/test-send', async ({ context, rawBody, request }) => {
+          requireLegacyPrincipal(context)
+          const body = json<Record<string, unknown>>(rawBody, request.headers.get('content-type'))
+          const channel = Number(body['channel'])
+          if (channel !== 1 && channel !== 2 && channel !== 3) {
+            throw platformError('validation', '通知渠道只能是 1（短信）/ 2（邮件）/ 3（站内信）')
+          }
+          const input: TemplateSendInput = {
+            channel: channel as TemplateSendChannel,
+            code: textOf(body['code']),
+            recipient: textOf(body['recipient']),
+            params: paramsOf(body['params']),
+          }
+          return await this.service.sendTest(input, tenantOf(context))
+        }, DOCS.testSend)
+    return app },
     )
   }
 }

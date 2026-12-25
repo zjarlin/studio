@@ -68,7 +68,7 @@ import {
   type LegacyCrudMetadata,
 } from '@zjarlin/system-api/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia, defineRuntimeRoutes, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
 // 契约类与实现类都从 `service/` 取：Controller 只依赖**服务**，不碰库、不碰 SQL。
 import type { PostConditions } from '../service/post-read.ts'
 import { PostExcelService } from '../service/post-excel.ts'
@@ -112,20 +112,20 @@ export class PostController extends ApiController {
    * `list-by-condition` 也在列表里，是 **GET** 版；下面还有一条同路径的 POST。
    * 两者在 Elysia 里是两条独立路由（方法不同），不存在「POST 那条把 GET 吃掉」。
    */
-  private installSimpleListAliases(app: AnyElysia): AnyElysia {
+  private installSimpleListAliases(app: RuntimeRoutes): RuntimeRoutes {
     let configured = app
     for (const alias of POST_SIMPLE_LIST_ALIASES) {
       configured = configured.get(alias, ({ request }) => {
         // 鉴权由 `createRoutePlugin` 织的切面在进处理器之前完成（这里不再手写兜底）。
         return this.read.findSimpleList(postConditionsOf(searchParamsOf(request)))
-      }, { detail: crudDetailOf(POST_META, 'SIMPLE_LIST') })
+      }, crudDetailOf(POST_META, 'SIMPLE_LIST'))
     }
     return configured
   }
 
   private defineRoutes(): AnyElysia {
-    return createRoutePlugin<HttpContext>(this.routeKey, (app) =>
-      this.installSimpleListAliases(app)
+    return createRoutePlugin<HttpContext>(this.routeKey, (app) => {
+      this.installSimpleListAliases(defineRuntimeRoutes(app))
         .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           // ⚠️ 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
@@ -136,19 +136,19 @@ export class PostController extends ApiController {
           const pageNo = postPageNoOf(query)
           const pageSize = postPageSizeOf(query)
           return this.read.findPage(pageNo, pageSize, postConditionsOf(query))
-        }, { detail: crudDetailOf(POST_META, 'PAGE') })
+        }, crudDetailOf(POST_META, 'PAGE'))
         .get('/get', ({ request }) => {
           return this.read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        }, { detail: crudDetailOf(POST_META, 'GET') })
+        }, crudDetailOf(POST_META, 'GET'))
         // `POST list-by-condition` 是**读**：Kotlin 走
         // `receiveOptionalCrudEntity` = `receiveText()` + `readValue`，
         // 所以判据是宽容的 {@link receiveTextBody}（空体 / `null` / 坏 Content-Type
         // 都能进），**不是**写侧那条严格的 `receiveJsonBody`。
         .post('/list-by-condition', ({ rawBody }) => {
           return this.read.findListByCondition(receiveTextBody(rawBody))
-        }, { detail: crudDetailOf(POST_META, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(POST_META, 'LIST_BY_CONDITION'))
         // ③ 写侧：鉴权先于读体的次序由路由切面保证（它跑在处理器之前）。
         // 无令牌打 `POST /create` 带坏 JSON 在 JVM 上是 401（182 实测），不是 400。
         //
@@ -158,18 +158,18 @@ export class PostController extends ApiController {
         // Jackson 的英文栈，TS 统一成中文 400，台账「有意偏离」已记账。
         .post('/create', ({ context, rawBody, request }) => {
           return this.write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(POST_META, 'CREATE') })
+        }, crudDetailOf(POST_META, 'CREATE'))
         .post('/upsert', ({ context, rawBody, request }) => {
           return this.write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(POST_META, 'UPSERT') })
+        }, crudDetailOf(POST_META, 'UPSERT'))
         .put('/update', ({ context, rawBody, request }) => {
           return this.write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(POST_META, 'UPDATE') })
+        }, crudDetailOf(POST_META, 'UPDATE'))
         .delete('/delete', ({ request }) => {
           return this.write.delete(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        }, { detail: crudDetailOf(POST_META, 'DELETE') })
+        }, crudDetailOf(POST_META, 'DELETE'))
         .delete('/delete-list', ({ request }) => {
           // `?ids=1,2` 在 JVM 上是 **400**（`val ids: List<Long>` 的每个取值各转一个
           // `Long`，逗号不是分隔符），只有 `?ids=1&ids=2` 合法。`legacyIdentifiers`
@@ -177,7 +177,7 @@ export class PostController extends ApiController {
           // `deletePostList()` 正是 `ids.join(',')`，补切分就等于悄悄修掉一个
           // 前端 bug，而迁移的判据是「同一请求两端同结果」。
           return this.write.deleteList(legacyIdentifiers(searchParamsOf(request), 'ids'))
-        }, { detail: crudDetailOf(POST_META, 'DELETE_LIST') })
+        }, crudDetailOf(POST_META, 'DELETE_LIST'))
         // ③ Excel 三端点。两条是**二进制响应**（`rawResponse`），
         // 一条是**原始字节请求体**（`rawBody`）—— 四个开关里两个各自只出现一次。
         .get(
@@ -186,14 +186,14 @@ export class PostController extends ApiController {
             const file = await this.excel.export(excelExportConditionsOf(searchParamsOf(request)))
             return excelFileResponse(file)
           },
-          { detail: { ...excelDetailOf(POST_META, 'EXPORT'), rawResponse: true } },
+          { ...excelDetailOf(POST_META, 'EXPORT'), rawResponse: true },
         )
         .get(
           '/get-import-template',
           async () => {
             return excelFileResponse(await this.excel.importTemplate())
           },
-          { detail: { ...excelDetailOf(POST_META, 'TEMPLATE'), rawResponse: true } },
+          { ...excelDetailOf(POST_META, 'TEMPLATE'), rawResponse: true },
         )
         .post(
           '/import',
@@ -205,9 +205,10 @@ export class PostController extends ApiController {
             // 而 JVM 是 400 加一句具体文案。
             return await withExcelValidation(() => this.excel.import(upload.bytes, upload.updateSupport))
           },
-          { detail: { ...excelDetailOf(POST_META, 'IMPORT'), rawBody: true } },
-        ),
-    )
+          { ...excelDetailOf(POST_META, 'IMPORT'), rawBody: true },
+        )
+      return app
+    })
   }
 }
 

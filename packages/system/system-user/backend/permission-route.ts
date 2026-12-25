@@ -3,7 +3,7 @@ import {
   type HttpContext,
   type LoginPrincipal,
 } from '@zjarlin/platform-http-contract/shared'
-import { createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
   legacySingleParameter,
@@ -58,45 +58,45 @@ import {
  * 它在进处理器之前就抛 —— 以前那三句手写 `requirePrincipalOf(context)` 已删除。
  */
 export function permissionHttpPlugin(permission: PermissionService): AnyElysia {
-  return createRoutePlugin<HttpContext>(PERMISSION_ROUTE_KEY, (app) =>
-    app
-      .get('/list-role-menus', ({ context, request }) => {
-        requireRestPermission(context, 'GET', '/system/permission/list-role-menus')
-        return permission.listRoleMenuIds(
-          context,
-          legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'roleId'), 'roleId'),
-        )
-      }, { detail: { summary: '查询角色已授权的菜单编号', tags: [PERMISSION_META.tag] } })
-      .get('/list-user-roles', ({ context, request }) => {
-        requireRestPermission(context, 'GET', '/system/permission/list-user-roles')
-        return permission.listUserRoleIds(
-          context,
-          legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'userId'), 'userId'),
-        )
-      }, { detail: { summary: '查询用户已授权的角色编号', tags: [PERMISSION_META.tag] } })
-      .post('/assign-role-menu', ({ context, rawBody, request }) => {
-        requireRestPermission(context, 'POST', '/system/permission/assign-role-menu')
-        return permission.assignRoleMenus(
-          context,
-          parseRoleMenuCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
-        )
-      }, { detail: { summary: '为角色分配菜单权限', tags: [PERMISSION_META.tag] } })
-      .post('/assign-role-data-scope', ({ context, rawBody, request }) => {
-        requireRestPermission(context, 'POST', '/system/permission/assign-role-data-scope')
-        return permission.assignRoleDataScope(
-          context,
-          parseRoleDataScopeCommand(
-            receiveJsonBody(rawBody, request.headers.get('content-type')),
-          ),
-        )
-      }, { detail: { summary: '为角色分配数据范围', tags: [PERMISSION_META.tag] } })
-      .post('/assign-user-role', ({ context, rawBody, request }) => {
-        requireRestPermission(context, 'POST', '/system/permission/assign-user-role')
-        return permission.assignUserRoles(
-          context,
-          parseUserRoleCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
-        )
-      }, { detail: { summary: '为用户分配角色', tags: [PERMISSION_META.tag] } }))
+  return createRoutePlugin<HttpContext>(PERMISSION_ROUTE_KEY, (app) => { defineRuntimeRoutes(app)
+        .get('/list-role-menus', ({ context, request }) => {
+          requireRestPermission(context, 'GET', '/system/permission/list-role-menus')
+          return permission.listRoleMenuIds(
+            context,
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'roleId'), 'roleId'),
+          )
+        }, { summary: '查询角色已授权的菜单编号', tags: [PERMISSION_META.tag] })
+        .get('/list-user-roles', ({ context, request }) => {
+          requireRestPermission(context, 'GET', '/system/permission/list-user-roles')
+          return permission.listUserRoleIds(
+            context,
+            legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'userId'), 'userId'),
+          )
+        }, { summary: '查询用户已授权的角色编号', tags: [PERMISSION_META.tag] })
+        .post('/assign-role-menu', ({ context, rawBody, request }) => {
+          requireRestPermission(context, 'POST', '/system/permission/assign-role-menu')
+          return permission.assignRoleMenus(
+            context,
+            parseRoleMenuCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
+          )
+        }, { summary: '为角色分配菜单权限', tags: [PERMISSION_META.tag] })
+        .post('/assign-role-data-scope', ({ context, rawBody, request }) => {
+          requireRestPermission(context, 'POST', '/system/permission/assign-role-data-scope')
+          return permission.assignRoleDataScope(
+            context,
+            parseRoleDataScopeCommand(
+              receiveJsonBody(rawBody, request.headers.get('content-type')),
+            ),
+          )
+        }, { summary: '为角色分配数据范围', tags: [PERMISSION_META.tag] })
+        .post('/assign-user-role', ({ context, rawBody, request }) => {
+          requireRestPermission(context, 'POST', '/system/permission/assign-user-role')
+          return permission.assignUserRoles(
+            context,
+            parseUserRoleCommand(receiveJsonBody(rawBody, request.headers.get('content-type'))),
+          )
+        }, { summary: '为用户分配角色', tags: [PERMISSION_META.tag] })
+    return app })
 }
 
 /**

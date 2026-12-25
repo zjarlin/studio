@@ -1,4 +1,4 @@
-import { createRoutePlugin, receiveObjectBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, defineRuntimeRoutes, receiveObjectBody, type AnyElysia } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { DATABASE_CONNECTION_PATH, type ConnectionInput } from '../../shared/index.ts'
 import type { DatabaseConnectionApi } from './connection-model.ts'
@@ -37,12 +37,12 @@ import { parseConnection } from './connection-policy.ts'
  * 404（末尾斜杠不折叠）。
  */
 export function databaseConnectionHttpPlugin(dependencies: DatabaseConnectionApi): AnyElysia {
-  return createRoutePlugin<HttpContext>(DATABASE_CONNECTION_PATH, (app) =>
-    app
+  return createRoutePlugin<HttpContext>(DATABASE_CONNECTION_PATH, (app) => {
+    defineRuntimeRoutes(app)
       .get('', async () => {
         await dependencies.authorize()
         return dependencies.state()
-      }, { detail: { summary: '读取数据库连接设置', tags: ['系统'] } })
+      }, { summary: '读取数据库连接设置', tags: ['系统'] })
       .put('', async ({ rawBody }) => {
         await dependencies.authorize()
         const body = receiveObjectBody(rawBody)
@@ -57,11 +57,12 @@ export function databaseConnectionHttpPlugin(dependencies: DatabaseConnectionApi
         }
         await dependencies.save(value)
         return dependencies.state()
-      }, { detail: { summary: '保存数据库连接设置', tags: ['系统'] } })
+      }, { summary: '保存数据库连接设置', tags: ['系统'] })
       .delete('', async () => {
         await dependencies.authorize()
         await dependencies.reset()
         return dependencies.state()
-      }, { detail: { summary: '重置数据库连接设置', tags: ['系统'] } }),
-  )
+      }, { summary: '重置数据库连接设置', tags: ['系统'] })
+    return app
+  })
 }

@@ -34,7 +34,7 @@
  * —— 与 `system-message` 的别名 Controller 同一形态。这样 `routeAppsOf()` 的
  * 端点冲突检测看到的仍是「每条 (方法,路径) 只有一个声明者」。
  */
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { exactIntegerTextAt, parseJsonWithNumberSources, type NumberSources } from '@zjarlin/json-kit/shared'
@@ -209,335 +209,336 @@ export class AssemblyRoutes {
   }
 
   private define(kind: 'device' | 'product', routeKey: string): AnyElysia {
-    return createRoutePlugin<HttpContext>(routeKey, (app: AnyElysia) => app
-      .get('/assembly', ({ request, context }) => {
-        return this.views.view(kind, assemblyOwnerText(request), visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'VIEW') })
-      // Kotlin 顺序：`call.receive<AssemblyConfiguration>()` **先于**
-      // `call.assemblyOwner(kind)`（字节码里的调用点顺序）。所以这里先反序列化
-      // 请求体、再取 `id` —— 反过来会让「客户端发了个坏请求体」报成「你的 id 不对」。
-      .put('/assembly', ({ request, context, rawBody }) => {
-        // Ktor 的 `assemblyOwner(kind)` 在路由体第一句（它在 `call.receive<T>()`
-        // **之前**求值 —— 两个 `queryParameters["id"]` 委托只做「缺失/重复」判定，
-        // 数值转换在 `AssemblyDatabase.owner()` 里）。所以这里先把原文取出来，
-        // 顺序才对得上：`?id=abc` + 空体 → 请求体那句；无 `id` + 空体 → `id 不能为空`。
-        const owner = assemblyOwnerText(request)
-        const { body, origin } = receiveIndexedBody(rawBody, request.headers.get('content-type'))
-        const configuration = configurationOf(body, origin)
-        return this.write.save(kind, owner, configuration, visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'SAVE') })
-      // Kotlin `AssemblyWriter.stop()`：停用采集 + revision+1，回读完整视图。
-      .post('/assembly/stop', ({ request, context }) => {
-        return this.write.stop(kind, assemblyOwnerText(request), visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'STOP') })
-      // Kotlin `IotAssemblyController` 的 `/apply-product`：复制产品模板的设备装配。
-      // 这里返回完整 AssemblyView，与 Kotlin 一致。
-      .post('/assembly/apply-product', ({ request, context, rawBody }) => {
-        const owner = assemblyOwnerText(request)
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        // `DeviceOperationInput` 之外的一条：`ApplyProductInput(productId, expectedRevision)`
-        // 两个都是非空 `String`，缺一个就是整个请求体那一句。
-        const productId = requiredBodyText(body, 'productId')
-        const expectedRevision = requiredBodyText(body, 'expectedRevision')
-        return this.write.applyProduct(
-          kind,
-          owner,
-          { productId, expectedRevision },
-          visitTenantIdOf(context),
-        )
-      }, { detail: assemblyDetailOf(kind, 'APPLY_PRODUCT') })
-      .get('/assembly/models', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        // 绑定顺序 = Kotlin 的**读取顺序**（不是声明顺序）：委托属性在用到时才读。
-        // 实测 `?limit=abc&latestOnly=1&latestOnly=1` → `请求参数 latestOnly 格式错误`，
-        // `?limit=abc&keyword=a&keyword=b` → `请求参数 keyword 格式错误`，
-        // `?limit=abc&latestOnly=a` → `请求参数 limit 格式错误`。
-        const keyword = ktorTextOrNull(query, 'keyword')
-        const latestOnly = queryFlagOf(ktorTextOrNull(query, 'latestOnly'))
-        const limit = ktorIntOrNull(query, 'limit') ?? DEFAULT_MODEL_LIMIT
-        return this.catalog.models(keyword, latestOnly, limit, visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'MODELS') })
-      // Kotlin `IotAssemblyController` 的 POST/DELETE /models：租户级物模型库写侧。
-      .post('/assembly/models', ({ request, context, rawBody }) => {
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        return this.catalog.publishModel(
-          // `ModelPublishInput(key, document)` 两个都是非空 `String`：缺 `document`
-          // 是整句请求体错误；`key` 缺失也是（Jackson 的 `String` 不吃 `undefined`）。
-          // 空串 `""` 才进业务层那个「模型键格式不合法」。
-          { key: requiredBodyText(body, 'key'), document: requiredBodyText(body, 'document') },
-          visitTenantIdOf(context),
-        )
-      }, { detail: assemblyDetailOf(kind, 'PUBLISH_MODEL') })
-      .delete('/assembly/models/:modelId', ({ request, context }) => {
-        // `/iot/device/assembly/models/<id>` → 去 API_PREFIX 后第 5 段。
-        return this.catalog.removeModel(segmentOf(request, 5), visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'REMOVE_MODEL') })
-      .get('/assembly/capabilities', async () => {
-        // 与组件库 `/iot/component/protocols` 同源：静态内置 + 已启用的运行期驱动。
-        // 只读落库的声明快照，不执行作者源码；否则用户启用了自定义协议，装配页
-        // 仍然只能看到内置协议，保存期却按动态目录放行，两页面的判据会分叉。
-        return { drivers: await this.driverHost.visibleDrivers() }
-      }, { detail: assemblyDetailOf(kind, 'CAPABILITIES') })
-      // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
-      .get('/assembly/connections', ({ context }) => {
-        return this.views.availableConnections(visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'CONNECTIONS') })
-      // 事件类型树来自协议地址空间，不在本地物模型里。浏览只读，复用采集会话。
-      .get('/assembly/event-types', ({ request, context }) => {
-        const params = searchParamsOf(request)
-        const rootAddress = ktorTextOrNull(params, 'rootAddress')
-        const maxDepth = ktorIntOrNull(params, 'maxDepth')
-        const maxNodes = ktorIntOrNull(params, 'maxNodes')
-        return this.eventTypes.browse(
-          kind,
-          assemblyOwnerText(request),
-          visitTenantIdOf(context),
-          ktorTextOrNull(params, 'connectionId') ?? '',
-          {
-            ...(rootAddress === null ? {} : { rootAddress }),
-            ...(maxDepth === null ? {} : { maxDepth }),
-            ...(maxNodes === null ? {} : { maxNodes }),
-          },
-        )
-      }, { detail: assemblyDetailOf(kind, 'EVENT_TYPES') })
-      // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
-      // document() 是异步的：必须 await 后再放进响应对象，否则 Elysia 序列化
-      // 未兑现的 Promise 会得到 `{}`，接口返回空文档、页面统计恒为 0。
-      .get('/assembly/effective-model', async ({ request, context }) => {
-        return { document: await this.effective.document(kind, assemblyOwnerText(request), visitTenantIdOf(context)) }
-      }, { detail: assemblyDetailOf(kind, 'EFFECTIVE_MODEL') })
-      // Kotlin `IotThingDescriptionController`：设备 TD 下载（绕过统一信封）。
-      .get('/assembly/description', ({ request, context }) => {
-        return this.descriptions.describe(
-          kind,
-          assemblyOwnerText(request),
-          visitTenantIdOf(context),
-          baseUrlOf(request),
-        )
-      }, { detail: assemblyDetailOf(kind, 'DESCRIPTION') })
-      // Kotlin `IotThingDescriptionController` 的两条单值端点：`/thing/properties/{key}`。
-      //
-      // 与批量端点不是同一件事：详情页只拉一格时不该把整套点位试读一遍。语义照抄 Kotlin：
-      // - GET 成功时**响应体就是那个值本身**（`respondRaw`，不套统一信封）；
-      // - 质量不是 `OK` 时是 **503**（不是 200 带空值，否则前端分不清「读到 0」和「没读到」）；
-      // - PUT 成功是 **204 无内容**；执行记录状态不是 `SUCCEEDED` 时是 **409**，
-      //   文案里带操作记录 id，让用户能拿它去操作历史里对照。
-      //
-      // 两条都要 `id` + `key`：Kotlin 的 `assemblyOwner(kind)` 读 `id` 查询参数，
-      // `key` 走路径参数，缺任一个都是 400。
-      .get('/assembly/thing/properties/:key', async ({ request, context }) => {
-        // `/iot/{kind}/assembly/thing/properties/<key>` → 去 API_PREFIX 后第 6 段
-        //（第 4 段是 `thing`、第 5 段是 `properties`）。
-        const key = requiredSegment(request, 6, 'key')
-        // JVM 这条只读目标点：`DeviceOperations.preview(owner, setOf(key))`。
-        // 传 `null` 会把整台设备的可读点位都轮询一遍，既慢又可能把别的点位
-        // 因现场超时拖成 503。
-        const samples = await this.telemetry.preview(
-          kind,
-          assemblyOwnerText(request),
-          visitTenantIdOf(context),
-          null,
-          key,
-        )
-        const sample = samples.find((item) => item.key === key)
-        if (sample === undefined) {
-          throw platformError('notFound', `属性 ${key} 不属于当前${kind === 'device' ? '设备' : '产品'}`)
-        }
-        if (sample.quality !== 'OK') {
-          // Kotlin `throw BusinessException(503, ...)`：HTTP 仍是 200，业务码是 503。
-          // 不能用 `platformError` —— 它的 kind 表里没有 5xx，硬塞 status 会被归一成 500。
-          throw businessError(503, `属性读取质量：${sample.quality}`)
-        }
-        return jsonResponse(sample.value)
-      }, { detail: { ...assemblyDetailOf(kind, 'READ_PROPERTY'), rawResponse: true } })
-      .put('/assembly/thing/properties/:key', async ({ request, context, rawBody }) => {
-        const key = requiredSegment(request, 6, 'key')
-        // 顺序：`id` 原文 → 请求体 → `id` 数值（在 service 里）。实测 `:48099` 上
-        // 无 `id` + 空体回 `请求参数 id 不能为空`，所以这两句不能反过来。
-        const owner = assemblyOwnerText(request)
-        const value = receiveAnyJson(rawBody, request.headers.get('content-type'))
-        // Thing 单值写是同步语义：JVM 在同一请求事务里执行并 `complete`，
-        // 调用方拿到的必须是终态。批量 `/assembly/write` 仍用 `execute()` 保持
-        // 队列语义，只在这里等待 worker 下发完成。
-        const record = await this.operations.executeCurrentAndWait(
-          kind,
-          owner,
-          visitTenantIdOf(context),
-          'WRITE',
-          {
-            // Kotlin：`Idempotency-Key` 头缺省时现生成一个 UUID，**不**复用请求体里的值。
-            requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
+    return createRoutePlugin<HttpContext>(routeKey, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/assembly', ({ request, context }) => {
+          return this.views.view(kind, assemblyOwnerText(request), visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'VIEW'))
+        // Kotlin 顺序：`call.receive<AssemblyConfiguration>()` **先于**
+        // `call.assemblyOwner(kind)`（字节码里的调用点顺序）。所以这里先反序列化
+        // 请求体、再取 `id` —— 反过来会让「客户端发了个坏请求体」报成「你的 id 不对」。
+        .put('/assembly', ({ request, context, rawBody }) => {
+          // Ktor 的 `assemblyOwner(kind)` 在路由体第一句（它在 `call.receive<T>()`
+          // **之前**求值 —— 两个 `queryParameters["id"]` 委托只做「缺失/重复」判定，
+          // 数值转换在 `AssemblyDatabase.owner()` 里）。所以这里先把原文取出来，
+          // 顺序才对得上：`?id=abc` + 空体 → 请求体那句；无 `id` + 空体 → `id 不能为空`。
+          const owner = assemblyOwnerText(request)
+          const { body, origin } = receiveIndexedBody(rawBody, request.headers.get('content-type'))
+          const configuration = configurationOf(body, origin)
+          return this.write.save(kind, owner, configuration, visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'SAVE'))
+        // Kotlin `AssemblyWriter.stop()`：停用采集 + revision+1，回读完整视图。
+        .post('/assembly/stop', ({ request, context }) => {
+          return this.write.stop(kind, assemblyOwnerText(request), visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'STOP'))
+        // Kotlin `IotAssemblyController` 的 `/apply-product`：复制产品模板的设备装配。
+        // 这里返回完整 AssemblyView，与 Kotlin 一致。
+        .post('/assembly/apply-product', ({ request, context, rawBody }) => {
+          const owner = assemblyOwnerText(request)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+          // `DeviceOperationInput` 之外的一条：`ApplyProductInput(productId, expectedRevision)`
+          // 两个都是非空 `String`，缺一个就是整个请求体那一句。
+          const productId = requiredBodyText(body, 'productId')
+          const expectedRevision = requiredBodyText(body, 'expectedRevision')
+          return this.write.applyProduct(
+            kind,
+            owner,
+            { productId, expectedRevision },
+            visitTenantIdOf(context),
+          )
+        }, assemblyDetailOf(kind, 'APPLY_PRODUCT'))
+        .get('/assembly/models', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          // 绑定顺序 = Kotlin 的**读取顺序**（不是声明顺序）：委托属性在用到时才读。
+          // 实测 `?limit=abc&latestOnly=1&latestOnly=1` → `请求参数 latestOnly 格式错误`，
+          // `?limit=abc&keyword=a&keyword=b` → `请求参数 keyword 格式错误`，
+          // `?limit=abc&latestOnly=a` → `请求参数 limit 格式错误`。
+          const keyword = ktorTextOrNull(query, 'keyword')
+          const latestOnly = queryFlagOf(ktorTextOrNull(query, 'latestOnly'))
+          const limit = ktorIntOrNull(query, 'limit') ?? DEFAULT_MODEL_LIMIT
+          return this.catalog.models(keyword, latestOnly, limit, visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'MODELS'))
+        // Kotlin `IotAssemblyController` 的 POST/DELETE /models：租户级物模型库写侧。
+        .post('/assembly/models', ({ request, context, rawBody }) => {
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+          return this.catalog.publishModel(
+            // `ModelPublishInput(key, document)` 两个都是非空 `String`：缺 `document`
+            // 是整句请求体错误；`key` 缺失也是（Jackson 的 `String` 不吃 `undefined`）。
+            // 空串 `""` 才进业务层那个「模型键格式不合法」。
+            { key: requiredBodyText(body, 'key'), document: requiredBodyText(body, 'document') },
+            visitTenantIdOf(context),
+          )
+        }, assemblyDetailOf(kind, 'PUBLISH_MODEL'))
+        .delete('/assembly/models/:modelId', ({ request, context }) => {
+          // `/iot/device/assembly/models/<id>` → 去 API_PREFIX 后第 5 段。
+          return this.catalog.removeModel(segmentOf(request, 5), visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'REMOVE_MODEL'))
+        .get('/assembly/capabilities', async () => {
+          // 与组件库 `/iot/component/protocols` 同源：静态内置 + 已启用的运行期驱动。
+          // 只读落库的声明快照，不执行作者源码；否则用户启用了自定义协议，装配页
+          // 仍然只能看到内置协议，保存期却按动态目录放行，两页面的判据会分叉。
+          return { drivers: await this.driverHost.visibleDrivers() }
+        }, assemblyDetailOf(kind, 'CAPABILITIES'))
+        // Kotlin `AssemblyReader.connections()`：租户级连接清单，不依赖 `id`。
+        .get('/assembly/connections', ({ context }) => {
+          return this.views.availableConnections(visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'CONNECTIONS'))
+        // 事件类型树来自协议地址空间，不在本地物模型里。浏览只读，复用采集会话。
+        .get('/assembly/event-types', ({ request, context }) => {
+          const params = searchParamsOf(request)
+          const rootAddress = ktorTextOrNull(params, 'rootAddress')
+          const maxDepth = ktorIntOrNull(params, 'maxDepth')
+          const maxNodes = ktorIntOrNull(params, 'maxNodes')
+          return this.eventTypes.browse(
+            kind,
+            assemblyOwnerText(request),
+            visitTenantIdOf(context),
+            ktorTextOrNull(params, 'connectionId') ?? '',
+            {
+              ...(rootAddress === null ? {} : { rootAddress }),
+              ...(maxDepth === null ? {} : { maxDepth }),
+              ...(maxNodes === null ? {} : { maxNodes }),
+            },
+          )
+        }, assemblyDetailOf(kind, 'EVENT_TYPES'))
+        // Kotlin `EffectiveModelService.document()`：本体 + 组件实例的能力并集。
+        // document() 是异步的：必须 await 后再放进响应对象，否则 Elysia 序列化
+        // 未兑现的 Promise 会得到 `{}`，接口返回空文档、页面统计恒为 0。
+        .get('/assembly/effective-model', async ({ request, context }) => {
+          return { document: await this.effective.document(kind, assemblyOwnerText(request), visitTenantIdOf(context)) }
+        }, assemblyDetailOf(kind, 'EFFECTIVE_MODEL'))
+        // Kotlin `IotThingDescriptionController`：设备 TD 下载（绕过统一信封）。
+        .get('/assembly/description', ({ request, context }) => {
+          return this.descriptions.describe(
+            kind,
+            assemblyOwnerText(request),
+            visitTenantIdOf(context),
+            baseUrlOf(request),
+          )
+        }, assemblyDetailOf(kind, 'DESCRIPTION'))
+        // Kotlin `IotThingDescriptionController` 的两条单值端点：`/thing/properties/{key}`。
+        //
+        // 与批量端点不是同一件事：详情页只拉一格时不该把整套点位试读一遍。语义照抄 Kotlin：
+        // - GET 成功时**响应体就是那个值本身**（`respondRaw`，不套统一信封）；
+        // - 质量不是 `OK` 时是 **503**（不是 200 带空值，否则前端分不清「读到 0」和「没读到」）；
+        // - PUT 成功是 **204 无内容**；执行记录状态不是 `SUCCEEDED` 时是 **409**，
+        //   文案里带操作记录 id，让用户能拿它去操作历史里对照。
+        //
+        // 两条都要 `id` + `key`：Kotlin 的 `assemblyOwner(kind)` 读 `id` 查询参数，
+        // `key` 走路径参数，缺任一个都是 400。
+        .get('/assembly/thing/properties/:key', async ({ request, context }) => {
+          // `/iot/{kind}/assembly/thing/properties/<key>` → 去 API_PREFIX 后第 6 段
+          //（第 4 段是 `thing`、第 5 段是 `properties`）。
+          const key = requiredSegment(request, 6, 'key')
+          // JVM 这条只读目标点：`DeviceOperations.preview(owner, setOf(key))`。
+          // 传 `null` 会把整台设备的可读点位都轮询一遍，既慢又可能把别的点位
+          // 因现场超时拖成 503。
+          const samples = await this.telemetry.preview(
+            kind,
+            assemblyOwnerText(request),
+            visitTenantIdOf(context),
+            null,
             key,
-            // Kotlin `call.receive<Any>()`：请求体整体就是这个属性的值 ——
-            // 可以是 `42` / `"ON"` / `true` / `{"x":1}`，不限于对象。
-            value,
-          },
-        )
-        if (record.state !== 'SUCCEEDED') {
-          throw businessError(409, `设备写入状态：${record.state}，操作记录：${record.id}`)
-        }
-        return new Response(null, { status: 204 })
-      }, { detail: { ...assemblyDetailOf(kind, 'WRITE_PROPERTY'), rawResponse: true } })
-      // Kotlin `POST /thing/actions/{key}`：调用设备动作，把动作输出直接当响应体。
-      //
-      // 与 `POST /assembly/invoke` 的区别只有出口形状：那条返回完整操作记录（查历史用），
-      // 这条返回**动作输出本身**（`respondRaw`），给详情页的按钮直接拿结果。
-      // 输出选取照抄 Kotlin：只有一个输出就返回那个，多个返回数组，没有则 `null`
-      //（Kotlin 的 `NullBody` 落到这里就是 JSON `null`）。
-      .post('/assembly/thing/actions/:key', async ({ request, context, rawBody }) => {
-        const key = requiredSegment(request, 6, 'key')
-        // 顺序同上：`id` 原文 → 请求体 → `id` 数值。
-        const owner = assemblyOwnerText(request)
-        // `call.receiveNullable<Any>()`：**允许空体**（无参动作），空体给 `null`。
-        const value = receiveNullableJson(rawBody, request.headers.get('content-type'))
-        const record = await this.operations.executeCurrentAndWait(
-          kind,
-          owner,
-          visitTenantIdOf(context),
-          'INVOKE',
-          {
-            requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
-            key,
-            value,
-          },
-        )
-        if (record.state !== 'SUCCEEDED') {
-          throw businessError(409, `设备动作状态：${record.state}，操作记录：${record.id}`)
-        }
-        return jsonResponse(actionOutputOf(record.result))
-      }, { detail: { ...assemblyDetailOf(kind, 'INVOKE_ACTION'), rawResponse: true } })
-      // Kotlin `GET /thing/events/{key}`：SSE 事件流。
-      //
-      // 逐条对齐 Kotlin：
-      // 1. 先校验「这个事件键已在装配里绑定」，没绑定直接抛（Kotlin 的 `require(...)`）——
-      //    不能开了一条永远没数据的流让前端干等；
-      // 2. 游标优先级 `Last-Event-ID` 头 > `?after` > `"0"`（浏览器自动重连时只会带前者）；
-      // 3. 每秒拉一批最多 200 条，**只发 key 匹配的那些**，游标推到最后一条（含不匹配的
-      //    —— Kotlin 的 `cursor = event.id` 在过滤前赋值，跳过的事件不会重放）；
-      // 4. 一批为空就发 `: heartbeat`，让代理与浏览器知道连接还活着。
-      //
-      // 与 Kotlin 的差别只有取消路径：Kotlin 靠协程作用域随连接断开而取消，这里靠
-      // `ReadableStream.cancel()` 清定时器。漏了 cancel 会让每个断开的客户端在服务端
-      // 留一个永远跑着的定时器。
-      .get('/assembly/thing/events/:key', async ({ request, context }) => {
-        const key = requiredSegment(request, 6, 'key')
-        const id = assemblyOwnerText(request)
-        const tenantId = visitTenantIdOf(context)
-        // 绑定校验在开流**之前**做：`preview()` 之外的错误都该是普通 HTTP 错误。
-        const view = await this.views.view(kind, id, tenantId)
-        if (!view.configuration.events.some((item) => item.key === key)) {
-          throw platformError('validation', '事件尚未绑定')
-        }
-        // SSE 的 `?after` 与批量端点共用同一条绑定判据（重复键是 400，不是取第一个）。
-        const after = ktorTextOrNull(searchParamsOf(request), 'after')
-        const cursor = request.headers.get('last-event-id') ?? after ?? '0'
-        return eventStream(this.telemetry, kind, id, tenantId, key, cursor)
-      }, { detail: { ...assemblyDetailOf(kind, 'EVENT_STREAM'), rawResponse: true } })
-      // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
-      .post('/assembly/read', ({ request, context }) => {
-        return this.telemetry.preview(
-          kind,
-          assemblyOwnerText(request),
-          visitTenantIdOf(context),
-          ktorTextOrNull(searchParamsOf(request), 'component'),
-        )
-      }, { detail: assemblyDetailOf(kind, 'PREVIEW') })
-      // Kotlin `DeviceOperations.execute()`：设备写属性 / 调用动作（带幂等与操作记录）。
-      //
-      // 顺序实测（`:48099`）：`?id=abc` + 空体 → `请求体缺失…`；无 `id` + 空体 →
-      // `请求参数 id 不能为空`；`?id=1` + 合法体 → `产品或设备不存在`。所以是
-      // 「`id` 原文（只判缺失/重复）→ 请求体 → `id` 数值（在 service 里）」三段。
-      .post('/assembly/write', ({ request, context, rawBody }) => {
-        const owner = assemblyOwnerText(request)
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        return this.operations.execute(
-          kind,
-          owner,
-          visitTenantIdOf(context),
-          'WRITE',
-          operationInputOf(body),
-        )
-      }, { detail: assemblyDetailOf(kind, 'WRITE') })
-      .post('/assembly/invoke', ({ request, context, rawBody }) => {
-        const owner = assemblyOwnerText(request)
-        const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
-        return this.operations.execute(
-          kind,
-          owner,
-          visitTenantIdOf(context),
-          'INVOKE',
-          operationInputOf(body),
-        )
-      }, { detail: assemblyDetailOf(kind, 'INVOKE') })
-      // 运行时只读：Kotlin `TelemetryQueries` + `OperationStore.history()`。
-      .get('/assembly/latest', ({ request, context }) => {
-        return this.telemetry.latest(kind, assemblyOwnerText(request), visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'LATEST') })
-      .get('/assembly/status', ({ request, context }) => {
-        return this.telemetry.status(kind, assemblyOwnerText(request), visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'STATUS') })
-      .get('/assembly/history', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        // Kotlin 的读取顺序由委托属性的**求值点**决定：
-        // `to`（读 → parse）→ `from`（读 → parse）→ `propertyId`（读）→ `limit`（读+转换）。
-        // 实测 `?to=bad&propertyId=a&propertyId=b` 是 500（parse 先撞），
-        // 而 `?limit=abc&propertyId=a&propertyId=b` 先报 propertyId 格式错误。
-        const window = telemetryWindow(query, HISTORY_WINDOW_MILLIS)
-        return this.telemetry.history(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          ...window,
-          limit: ktorIntOrNull(query, 'limit'),
-          propertyId: ktorTextOrNull(query, 'propertyId'),
-        })
-      }, { detail: assemblyDetailOf(kind, 'HISTORY') })
-      .get('/assembly/history-page', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        // 顺序：`to`/`from` 读+parse → `pageNo` → `pageSize` → `propertyKey`。
-        // 实测 `?propertyKey=a&propertyKey=b&pageNo=abc` → pageNo 格式错误；
-        // `?propertyKey=a&propertyKey=b&from=a` → 500（parse 先撞）。
-        const window = telemetryWindow(query, DEFAULT_WINDOW_MILLIS)
-        return this.telemetry.historyPage(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          ...window,
-          pageNo: ktorIntOrNull(query, 'pageNo'),
-          pageSize: ktorIntOrNull(query, 'pageSize'),
-          propertyKey: ktorTextOrNull(query, 'propertyKey'),
-        })
-      }, { detail: assemblyDetailOf(kind, 'HISTORY_PAGE') })
-      .get('/assembly/statistics', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        return this.telemetry.statistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          ...telemetryWindow(query, DEFAULT_WINDOW_MILLIS),
-        })
-      }, { detail: assemblyDetailOf(kind, 'STATISTICS') })
-      .get('/assembly/statistics/buckets', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        // Kotlin 的顺序：
-        //   `to`/`from` 读+parse → `propertyId ?: throw "propertyId 不能为空"`
-        //   → `bucketMillis ?: 60_000`（Long 转换）→ service 内
-        //   「范围 → 桶宽范围 → owner() → propertyId.nodeId()」。
-        // 实测 `?bucketMillis=abc`（无 propertyId）先报 `propertyId 不能为空`；
-        // `?propertyId=abc&bucketMillis=abc` 报参数格式错误；
-        // `?propertyId=abc&bucketMillis=999` 报分桶宽度（范围先于 nodeId）。
-        const window = telemetryWindow(query, DEFAULT_WINDOW_MILLIS)
-        const propertyId = ktorTextOrNull(query, 'propertyId')
-        const bucketMillis = propertyId === null ? null : ktorLongTextOrNull(query, 'bucketMillis')
-        return this.telemetry.bucketStatistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
-          ...window,
-          propertyId,
-          bucketMillis,
-        })
-      }, { detail: assemblyDetailOf(kind, 'BUCKET_STATISTICS') })
-      .get('/assembly/events', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        return this.telemetry.events(
-          kind,
-          assemblyOwnerText(request),
-          visitTenantIdOf(context),
-          ktorTextOrNull(query, 'after'),
-        )
-      }, { detail: assemblyDetailOf(kind, 'EVENTS') })
-      .get('/assembly/operations', ({ request, context }) => {
-        return this.telemetry.operations(kind, assemblyOwnerText(request), visitTenantIdOf(context))
-      }, { detail: assemblyDetailOf(kind, 'OPERATIONS') }))
+          )
+          const sample = samples.find((item) => item.key === key)
+          if (sample === undefined) {
+            throw platformError('notFound', `属性 ${key} 不属于当前${kind === 'device' ? '设备' : '产品'}`)
+          }
+          if (sample.quality !== 'OK') {
+            // Kotlin `throw BusinessException(503, ...)`：HTTP 仍是 200，业务码是 503。
+            // 不能用 `platformError` —— 它的 kind 表里没有 5xx，硬塞 status 会被归一成 500。
+            throw businessError(503, `属性读取质量：${sample.quality}`)
+          }
+          return jsonResponse(sample.value)
+        }, { ...assemblyDetailOf(kind, 'READ_PROPERTY'), rawResponse: true })
+        .put('/assembly/thing/properties/:key', async ({ request, context, rawBody }) => {
+          const key = requiredSegment(request, 6, 'key')
+          // 顺序：`id` 原文 → 请求体 → `id` 数值（在 service 里）。实测 `:48099` 上
+          // 无 `id` + 空体回 `请求参数 id 不能为空`，所以这两句不能反过来。
+          const owner = assemblyOwnerText(request)
+          const value = receiveAnyJson(rawBody, request.headers.get('content-type'))
+          // Thing 单值写是同步语义：JVM 在同一请求事务里执行并 `complete`，
+          // 调用方拿到的必须是终态。批量 `/assembly/write` 仍用 `execute()` 保持
+          // 队列语义，只在这里等待 worker 下发完成。
+          const record = await this.operations.executeCurrentAndWait(
+            kind,
+            owner,
+            visitTenantIdOf(context),
+            'WRITE',
+            {
+              // Kotlin：`Idempotency-Key` 头缺省时现生成一个 UUID，**不**复用请求体里的值。
+              requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
+              key,
+              // Kotlin `call.receive<Any>()`：请求体整体就是这个属性的值 ——
+              // 可以是 `42` / `"ON"` / `true` / `{"x":1}`，不限于对象。
+              value,
+            },
+          )
+          if (record.state !== 'SUCCEEDED') {
+            throw businessError(409, `设备写入状态：${record.state}，操作记录：${record.id}`)
+          }
+          return new Response(null, { status: 204 })
+        }, { ...assemblyDetailOf(kind, 'WRITE_PROPERTY'), rawResponse: true })
+        // Kotlin `POST /thing/actions/{key}`：调用设备动作，把动作输出直接当响应体。
+        //
+        // 与 `POST /assembly/invoke` 的区别只有出口形状：那条返回完整操作记录（查历史用），
+        // 这条返回**动作输出本身**（`respondRaw`），给详情页的按钮直接拿结果。
+        // 输出选取照抄 Kotlin：只有一个输出就返回那个，多个返回数组，没有则 `null`
+        //（Kotlin 的 `NullBody` 落到这里就是 JSON `null`）。
+        .post('/assembly/thing/actions/:key', async ({ request, context, rawBody }) => {
+          const key = requiredSegment(request, 6, 'key')
+          // 顺序同上：`id` 原文 → 请求体 → `id` 数值。
+          const owner = assemblyOwnerText(request)
+          // `call.receiveNullable<Any>()`：**允许空体**（无参动作），空体给 `null`。
+          const value = receiveNullableJson(rawBody, request.headers.get('content-type'))
+          const record = await this.operations.executeCurrentAndWait(
+            kind,
+            owner,
+            visitTenantIdOf(context),
+            'INVOKE',
+            {
+              requestKey: request.headers.get('idempotency-key') ?? crypto.randomUUID(),
+              key,
+              value,
+            },
+          )
+          if (record.state !== 'SUCCEEDED') {
+            throw businessError(409, `设备动作状态：${record.state}，操作记录：${record.id}`)
+          }
+          return jsonResponse(actionOutputOf(record.result))
+        }, { ...assemblyDetailOf(kind, 'INVOKE_ACTION'), rawResponse: true })
+        // Kotlin `GET /thing/events/{key}`：SSE 事件流。
+        //
+        // 逐条对齐 Kotlin：
+        // 1. 先校验「这个事件键已在装配里绑定」，没绑定直接抛（Kotlin 的 `require(...)`）——
+        //    不能开了一条永远没数据的流让前端干等；
+        // 2. 游标优先级 `Last-Event-ID` 头 > `?after` > `"0"`（浏览器自动重连时只会带前者）；
+        // 3. 每秒拉一批最多 200 条，**只发 key 匹配的那些**，游标推到最后一条（含不匹配的
+        //    —— Kotlin 的 `cursor = event.id` 在过滤前赋值，跳过的事件不会重放）；
+        // 4. 一批为空就发 `: heartbeat`，让代理与浏览器知道连接还活着。
+        //
+        // 与 Kotlin 的差别只有取消路径：Kotlin 靠协程作用域随连接断开而取消，这里靠
+        // `ReadableStream.cancel()` 清定时器。漏了 cancel 会让每个断开的客户端在服务端
+        // 留一个永远跑着的定时器。
+        .get('/assembly/thing/events/:key', async ({ request, context }) => {
+          const key = requiredSegment(request, 6, 'key')
+          const id = assemblyOwnerText(request)
+          const tenantId = visitTenantIdOf(context)
+          // 绑定校验在开流**之前**做：`preview()` 之外的错误都该是普通 HTTP 错误。
+          const view = await this.views.view(kind, id, tenantId)
+          if (!view.configuration.events.some((item) => item.key === key)) {
+            throw platformError('validation', '事件尚未绑定')
+          }
+          // SSE 的 `?after` 与批量端点共用同一条绑定判据（重复键是 400，不是取第一个）。
+          const after = ktorTextOrNull(searchParamsOf(request), 'after')
+          const cursor = request.headers.get('last-event-id') ?? after ?? '0'
+          return eventStream(this.telemetry, kind, id, tenantId, key, cursor)
+        }, { ...assemblyDetailOf(kind, 'EVENT_STREAM'), rawResponse: true })
+        // Kotlin `DeviceOperations.preview()`：按 component 选点的试读清单。
+        .post('/assembly/read', ({ request, context }) => {
+          return this.telemetry.preview(
+            kind,
+            assemblyOwnerText(request),
+            visitTenantIdOf(context),
+            ktorTextOrNull(searchParamsOf(request), 'component'),
+          )
+        }, assemblyDetailOf(kind, 'PREVIEW'))
+        // Kotlin `DeviceOperations.execute()`：设备写属性 / 调用动作（带幂等与操作记录）。
+        //
+        // 顺序实测（`:48099`）：`?id=abc` + 空体 → `请求体缺失…`；无 `id` + 空体 →
+        // `请求参数 id 不能为空`；`?id=1` + 合法体 → `产品或设备不存在`。所以是
+        // 「`id` 原文（只判缺失/重复）→ 请求体 → `id` 数值（在 service 里）」三段。
+        .post('/assembly/write', ({ request, context, rawBody }) => {
+          const owner = assemblyOwnerText(request)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+          return this.operations.execute(
+            kind,
+            owner,
+            visitTenantIdOf(context),
+            'WRITE',
+            operationInputOf(body),
+          )
+        }, assemblyDetailOf(kind, 'WRITE'))
+        .post('/assembly/invoke', ({ request, context, rawBody }) => {
+          const owner = assemblyOwnerText(request)
+          const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
+          return this.operations.execute(
+            kind,
+            owner,
+            visitTenantIdOf(context),
+            'INVOKE',
+            operationInputOf(body),
+          )
+        }, assemblyDetailOf(kind, 'INVOKE'))
+        // 运行时只读：Kotlin `TelemetryQueries` + `OperationStore.history()`。
+        .get('/assembly/latest', ({ request, context }) => {
+          return this.telemetry.latest(kind, assemblyOwnerText(request), visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'LATEST'))
+        .get('/assembly/status', ({ request, context }) => {
+          return this.telemetry.status(kind, assemblyOwnerText(request), visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'STATUS'))
+        .get('/assembly/history', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          // Kotlin 的读取顺序由委托属性的**求值点**决定：
+          // `to`（读 → parse）→ `from`（读 → parse）→ `propertyId`（读）→ `limit`（读+转换）。
+          // 实测 `?to=bad&propertyId=a&propertyId=b` 是 500（parse 先撞），
+          // 而 `?limit=abc&propertyId=a&propertyId=b` 先报 propertyId 格式错误。
+          const window = telemetryWindow(query, HISTORY_WINDOW_MILLIS)
+          return this.telemetry.history(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
+            ...window,
+            limit: ktorIntOrNull(query, 'limit'),
+            propertyId: ktorTextOrNull(query, 'propertyId'),
+          })
+        }, assemblyDetailOf(kind, 'HISTORY'))
+        .get('/assembly/history-page', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          // 顺序：`to`/`from` 读+parse → `pageNo` → `pageSize` → `propertyKey`。
+          // 实测 `?propertyKey=a&propertyKey=b&pageNo=abc` → pageNo 格式错误；
+          // `?propertyKey=a&propertyKey=b&from=a` → 500（parse 先撞）。
+          const window = telemetryWindow(query, DEFAULT_WINDOW_MILLIS)
+          return this.telemetry.historyPage(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
+            ...window,
+            pageNo: ktorIntOrNull(query, 'pageNo'),
+            pageSize: ktorIntOrNull(query, 'pageSize'),
+            propertyKey: ktorTextOrNull(query, 'propertyKey'),
+          })
+        }, assemblyDetailOf(kind, 'HISTORY_PAGE'))
+        .get('/assembly/statistics', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          return this.telemetry.statistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
+            ...telemetryWindow(query, DEFAULT_WINDOW_MILLIS),
+          })
+        }, assemblyDetailOf(kind, 'STATISTICS'))
+        .get('/assembly/statistics/buckets', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          // Kotlin 的顺序：
+          //   `to`/`from` 读+parse → `propertyId ?: throw "propertyId 不能为空"`
+          //   → `bucketMillis ?: 60_000`（Long 转换）→ service 内
+          //   「范围 → 桶宽范围 → owner() → propertyId.nodeId()」。
+          // 实测 `?bucketMillis=abc`（无 propertyId）先报 `propertyId 不能为空`；
+          // `?propertyId=abc&bucketMillis=abc` 报参数格式错误；
+          // `?propertyId=abc&bucketMillis=999` 报分桶宽度（范围先于 nodeId）。
+          const window = telemetryWindow(query, DEFAULT_WINDOW_MILLIS)
+          const propertyId = ktorTextOrNull(query, 'propertyId')
+          const bucketMillis = propertyId === null ? null : ktorLongTextOrNull(query, 'bucketMillis')
+          return this.telemetry.bucketStatistics(kind, assemblyOwnerText(request), visitTenantIdOf(context), {
+            ...window,
+            propertyId,
+            bucketMillis,
+          })
+        }, assemblyDetailOf(kind, 'BUCKET_STATISTICS'))
+        .get('/assembly/events', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          return this.telemetry.events(
+            kind,
+            assemblyOwnerText(request),
+            visitTenantIdOf(context),
+            ktorTextOrNull(query, 'after'),
+          )
+        }, assemblyDetailOf(kind, 'EVENTS'))
+        .get('/assembly/operations', ({ request, context }) => {
+          return this.telemetry.operations(kind, assemblyOwnerText(request), visitTenantIdOf(context))
+        }, assemblyDetailOf(kind, 'OPERATIONS'))
+    return app })
   }
 }
 

@@ -27,7 +27,7 @@
  */
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { ContractFormService } from '../service/contract-form.ts'
 
 /** 诊断用的基址（真实路径是 `/system/contract`，与 `ContractCrudController` 的基址不重叠）。 */
@@ -45,12 +45,14 @@ export class ContractFormController extends ApiController {
 
   override readonly routeApp: AnyElysia = createRoutePlugin<HttpContext>(
     CONTRACT_FORM_ROUTE_KEY,
-    (app) => app.get('/form-option', async ({ request }) => {
-      const modelCode = new URL(request.url).searchParams.get('modelCode') ?? ''
-      return this.forms.formOption(modelCode)
-    }, {
-      detail: { summary: '查询契约表单元数据', tags: ['系统'] },
-    }),
+    (app) => {
+      defineRuntimeRoutes(app)
+        .get('/form-option', async ({ request }) => {
+          const modelCode = new URL(request.url).searchParams.get('modelCode') ?? ''
+          return this.forms.formOption(modelCode)
+        }, { summary: '查询契约表单元数据', tags: ['系统'] })
+      return app
+    },
   )
 
   constructor(@inject(ContractFormService) private readonly forms: ContractFormService) {

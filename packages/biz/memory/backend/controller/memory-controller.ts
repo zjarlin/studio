@@ -16,7 +16,7 @@
  *   / `distinct`），不是 JSON 体。
  */
 import { platformError, visitTenantIdOf, userIdOf, type HttpContext } from '@zjarlin/platform-http/shared'
-import { ApiController, createRoutePlugin, receiveJsonBody, rawRouteResponse, ROUTE_BUSINESS_CODE, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, rawRouteResponse, ROUTE_BUSINESS_CODE, type AnyElysia, defineRuntimeRoutes, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { NODE_KINDS, SOURCE_ORIGINS } from '../../shared/index.ts'
 import type {
@@ -419,7 +419,7 @@ export class MemoryController extends ApiController {
     return new Response(page.html, { status: 200, headers })
   }
 
-  private installCaptureRoutes(app: AnyElysia): AnyElysia {
+  private installCaptureRoutes(app: RuntimeRoutes): RuntimeRoutes {
     return app
       .post('/capture', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
@@ -427,11 +427,11 @@ export class MemoryController extends ApiController {
         // 这里只做一次类型标注 —— 逐字段手抄一遍会让「可选键缺省」变成「显式 undefined」。
         const body = jsonBodyOf(rawBody, request, 'capture')
         return this.service.capture(actor, body)
-      }), { detail: doc('收件：净化、加密、隔离秘密字段并排队整理') })
+      }), doc('收件：净化、加密、隔离秘密字段并排队整理'))
       .post('/import', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.importSource(actor, jsonBodyOf(rawBody, request, 'import'))
-      }), { detail: doc('导入文件/文本：与收件同一隔离管线') })
+      }), doc('导入文件/文本：与收件同一隔离管线'))
       .get('/sources', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         const params = paramsOf(request)
@@ -446,94 +446,94 @@ export class MemoryController extends ApiController {
           offset: intParam(params, 'offset', 0),
           limit: intParam(params, 'limit', 200),
         })
-      }), { detail: doc('来源列表：净化标题/正文搜索，去重后分页') })
+      }), doc('来源列表：净化标题/正文搜索，去重后分页'))
       .get('/sources/:id', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.getSource(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('来源详情：净化正文、状态、秘密摘要与可操作权限') })
+      }), doc('来源详情：净化正文、状态、秘密摘要与可操作权限'))
       .put('/sources/:id', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'sourceUpdate')
         return this.service.updateSource(actor, segmentOf(request, RESOURCE_SEGMENT), body)
-      }), { detail: doc('修订来源正文：重新隔离、加密并排队整理') })
+      }), doc('修订来源正文：重新隔离、加密并排队整理'))
       .delete('/sources/:id', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.deleteSource(actor, segmentOf(request, RESOURCE_SEGMENT))
         return {}
-      }), { detail: doc('删除来源：清空原文、凭据与旧任务租约') })
+      }), doc('删除来源：清空原文、凭据与旧任务租约'))
       .post('/sources/:id/original', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.readOriginal(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('读取原文（仅交互式提交者）') })
+      }), doc('读取原文（仅交互式提交者）'))
       .get('/sources/:id/attachments/:attachmentId', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.readAttachment(actor, segmentOf(request, RESOURCE_SEGMENT), segmentOf(request, 5))
-      }), { detail: doc('读取来源图片（解密后转 data URL）') })
+      }), doc('读取来源图片（解密后转 data URL）'))
       .get('/sources/:id/share', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         // 旧协议直接回 `ShareLink | null`，不是 `{share: …}`：多包一层会让前端
         // 拿到 `undefined`，而它按「没有链接」处理 —— 表现是分享按钮永远显示未生成。
         return this.service.getShare(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('查询当前匿名分享链接（无有效链接时为 null）') })
+      }), doc('查询当前匿名分享链接（无有效链接时为 null）'))
       .post('/sources/:id/share', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = bodyOrEmpty(rawBody, request, 'share')
         return this.service.createShare(actor, segmentOf(request, RESOURCE_SEGMENT), body)
-      }), { detail: doc('生成/替换匿名分享链接（旧令牌立即失效）') })
+      }), doc('生成/替换匿名分享链接（旧令牌立即失效）'))
       .delete('/sources/:id/share', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.revokeShare(actor, segmentOf(request, RESOURCE_SEGMENT))
         return {}
-      }), { detail: doc('停止匿名分享') })
+      }), doc('停止匿名分享'))
       .post('/sources/:id/retry', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.retrySource(actor, segmentOf(request, RESOURCE_SEGMENT))
         return {}
-      }), { detail: doc('失败/待整理/冲突任务重新排队') })
+      }), doc('失败/待整理/冲突任务重新排队'))
       .get('/sources/:id/proposal', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.proposeSource(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('读取待核实模型修订') })
+      }), doc('读取待核实模型修订'))
       .post('/sources/:id/resolve', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'review')
         return this.service.resolveSource(actor, segmentOf(request, RESOURCE_SEGMENT), body)
-      }), { detail: doc('审核待核实修订（接受必须携带版本）') })
+      }), doc('审核待核实修订（接受必须携带版本）'))
   }
 
-  private installTaskRoutes(app: AnyElysia): AnyElysia {
+  private installTaskRoutes(app: RuntimeRoutes): RuntimeRoutes {
     return app
       .post('/tasks/claim', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'taskRequest')
         return this.service.claimTask(actor, { spaceId: String(body.spaceId ?? '') })
-      }), { detail: doc('工作进程领取整理任务（需 memory:compile）') })
+      }), doc('工作进程领取整理任务（需 memory:compile）'))
       .post('/tasks/:id/submit', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'taskSubmission')
         return this.service.submitTask(actor, segmentOf(request, RESOURCE_SEGMENT), body)
-      }), { detail: doc('提交整理结果（原子写入图谱）') })
+      }), doc('提交整理结果（原子写入图谱）'))
       .post('/tasks/:id/fail', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'taskFailure')
         return this.service.failTask(actor, segmentOf(request, RESOURCE_SEGMENT), body)
-      }), { detail: doc('回报整理失败（cancelled 不计失败次数）') })
+      }), doc('回报整理失败（cancelled 不计失败次数）'))
       .get('/tasks/:id/proposal', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.proposeSource(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('读取任务对应的待核实结果') })
+      }), doc('读取任务对应的待核实结果'))
   }
 
-  private installSpaceRoutes(app: AnyElysia): AnyElysia {
+  private installSpaceRoutes(app: RuntimeRoutes): RuntimeRoutes {
     return app
       .get('/spaces', ({ context }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.listSpaces(actor)
-      }), { detail: doc('空间列表（首次访问惰性创建个人空间）') })
+      }), doc('空间列表（首次访问惰性创建个人空间）'))
       .post('/spaces', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.createSpace(actor, jsonBodyOf(rawBody, request, 'space'))
-      }), { detail: doc('新建团队空间') })
+      }), doc('新建团队空间'))
       .put('/spaces/:id', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.updateSpace(
@@ -541,11 +541,11 @@ export class MemoryController extends ApiController {
           segmentOf(request, RESOURCE_SEGMENT),
           jsonBodyOf(rawBody, request, 'space'),
         )
-      }), { detail: doc('修改空间名称与模型绑定') })
+      }), doc('修改空间名称与模型绑定'))
       .get('/spaces/:id/members', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.listMembers(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('空间成员列表') })
+      }), doc('空间成员列表'))
       .post('/spaces/:id/members', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.upsertMember(
@@ -554,24 +554,24 @@ export class MemoryController extends ApiController {
           jsonBodyOf(rawBody, request, 'member'),
         )
         return {}
-      }), { detail: doc('新增或修改空间成员角色') })
+      }), doc('新增或修改空间成员角色'))
       .delete('/spaces/:id/members/:user', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.removeMember(actor, segmentOf(request, RESOURCE_SEGMENT), segmentOf(request, 5))
         return {}
-      }), { detail: doc('移除成员并撤销该空间秘密授权') })
+      }), doc('移除成员并撤销该空间秘密授权'))
   }
 
-  private installSecretRoutes(app: AnyElysia): AnyElysia {
+  private installSecretRoutes(app: RuntimeRoutes): RuntimeRoutes {
     return app
       .get('/secrets', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.listSecrets(actor, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('秘密字段摘要（不含明文）') })
+      }), doc('秘密字段摘要（不含明文）'))
       .post('/secrets/:id/reveal', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.revealSecret(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('揭示秘密明文（独立授权，禁止缓存）') })
+      }), doc('揭示秘密明文（独立授权，禁止缓存）'))
       .put('/secrets/:id/grants', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.grantSecret(
@@ -580,19 +580,19 @@ export class MemoryController extends ApiController {
           jsonBodyOf(rawBody, request, 'secretGrant'),
         )
         return {}
-      }), { detail: doc('修改秘密授权（目标必须是空间成员）') })
+      }), doc('修改秘密授权（目标必须是空间成员）'))
   }
 
-  private installSshRoutes(app: AnyElysia): AnyElysia {
+  private installSshRoutes(app: RuntimeRoutes): RuntimeRoutes {
     return app
       .get('/ssh/hosts', ({ context }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.listSshHosts(actor)
-      }), { detail: doc('SSH 主机元数据列表') })
+      }), doc('SSH 主机元数据列表'))
       .post('/ssh/hosts', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.createSshHost(actor, jsonBodyOf(rawBody, request, 'sshHost'))
-      }), { detail: doc('新建 SSH 主机元数据（初始 draft）') })
+      }), doc('新建 SSH 主机元数据（初始 draft）'))
       .put('/ssh/hosts/:id', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.updateSshHost(
@@ -600,127 +600,130 @@ export class MemoryController extends ApiController {
           segmentOf(request, SSH_HOST_SEGMENT),
           jsonBodyOf(rawBody, request, 'sshHost'),
         )
-      }), { detail: doc('修改 SSH 主机元数据（连接字段变化回到 draft）') })
+      }), doc('修改 SSH 主机元数据（连接字段变化回到 draft）'))
       .delete('/ssh/hosts/:id', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.deleteSshHost(actor, segmentOf(request, SSH_HOST_SEGMENT))
         return {}
-      }), { detail: doc('删除 SSH 主机元数据（不触碰设备）') })
+      }), doc('删除 SSH 主机元数据（不触碰设备）'))
       .get('/ssh/devices', ({ context }) => guard(async () => {
         actorOf(context)
         return this.service.listSshDevices()
-      }), { detail: doc('配对设备列表（本仓未接入设备通道）') })
+      }), doc('配对设备列表（本仓未接入设备通道）'))
       .post('/ssh/hosts/:id/apply', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.applySshHost(actor, segmentOf(request, SSH_HOST_SEGMENT))
-      }), { detail: doc('写入配对设备（本仓未接入设备通道）') })
+      }), doc('写入配对设备（本仓未接入设备通道）'))
       .post('/ssh/hosts/:id/verify', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.verifySshHost(actor, segmentOf(request, SSH_HOST_SEGMENT))
-      }), { detail: doc('验证免密登录（本仓未接入设备通道）') })
+      }), doc('验证免密登录（本仓未接入设备通道）'))
       .post('/ssh/import', ({ context, rawBody, request }) => guard(async () => {
         actorOf(context)
         return this.service.importSshHosts(
           jsonBodyOf(rawBody, request, 'sshImport'),
         )
-      }), { detail: doc('从配对设备导入已有 SSH 配置（本仓未接入设备通道）') })
+      }), doc('从配对设备导入已有 SSH 配置（本仓未接入设备通道）'))
   }
 
-  private installGraphRoutes(app: AnyElysia): AnyElysia {
+  private installGraphRoutes(app: RuntimeRoutes): RuntimeRoutes {
     return app
       .get('/graph', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.graph(actor, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('图谱概览：至多 200 个知识节点与 800 条关系') })
+      }), doc('图谱概览：至多 200 个知识节点与 800 条关系'))
       .post('/search', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'search')
         return this.service.search(actor, body, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('搜索节点：标题、正文、标签、别名') })
+      }), doc('搜索节点：标题、正文、标签、别名'))
       .post('/recall', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'recall')
         return this.service.recall(actor, body, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('关键词 + 图谱召回候选（至多 24 项）') })
+      }), doc('关键词 + 图谱召回候选（至多 24 项）'))
       .post('/route', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'routeRequest')
         return this.service.route(actor, String(body.sourceId ?? ''), textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('对话意图路由（当前空间已净化来源）') })
+      }), doc('对话意图路由（当前空间已净化来源）'))
       .post('/activation', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = bodyOrEmpty(rawBody, request, 'activation')
         return this.service.activation(actor, body, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('激活节点：种子 + 一层邻域，至多 120 节点') })
+      }), doc('激活节点：种子 + 一层邻域，至多 120 节点'))
       .post('/visibility', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'visibility')
         return this.service.visibility(actor, body, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('批量过滤仍可见的节点 ID（至多 400）') })
+      }), doc('批量过滤仍可见的节点 ID（至多 400）'))
       .get('/nodes/:id', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.getNode(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('读取节点完整正文') })
+      }), doc('读取节点完整正文'))
       .post('/nodes', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = rawJsonBody(rawBody, request)
         return this.service.createNode(actor, nodeDraftOf(body), textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('新建人工节点') })
+      }), doc('新建人工节点'))
       .put('/nodes/:id', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = rawJsonBody(rawBody, request)
         return this.service.updateNode(actor, segmentOf(request, RESOURCE_SEGMENT), nodeDraftOf(body))
-      }), { detail: doc('修改节点（必须携带当前 version）') })
+      }), doc('修改节点（必须携带当前 version）'))
       .delete('/nodes/:id', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.deleteNode(actor, segmentOf(request, RESOURCE_SEGMENT))
         return {}
-      }), { detail: doc('删除节点或来源') })
+      }), doc('删除节点或来源'))
       .get('/nodes/:id/edges', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.nodeEdges(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('节点关系（一层，含跨节点）') })
+      }), doc('节点关系（一层，含跨节点）'))
       .get('/nodes/:id/sources', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.nodeSources(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('节点的来源依据') })
+      }), doc('节点的来源依据'))
       .get('/nodes/:id/revisions', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         return this.service.revisions(actor, segmentOf(request, RESOURCE_SEGMENT))
-      }), { detail: doc('版本历史（最近 100 条）') })
+      }), doc('版本历史（最近 100 条）'))
       .post('/nodes/:id/rollback', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'rollback')
         return this.service.rollback(actor, segmentOf(request, RESOURCE_SEGMENT), body)
-      }), { detail: doc('回滚到旧版本（生成新的人工修订）') })
+      }), doc('回滚到旧版本（生成新的人工修订）'))
       .post('/edges', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'edge')
         return this.service.createEdge(actor, body, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('新建或更新关系') })
+      }), doc('新建或更新关系'))
       .delete('/edges/:id', ({ context, request }) => guard(async () => {
         const actor = actorOf(context)
         await this.service.deleteEdge(actor, segmentOf(request, RESOURCE_SEGMENT))
         return {}
-      }), { detail: doc('删除关系') })
+      }), doc('删除关系'))
       .post('/context', ({ context, rawBody, request }) => guard(async () => {
         const actor = actorOf(context)
         const body = jsonBodyOf(rawBody, request, 'context')
         return this.service.context(actor, body, textParam(paramsOf(request), 'spaceId'))
-      }), { detail: doc('拼装上下文 Markdown（深度 1~3，上限 100000 字符）') })
+      }), doc('拼装上下文 Markdown（深度 1~3，上限 100000 字符）'))
   }
 
   private defineRoutes(): AnyElysia {
     return createRoutePlugin<HttpContext>(this.routeKey, (app) => {
-      const withCapture = this.installCaptureRoutes(app)
+      const withCapture = this.installCaptureRoutes(defineRuntimeRoutes(app))
       const withTasks = this.installTaskRoutes(withCapture)
       const withSpaces = this.installSpaceRoutes(withTasks)
       const withSecrets = this.installSecretRoutes(withSpaces)
       const withSsh = this.installSshRoutes(withSecrets)
-      return this.installGraphRoutes(withSsh)
-        .get('/share/:token', async ({ request }) => rawRouteResponse(await this.sharedPage(segmentOf(request, RESOURCE_SEGMENT))), {
-          detail: { ...doc('匿名分享页（HTML，无登录）'), anonymous: true, rawResponse: true },
-        })
+      this.installGraphRoutes(withSsh)
+        .get(
+          '/share/:token',
+          async ({ request }) => rawRouteResponse(await this.sharedPage(segmentOf(request, RESOURCE_SEGMENT))),
+          { ...doc('匿名分享页（HTML，无登录）'), anonymous: true, rawResponse: true },
+        )
+      return app
     })
   }
 }

@@ -32,7 +32,7 @@
  * 前端 `ConnectionOptions.vue` 只取 `reference`（`path` 是旧后端的兼容回退）。
  */
 import { parseMultipartFormData, type MultipartPart } from '@zjarlin/platform-wire/backend'
-import { ApiController, createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -95,22 +95,23 @@ export class OpcUaCertificateController extends ApiController {
 
   constructor(@inject(OpcUaCredentialService) private readonly credentials: OpcUaCredentialService) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .post(
-        '/upload',
-        async ({ rawBytes, request }) => {
-          const kind = new URL(request.url).searchParams.get('kind') ?? ''
-          const suffixes = suffixesOf(kind)
-          const certificate = receiveCertificate(partsOf(rawBytes, request), suffixes)
-          const reference = await this.credentials.save(certificate.content)
-          return { reference, fileName: `opcua-certificate.${certificate.suffix}` }
-        },
-        // `rawBody`：正文是 multipart 字节，必须原样转发（上面文件头有理由）。
-        // **不**标 `anonymous`：上传私钥要求登录态。`detail` 与文档字段**展开合并**
-        // 成同一个对象 —— 拆成两次传会覆盖掉 `rawBody`，症状是正文不被转发、
-        // 服务端拿到空 multipart。
-        { detail: { ...UPLOAD_DETAIL, rawBody: true } },
-      ))
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .post(
+          '/upload',
+          async ({ rawBytes, request }) => {
+            const kind = new URL(request.url).searchParams.get('kind') ?? ''
+            const suffixes = suffixesOf(kind)
+            const certificate = receiveCertificate(partsOf(rawBytes, request), suffixes)
+            const reference = await this.credentials.save(certificate.content)
+            return { reference, fileName: `opcua-certificate.${certificate.suffix}` }
+          },
+          // `rawBody`：正文是 multipart 字节，必须原样转发（上面文件头有理由）。
+          // **不**标 `anonymous`：上传私钥要求登录态。`detail` 与文档字段**展开合并**
+          // 成同一个对象 —— 拆成两次传会覆盖掉 `rawBody`，症状是正文不被转发、
+          // 服务端拿到空 multipart。
+          { ...UPLOAD_DETAIL, rawBody: true },
+        )
+    return app })
   }
 }
 

@@ -1,4 +1,5 @@
-import { clientIpOf, createRoutePlugin, queryText, receiveJsonBody, requireCurrentPrincipal, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { clientIpOf, createRoutePlugin, defineRuntimeRoutes, queryText, receiveJsonBody, requireCurrentPrincipal, type AnyElysia } from '@zjarlin/platform-http/backend'
+import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import type { AuthenticationServiceImpl } from './service.ts'
 import type { AuthSmsApi, RegistrationApi } from './types.ts'
@@ -120,7 +121,7 @@ export function authHttpPlugin(
   registration?: RegistrationApi,
 ): AnyElysia {
   return createRoutePlugin(AUTH_ROUTE_KEY, (app) => {
-    const routes = app
+    const routes = defineRuntimeRoutes(app)
       // 登录：`body.username` / `body.password` 原样交给 Service，由它做
       // 「非空 → 查用户 → 校验口令 → 禁用判定」四步。非法值在这里不预判，
       // 否则同一件事会有两套文案。
@@ -131,23 +132,28 @@ export function authHttpPlugin(
           return auth.login(body.username, body.password)
         },
         // 匿名：登录页没有令牌，适配器不能对它要求主体。
-        { detail: anonymousDetailOf('账号密码登录') },
+        anonymousDetailOf('账号密码登录'),
       )
       // 刷新令牌走**查询参数**而不是请求体（Kotlin `call.queryParameters`）。
       // 缺失时 Service 抛「刷新令牌不能为空」，所以这里 `?? ''` 而不是预判。
       .post(
         '/refresh-token',
         ({ query }) => auth.refresh(queryText(query, 'refreshToken')),
-        { detail: anonymousDetailOf('刷新访问令牌') },
+        anonymousDetailOf('刷新访问令牌'),
       )
       // 注销：令牌从**已验签上下文**取，不接受客户端传。`accessToken` 为 null
       // 时 Service 直接返回 true —— 无令牌注销是幂等的，不是错误。
-      .post('/logout', ({ context }) => auth.revoke(context.accessToken ?? null),
-        { detail: authDetailOf('登出并撤销令牌') })
+      .post(
+        '/logout',
+        ({ context }) => auth.revoke((context as HttpContext).accessToken ?? null),
+        authDetailOf('登出并撤销令牌'),
+      )
       // 权限信息：userId 只认上下文里的主体，不接受查询参数。
-      .get('/get-permission-info', () =>
-        auth.permissionInfo(requireCurrentPrincipal().userId),
-        { detail: authDetailOf('读取当前用户权限信息') })
+      .get(
+        '/get-permission-info',
+        () => auth.permissionInfo(requireCurrentPrincipal().userId),
+        authDetailOf('读取当前用户权限信息'),
+      )
       // 以下三条是**短信认证**：Kotlin 侧与上面四条同属一个 `AuthController`
       // （`installAuthEndpoints` 里挨着注册），所以留在同一个 app、同一个 `routeKey`。
       // 服务不同（`AuthSmsServiceImpl`），但路由归属不分家 —— 拆成第二个 Controller
@@ -163,7 +169,7 @@ export function authHttpPlugin(
           return sms.sendCode(body.mobile, body.scene, clientIpOf(request) ?? '')
         },
         // 匿名：登录页在**没有令牌**时就要发码（注册场景 22 更是「还没有这个用户」）。
-        { detail: anonymousDetailOf('发送短信验证码') },
+        anonymousDetailOf('发送短信验证码'),
       )
       .post(
         '/sms-login',
@@ -171,7 +177,7 @@ export function authHttpPlugin(
           const body = jsonBody(rawBody, request)
           return sms.login(body.mobile, body.code, clientIpOf(request) ?? '')
         },
-        { detail: anonymousDetailOf('短信验证码登录') },
+        anonymousDetailOf('短信验证码登录'),
       )
       .post(
         '/reset-password',
@@ -185,23 +191,24 @@ export function authHttpPlugin(
           )
         },
         // 匿名：忘记密码时用户手上没有令牌 —— 这条端点的**全部**凭据是短信验证码。
-        { detail: anonymousDetailOf('按短信验证码重置密码') },
+        anonymousDetailOf('按短信验证码重置密码'),
       )
 
     if (registration === undefined) {
-      return routes
+      return app
     }
     // 注册入口与其它认证端点同 key、也匿名（还没登录的人就是来注册的）。
     // 四个字段原样交给注册服务，判据与文案全部在用户包 —— 路由层预判会让
     // 「字段缺失」与「类型不对」拆成两套错误，而 JVM 只有一套。
-    return routes.post(
+    routes.post(
       '/register',
       ({ rawBody, request }) => {
         const body = jsonBody(rawBody, request)
         return auth.register(registration, body)
       },
-      { detail: anonymousDetailOf('用户注册') },
+      anonymousDetailOf('用户注册'),
     )
+    return app
   })
 }
 
@@ -229,23 +236,35 @@ function jsonBody(
  * 全部落在这个 `routeKey` 之下。
  */
 export function profileHttpPlugin(auth: AuthenticationServiceImpl): AnyElysia {
-  return createRoutePlugin(PROFILE_ROUTE_KEY, (app) =>
-    app
-      .get('/get', () => auth.profile(requireCurrentPrincipal().userId),
-        { detail: authDetailOf('读取个人资料') })
-      .put('/update', ({ rawBody, request }) => auth.updateProfile(
-        requireCurrentPrincipal().userId,
-        jsonBody(rawBody, request),
-      ), { detail: authDetailOf('修改个人资料') })
-      .put('/update-password', ({ context, rawBody, request }) => auth.updatePassword(
-        requireCurrentPrincipal().userId,
-        // 三个参数逐个交给 Service：它要在**同一处**做「新旧相同 → 校验旧口令 →
-        // 写新口令 → 撤销当前令牌」这一整串。在路由层拆开会让「旧口令错」与
-        // 「新口令不合策略」的报错次序变得依赖参数求值顺序。
-        ...passwordPair(jsonBody(rawBody, request)),
-        context.accessToken ?? null,
-      ), { detail: authDetailOf('修改个人密码') }),
-  )
+  return createRoutePlugin(PROFILE_ROUTE_KEY, (app) => {
+    defineRuntimeRoutes(app)
+      .get(
+        '/get',
+        () => auth.profile(requireCurrentPrincipal().userId),
+        authDetailOf('读取个人资料'),
+      )
+      .put(
+        '/update',
+        ({ rawBody, request }) => auth.updateProfile(
+          requireCurrentPrincipal().userId,
+          jsonBody(rawBody, request),
+        ),
+        authDetailOf('修改个人资料'),
+      )
+      .put(
+        '/update-password',
+        ({ context, rawBody, request }) => auth.updatePassword(
+          requireCurrentPrincipal().userId,
+          // 三个参数逐个交给 Service：它要在**同一处**做「新旧相同 → 校验旧口令 →
+          // 写新口令 → 撤销当前令牌」这一整串。在路由层拆开会让「旧口令错」与
+          // 「新口令不合策略」的报错次序变得依赖参数求值顺序。
+          ...passwordPair(jsonBody(rawBody, request)),
+          (context as HttpContext).accessToken ?? null,
+        ),
+        authDetailOf('修改个人密码'),
+      )
+    return app
+  })
 }
 
 /**
@@ -269,15 +288,18 @@ export function profileHttpPlugin(auth: AuthenticationServiceImpl): AnyElysia {
  * 前者用 `reserved`（端点确实存在，只是没实现），后者一个字都不写。
  */
 export function captchaHttpPlugin(): AnyElysia {
-  return createRoutePlugin(CAPTCHA_ROUTE_KEY, (app) =>
-    app.get(
-      '/config',
-      () => ({ enabled: false, type: 'blockPuzzle' }),
-      // 匿名：登录页在**没有令牌**时就要读它决定渲染哪种验证码。
-      // 少了这个标注，适配器会按「受保护路由」走 `authenticated()`，
-      // 于是匿名探测从 JVM 的 `200|0` 变成 `200|401`。
-      { detail: anonymousDetailOf('读取验证码配置') },
-    ))
+  return createRoutePlugin(CAPTCHA_ROUTE_KEY, (app) => {
+    defineRuntimeRoutes(app)
+      .get(
+        '/config',
+        () => ({ enabled: false, type: 'blockPuzzle' }),
+        // 匿名：登录页在**没有令牌**时就要读它决定渲染哪种验证码。
+        // 少了这个标注，适配器会按「受保护路由」走 `authenticated()`，
+        // 于是匿名探测从 JVM 的 `200|0` 变成 `200|401`。
+        anonymousDetailOf('读取验证码配置'),
+      )
+    return app
+  })
 }
 
 /** `oldPassword` / `newPassword` 两列的取值，保持 Kotlin 的读取顺序。 */

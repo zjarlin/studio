@@ -44,7 +44,7 @@
  *
  * ## 文档字段（`summary` / `tags`）从哪来
  *
- * 每条端点的第三参 `{ detail: … }` 是 Elysia 唯一的自由元数据槽，`app.routes`
+ * 每条端点的第三参 `…` 是 Elysia 唯一的自由元数据槽，`app.routes`
  * 从中读出 `summary` / `tags`，`openapi.ts` 再投影成 operation 的两格 —— 接口库的
  * 卡片标题与分栏就是它们。没声明时标题回落到 `operationId`（`get_iot_device_page`），
  * 于是侧边栏出现一串英文路径片段，而**没有任何编译错误**。
@@ -56,11 +56,11 @@
  * | 四条 `tree` / `graph` / `move` / `change-parent` | `graphDetailOf(meta, …)`（本文件的四格词表） |
  * | Excel 三条 | `{ ...excelDetailOf(meta, …), rawResponse \| rawBody: true }` —— **必须展开合并** |
  *
- * 最后一行的展开不是风格：`detail` 是**一个**对象，写成 `{ detail: excelDetailOf(…) }`
+ * 最后一行的展开不是风格：`detail` 是**一个**对象，写成 `excelDetailOf(…)`
  * 会把 `rawResponse` / `rawBody` 覆盖掉，症状是文件字节被多套一层信封、上传体不被转发。
  * 四组分栏统一叫「物联网资产」（理由见 {@link PRODUCT_META}）。
  */
-import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, receiveTextBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
@@ -212,7 +212,7 @@ export class AssetRoutes {
     // 里出现六张叫法不同的同一张卡片，也在循环里白造五次。
     const simpleListDetail = crudDetailOf(PRODUCT_META, 'SIMPLE_LIST')
     return createRoutePlugin<HttpContext>(PRODUCT_ROUTE_KEY, (initial: AnyElysia) => {
-      let app = initial
+      let app = defineRuntimeRoutes(initial)
         // `page` 的判据顺序就是 Kotlin 的逐行顺序：`pageNo` → `pageSize` → 条件。
         // **不要**内联进调用：`?pageSize=2147483648` 在 JVM 上回
         // `请求参数 pageSize 格式错误`，内联后实参顺序变成「条件在前」，文案就换了。
@@ -221,48 +221,48 @@ export class AssetRoutes {
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return this.read.productPage(pageNo, pageSize, productConditionsOf(query), visitTenantIdOf(context))
-        }, { detail: crudDetailOf(PRODUCT_META, 'PAGE') })
+        }, crudDetailOf(PRODUCT_META, 'PAGE'))
         .get('/get', ({ request, context }) => {
           return this.read.productGet(identifierOf(request), visitTenantIdOf(context))
-        }, { detail: crudDetailOf(PRODUCT_META, 'GET') })
+        }, crudDetailOf(PRODUCT_META, 'GET'))
         // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity`
         // = `receiveText()` + `readValue`，判据宽容（空体 / `null` / 坏
         // `Content-Type` 都能进），**不是**写侧那条严格的 `receiveJsonBody`。
         .post('/list-by-condition', ({ rawBody, context }) => {
           return this.read.productListByCondition(receiveTextBody(rawBody), visitTenantIdOf(context))
-        }, { detail: crudDetailOf(PRODUCT_META, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(PRODUCT_META, 'LIST_BY_CONDITION'))
         // 写侧：先鉴权、再读请求体 —— 无令牌 + 坏 JSON 在 JVM 上是 401 不是 400。
         .post('/create', ({ context, rawBody, request }) => {
           return this.write.createProduct(context, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(PRODUCT_META, 'CREATE') })
+        }, crudDetailOf(PRODUCT_META, 'CREATE'))
         .post('/upsert', ({ context, rawBody, request }) => {
           return this.write.upsertProduct(context, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(PRODUCT_META, 'UPSERT') })
+        }, crudDetailOf(PRODUCT_META, 'UPSERT'))
         .put('/update', ({ context, rawBody, request }) => {
           return this.write.updateProduct(context, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(PRODUCT_META, 'UPDATE') })
+        }, crudDetailOf(PRODUCT_META, 'UPDATE'))
         .delete('/delete', ({ request, context }) => {
           return this.write.deleteProducts(context, [identifierOf(request)])
-        }, { detail: crudDetailOf(PRODUCT_META, 'DELETE') })
+        }, crudDetailOf(PRODUCT_META, 'DELETE'))
         .delete('/delete-list', ({ request, context }) => {
           // `?ids=1,2` 在 JVM 上是 **400**（`List<Long>` 的每个取值各转一个 Long，
           // 逗号不是分隔符），只有 `?ids=1&ids=2` 合法。前端的
           // `deleteXxxList()` 正是 `ids.join(',')` —— 补一层逗号切分就等于悄悄修掉
           // 一个前端 bug，而迁移的判据是「同一请求两端同结果」。
           return this.write.deleteProducts(context, identifierListOf(request))
-        }, { detail: crudDetailOf(PRODUCT_META, 'DELETE_LIST') })
+        }, crudDetailOf(PRODUCT_META, 'DELETE_LIST'))
         .get('/tree', ({ request, context }) => {
           return this.read.tree('product', treeQueryOf(request, visitTenantIdOf(context)))
-        }, { detail: graphDetailOf(PRODUCT_META, 'TREE') })
+        }, graphDetailOf(PRODUCT_META, 'TREE'))
         .get('/graph', ({ request, context }) => {
           return this.read.graph('product', graphQueryOf(request, visitTenantIdOf(context)))
-        }, { detail: graphDetailOf(PRODUCT_META, 'GRAPH') })
+        }, graphDetailOf(PRODUCT_META, 'GRAPH'))
         .put('/move', ({ rawBody, request, context }) => {
           return this.write.moveProduct(context, moveInputOf(jsonOf(rawBody, request)))
-        }, { detail: graphDetailOf(PRODUCT_META, 'MOVE') })
+        }, graphDetailOf(PRODUCT_META, 'MOVE'))
         .put('/change-parent', ({ rawBody, request, context }) => {
           return this.write.changeParentProduct(context, parentInputOf(jsonOf(rawBody, request)))
-        }, { detail: graphDetailOf(PRODUCT_META, 'CHANGE_PARENT') })
+        }, graphDetailOf(PRODUCT_META, 'CHANGE_PARENT'))
         // ③ Excel 三条：两条二进制响应、一条原始字节请求体。
         .get(
           '/export-excel',
@@ -273,14 +273,14 @@ export class AssetRoutes {
             )
             return excelFileResponse(file)
           },
-          { detail: { ...excelDetailOf(PRODUCT_META, 'EXPORT'), rawResponse: true } },
+          { ...excelDetailOf(PRODUCT_META, 'EXPORT'), rawResponse: true },
         )
         .get(
           '/get-import-template',
           async () => {
             return excelFileResponse(await this.excel.productImportTemplate())
           },
-          { detail: { ...excelDetailOf(PRODUCT_META, 'TEMPLATE'), rawResponse: true } },
+          { ...excelDetailOf(PRODUCT_META, 'TEMPLATE'), rawResponse: true },
         )
         .post(
           '/import',
@@ -293,14 +293,14 @@ export class AssetRoutes {
               () => this.excel.importProduct(upload.bytes, upload.updateSupport, context),
             )
           },
-          { detail: { ...excelDetailOf(PRODUCT_META, 'IMPORT'), rawBody: true } },
+          { ...excelDetailOf(PRODUCT_META, 'IMPORT'), rawBody: true },
         )
       for (const alias of SIMPLE_ALIASES) {
         app = app.get(alias, ({ request, context }) => {
           return this.read.productSimpleList(productConditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
-        }, { detail: simpleListDetail })
+        }, simpleListDetail)
       }
-      return app
+      return initial
     })
   }
 
@@ -308,43 +308,43 @@ export class AssetRoutes {
     // 同 `defineProductRoutes`：六个别名一份文档字段。
     const simpleListDetail = crudDetailOf(DEVICE_META, 'SIMPLE_LIST')
     return createRoutePlugin<HttpContext>(DEVICE_ROUTE_KEY, (initial: AnyElysia) => {
-      let app = initial
+      let app = defineRuntimeRoutes(initial)
         .get('/page', ({ request, context }) => {
           const query = searchParamsOf(request)
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return this.read.devicePage(pageNo, pageSize, deviceConditionsOf(query), visitTenantIdOf(context))
-        }, { detail: crudDetailOf(DEVICE_META, 'PAGE') })
+        }, crudDetailOf(DEVICE_META, 'PAGE'))
         .get('/get', ({ request, context }) => {
           return this.read.deviceGet(identifierOf(request), visitTenantIdOf(context))
-        }, { detail: crudDetailOf(DEVICE_META, 'GET') })
+        }, crudDetailOf(DEVICE_META, 'GET'))
         .post('/list-by-condition', ({ rawBody, context }) => {
           return this.read.deviceListByCondition(receiveTextBody(rawBody), visitTenantIdOf(context))
-        }, { detail: crudDetailOf(DEVICE_META, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(DEVICE_META, 'LIST_BY_CONDITION'))
         .post('/create', ({ context, rawBody, request }) => {
           return this.write.createDevice(context, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(DEVICE_META, 'CREATE') })
+        }, crudDetailOf(DEVICE_META, 'CREATE'))
         .post('/upsert', ({ context, rawBody, request }) => {
           return this.write.upsertDevice(context, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(DEVICE_META, 'UPSERT') })
+        }, crudDetailOf(DEVICE_META, 'UPSERT'))
         .put('/update', ({ context, rawBody, request }) => {
           return this.write.updateDevice(context, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(DEVICE_META, 'UPDATE') })
+        }, crudDetailOf(DEVICE_META, 'UPDATE'))
         .delete('/delete', ({ request, context }) => {
           return this.write.deleteDevices(context, [identifierOf(request)])
-        }, { detail: crudDetailOf(DEVICE_META, 'DELETE') })
+        }, crudDetailOf(DEVICE_META, 'DELETE'))
         .delete('/delete-list', ({ request, context }) => {
           return this.write.deleteDevices(context, identifierListOf(request))
-        }, { detail: crudDetailOf(DEVICE_META, 'DELETE_LIST') })
+        }, crudDetailOf(DEVICE_META, 'DELETE_LIST'))
         // 两条只读字典端点（Kotlin `installIotDeviceCatalogOperations`）：
         // 都不读查询参数（实测 `?depth=abc` / `?limit=2` 都 200 且响应不变），
         // 所以这里不解析 `request.url`。产品链没有这两条，注册到产品上是多出的端点。
         .get('/nodeType', () => {
           return this.read.deviceNodeTypeTree()
-        }, { detail: CATALOG_DETAIL.NODE_TYPE })
+        }, CATALOG_DETAIL.NODE_TYPE)
         .get('/recent-addresses', ({ context }) => {
           return this.read.deviceRecentAddresses(visitTenantIdOf(context))
-        }, { detail: CATALOG_DETAIL.RECENT_ADDRESSES })
+        }, CATALOG_DETAIL.RECENT_ADDRESSES)
         // 供电拓扑六条：参数解析顺序就是 JVM 的逐字段读取顺序，重复键 / 每个坏值
         // 的先后决定报哪一句，所以顺序不能挪（见 `topologyQueryOf` 等函数的注释）。
         .get('/topology', ({ request, context }) => {
@@ -353,46 +353,46 @@ export class AssetRoutes {
           const depth = legacyOptionalInt(legacySingleParameter(query, 'depth'), 'depth')
           const keyword = legacySingleParameter(query, 'keyword')
           return this.topology.findTopology(deviceId, depth, keyword, visitTenantIdOf(context))
-        }, { detail: CATALOG_DETAIL.TOPOLOGY })
+        }, CATALOG_DETAIL.TOPOLOGY)
         .get('/treeWithDevice', ({ request, context }) => {
           return this.topology.findTopologyTree(treeWithDeviceQueryOf(searchParamsOf(request)), visitTenantIdOf(context))
-        }, { detail: CATALOG_DETAIL.TREE_WITH_DEVICE })
+        }, CATALOG_DETAIL.TREE_WITH_DEVICE)
         .post('/topology-node', ({ rawBody, request, context }) => {
           return this.topology.saveTopologyNode(
             topologyNodeInputOf(jsonOf(rawBody, request)),
             visitTenantIdOf(context),
           )
-        }, { detail: CATALOG_DETAIL.SAVE_NODE })
+        }, CATALOG_DETAIL.SAVE_NODE)
         .put('/topology-node', ({ rawBody, request, context }) => {
           return this.topology.editTopologyNode(
             topologyNodeInputOf(jsonOf(rawBody, request)),
             visitTenantIdOf(context),
           )
-        }, { detail: CATALOG_DETAIL.EDIT_NODE })
+        }, CATALOG_DETAIL.EDIT_NODE)
         .delete('/topology-node', ({ request, context }) => {
           return this.topology.deleteTopologyNode(
             topologyDeleteQueryOf(searchParamsOf(request)),
             visitTenantIdOf(context),
           )
-        }, { detail: CATALOG_DETAIL.DELETE_NODE })
+        }, CATALOG_DETAIL.DELETE_NODE)
         .post('/fast-node', ({ rawBody, request, context }) => {
           return this.topology.createFastTopology(
             fastTopologyInputOf(jsonOf(rawBody, request)),
             visitTenantIdOf(context),
           )
-        }, { detail: CATALOG_DETAIL.FAST_NODE })
+        }, CATALOG_DETAIL.FAST_NODE)
         .get('/tree', ({ request, context }) => {
           return this.read.tree('device', treeQueryOf(request, visitTenantIdOf(context)))
-        }, { detail: graphDetailOf(DEVICE_META, 'TREE') })
+        }, graphDetailOf(DEVICE_META, 'TREE'))
         .get('/graph', ({ request, context }) => {
           return this.read.graph('device', graphQueryOf(request, visitTenantIdOf(context)))
-        }, { detail: graphDetailOf(DEVICE_META, 'GRAPH') })
+        }, graphDetailOf(DEVICE_META, 'GRAPH'))
         .put('/move', ({ rawBody, request, context }) => {
           return this.write.moveDevice(context, moveInputOf(jsonOf(rawBody, request)))
-        }, { detail: graphDetailOf(DEVICE_META, 'MOVE') })
+        }, graphDetailOf(DEVICE_META, 'MOVE'))
         .put('/change-parent', ({ rawBody, request, context }) => {
           return this.write.changeParentDevice(context, parentInputOf(jsonOf(rawBody, request)))
-        }, { detail: graphDetailOf(DEVICE_META, 'CHANGE_PARENT') })
+        }, graphDetailOf(DEVICE_META, 'CHANGE_PARENT'))
         .get(
           '/export-excel',
           async ({ request, context }) => {
@@ -402,14 +402,14 @@ export class AssetRoutes {
             )
             return excelFileResponse(file)
           },
-          { detail: { ...excelDetailOf(DEVICE_META, 'EXPORT'), rawResponse: true } },
+          { ...excelDetailOf(DEVICE_META, 'EXPORT'), rawResponse: true },
         )
         .get(
           '/get-import-template',
           async ({ context }) => {
             return excelFileResponse(await this.excel.deviceImportTemplate(visitTenantIdOf(context)))
           },
-          { detail: { ...excelDetailOf(DEVICE_META, 'TEMPLATE'), rawResponse: true } },
+          { ...excelDetailOf(DEVICE_META, 'TEMPLATE'), rawResponse: true },
         )
         .post(
           '/import',
@@ -419,14 +419,14 @@ export class AssetRoutes {
               () => this.excel.importDevice(upload.bytes, upload.updateSupport, context),
             )
           },
-          { detail: { ...excelDetailOf(DEVICE_META, 'IMPORT'), rawBody: true } },
+          { ...excelDetailOf(DEVICE_META, 'IMPORT'), rawBody: true },
         )
       for (const alias of SIMPLE_ALIASES) {
         app = app.get(alias, ({ request, context }) => {
           return this.read.deviceSimpleList(deviceConditionsOf(searchParamsOf(request)), visitTenantIdOf(context))
-        }, { detail: simpleListDetail })
+        }, simpleListDetail)
       }
-      return app
+      return initial
     })
   }
 
@@ -438,57 +438,57 @@ export class AssetRoutes {
     const metadata = categoryMeta(kind)
     const simpleListDetail = crudDetailOf(metadata, 'SIMPLE_LIST')
     return createRoutePlugin<HttpContext>(routeKey, (initial: AnyElysia) => {
-      let app = initial
+      let app = defineRuntimeRoutes(initial)
         .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           const pageNo = pageNoOf(query)
           const pageSize = pageSizeOf(query)
           return this.read.categoryPage(kind, pageNo, pageSize)
-        }, { detail: crudDetailOf(metadata, 'PAGE') })
+        }, crudDetailOf(metadata, 'PAGE'))
         .get('/get', ({ request }) => {
           return this.read.categoryGet(kind, identifierOf(request))
-        }, { detail: crudDetailOf(metadata, 'GET') })
+        }, crudDetailOf(metadata, 'GET'))
         .post('/list-by-condition', ({ rawBody }) => {
           return this.read.categoryListByCondition(kind, receiveTextBody(rawBody))
-        }, { detail: crudDetailOf(metadata, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(metadata, 'LIST_BY_CONDITION'))
         .post('/create', ({ rawBody, request }) => {
           return this.write.createCategory(kind, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(metadata, 'CREATE') })
+        }, crudDetailOf(metadata, 'CREATE'))
         .post('/upsert', ({ rawBody, request }) => {
           return this.write.upsertCategory(kind, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(metadata, 'UPSERT') })
+        }, crudDetailOf(metadata, 'UPSERT'))
         .put('/update', ({ rawBody, request }) => {
           return this.write.updateCategory(kind, jsonOf(rawBody, request))
-        }, { detail: crudDetailOf(metadata, 'UPDATE') })
+        }, crudDetailOf(metadata, 'UPDATE'))
         .delete('/delete', ({ request }) => {
           return this.write.deleteCategories(kind, [identifierOf(request)])
-        }, { detail: crudDetailOf(metadata, 'DELETE') })
+        }, crudDetailOf(metadata, 'DELETE'))
         .delete('/delete-list', ({ request }) => {
           return this.write.deleteCategories(kind, identifierListOf(request))
-        }, { detail: crudDetailOf(metadata, 'DELETE_LIST') })
+        }, crudDetailOf(metadata, 'DELETE_LIST'))
         // 分类**没有租户过滤**（那两张表连 `tenant_id` 列都被删了），
         // 所以这里传 `null` —— 与产品/设备那条 `visitTenantIdOf(context)` 不同。
         .get('/tree', ({ request }) => {
           return this.read.categoryTree(kind, treeQueryOf(request, null))
-        }, { detail: graphDetailOf(metadata, 'TREE') })
+        }, graphDetailOf(metadata, 'TREE'))
         .get('/graph', ({ request }) => {
           return this.read.graph(
             kind === 'product' ? 'product-category' : 'device-category',
             graphQueryOf(request, null),
           )
-        }, { detail: graphDetailOf(metadata, 'GRAPH') })
+        }, graphDetailOf(metadata, 'GRAPH'))
         .put('/move', ({ rawBody, request }) => {
           return this.write.moveCategory(kind, moveInputOf(jsonOf(rawBody, request)))
-        }, { detail: graphDetailOf(metadata, 'MOVE') })
+        }, graphDetailOf(metadata, 'MOVE'))
         .put('/change-parent', ({ rawBody, request }) => {
           return this.write.changeParentCategory(kind, parentInputOf(jsonOf(rawBody, request)))
-        }, { detail: graphDetailOf(metadata, 'CHANGE_PARENT') })
+        }, graphDetailOf(metadata, 'CHANGE_PARENT'))
       for (const alias of SIMPLE_ALIASES) {
         app = app.get(alias, () => {
           return this.read.categorySimpleList(kind)
-        }, { detail: simpleListDetail })
+        }, simpleListDetail)
       }
-      return app
+      return initial
     })
   }
 }

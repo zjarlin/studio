@@ -6,7 +6,7 @@
  * `/iot/device` 路由前缀下但路径不重叠，`routeAppsOf()` 的端点唯一性不受影响。
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, createRoutePlugin, queryText, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, queryText, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
 import { AssemblyOverviewService } from '../service/assembly-overview-service.ts'
@@ -34,9 +34,10 @@ export class AssemblyOverviewController extends ApiController {
 
   constructor(@inject(AssemblyOverviewService) private readonly service: AssemblyOverviewService) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>('/iot/device', (app: AnyElysia) => app
-      .get('/assembly-overview', ({ query, context }) => {
-        return this.service.overview(idsOf(queryText(query, 'ids')), visitTenantIdOf(context))
-      }, { detail: DETAIL }))
+    this.routeApp = createRoutePlugin<HttpContext>('/iot/device', (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('/assembly-overview', ({ query, context }) => {
+          return this.service.overview(idsOf(queryText(query, 'ids')), visitTenantIdOf(context))
+        }, DETAIL)
+    return app })
   }
 }

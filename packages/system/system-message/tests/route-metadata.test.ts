@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { InversifyBackend } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
-import { ApiController } from '@zjarlin/platform-http/backend'
+import { ApiController, routeSpecsOf } from '@zjarlin/platform-http/backend'
 import type { RouteSpec } from '@zjarlin/platform-http/backend'
 // 副作用 import 必须在这里：`@Single(ApiController)` 的装饰器只在模块求值时登记 provider，
 // 少了它容器里解析不到本包的四个 Controller，而症状是「四个基址都没有 Controller」——
@@ -118,7 +118,9 @@ function routesOf(root: Context, routeKey: string): readonly RouteSpec[] {
   if (app === undefined) {
     throw new Error(`${routeKey} 的 routeApp 没构造出来（依赖没解析上）`)
   }
-  return app.routes
+  // `app.routes` 是 Elysia 的原始路由（文档字段在 `hooks.detail` 里），
+  // 与 `RouteSpec` 的扁平形状不是一回事；投影走 `routeSpecsOf` 这唯一出口。
+  return routeSpecsOf(app)
 }
 
 describe('/system/message 的文档元数据', () => {

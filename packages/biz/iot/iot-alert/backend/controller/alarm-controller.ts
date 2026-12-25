@@ -30,7 +30,7 @@
  * `routeAppsOf` 按 routeKey 认领，同 key 不能有两个类。
  */
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import {
   legacyIdentifier,
   legacyOptionalInt,
@@ -86,25 +86,25 @@ export class FaultAlarmController extends ApiController {
 
   constructor(@inject(AlarmReportService) private readonly reports: AlarmReportService) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
-      app
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) => { defineRuntimeRoutes(app)
         .get('/report/records', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.reports.records(recordsOf(request, context))
-        }, { detail: DOCS.records })
-        .get('/report/target', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          const query = new URL(request.url).searchParams
-          return this.reports.targets(requiredText(legacySingleParameter(query, 'metricCode'), 'metricCode'), context)
-        }, { detail: DOCS.target })
-        .get('/report/statistics', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.reports.summary(statisticsOf(request, context))
-        }, { detail: DOCS.reportStatistics })
-        .get('/report/statistics/by-metric', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.reports.byMetric(statisticsOf(request, context))
-        }, { detail: DOCS.reportStatisticsByMetric }),
+            requireLegacyPrincipal(context)
+            return this.reports.records(recordsOf(request, context))
+          }, DOCS.records)
+          .get('/report/target', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            const query = new URL(request.url).searchParams
+            return this.reports.targets(requiredText(legacySingleParameter(query, 'metricCode'), 'metricCode'), context)
+          }, DOCS.target)
+          .get('/report/statistics', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            return this.reports.summary(statisticsOf(request, context))
+          }, DOCS.reportStatistics)
+          .get('/report/statistics/by-metric', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            return this.reports.byMetric(statisticsOf(request, context))
+          }, DOCS.reportStatisticsByMetric)
+    return app },
     )
   }
 }
@@ -116,22 +116,22 @@ export class AlarmLifecycleController extends ApiController {
 
   constructor(@inject(AlarmRepository) private readonly store: AlarmRepository) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
-      app
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) => { defineRuntimeRoutes(app)
         .get('/detail', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.store.detail(idOf(request, 'alarmId'), tenantOf(context))
-        }, { detail: DOCS.detail })
-        .post('/acknowledge', ({ context, rawBody, request }) => {
-          const principal = requireLegacyPrincipal(context)
-          const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
-          return this.store.acknowledge(bodyOf(body), String(principal.userId), tenantOf(context))
-        }, { detail: DOCS.acknowledge })
-        .post('/recover', ({ context, rawBody, request }) => {
-          const principal = requireLegacyPrincipal(context)
-          const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
-          return this.store.recover(bodyOf(body), String(principal.userId), tenantOf(context))
-        }, { detail: DOCS.recover }),
+            requireLegacyPrincipal(context)
+            return this.store.detail(idOf(request, 'alarmId'), tenantOf(context))
+          }, DOCS.detail)
+          .post('/acknowledge', ({ context, rawBody, request }) => {
+            const principal = requireLegacyPrincipal(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
+            return this.store.acknowledge(bodyOf(body), String(principal.userId), tenantOf(context))
+          }, DOCS.acknowledge)
+          .post('/recover', ({ context, rawBody, request }) => {
+            const principal = requireLegacyPrincipal(context)
+            const body = receiveJsonBody(rawBody, request.headers.get('content-type')) as { readonly alarmId?: unknown }
+            return this.store.recover(bodyOf(body), String(principal.userId), tenantOf(context))
+          }, DOCS.recover)
+    return app },
     )
   }
 }

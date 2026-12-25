@@ -109,6 +109,9 @@ describe('隧道官方 Elysia 插件', () => {
     const response = await host.handle(
       request('/tunnel/list?search=web&visibility=public&sort=port&order=desc&page=2&pageSize=20'),
     )
+    // 查询串收窄是 `queryOf`（`tunnelQueryOf`）做的：`page` / `pageSize` 转数字、非法值省略。
+    // 运行时路由（`defineRuntimeRoutes`）把 Elysia 的 `query` 原样交给处理器，
+    // 收窄由处理器自己调 `queryOf` 完成（与 `tunnelHttpPlugin` 同一条实现）。
 
     expect(response.status).toBe(200)
     expect(calls.list).toEqual([

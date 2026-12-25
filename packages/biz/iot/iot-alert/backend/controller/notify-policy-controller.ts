@@ -26,6 +26,7 @@ import {
   createRoutePlugin,
   receiveJsonBody,
   type AnyElysia,
+  defineRuntimeRoutes,
 } from '@zjarlin/platform-http/backend'
 import {
   jsonResponse,
@@ -90,112 +91,112 @@ export class NotifyPolicyController extends ApiController {
     @inject(NotificationDispatcher) private readonly dispatcher: NotificationDispatcher,
   ) {
     super()
-    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) =>
-      app
+    this.routeApp = createRoutePlugin<HttpContext>(this.routeKey, (app) => { defineRuntimeRoutes(app)
         .get('/list', ({ context }) => {
-          requireLegacyPrincipal(context)
-          return this.store.listPolicies(visitTenantIdOf(context))
-        }, { detail: DOCS.list })
-        .post('/save', async ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
-          const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
-          const id = await this.store.savePolicy(policyOf(body), visitTenantIdOf(context))
-          if (id === null) throw notifyNotFound('通知策略')
-          return jsonResponse(id)
-        }, { detail: DOCS.save })
-        .delete('/delete', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.store.deletePolicy(idOf(request, 'id'), visitTenantIdOf(context))
-        }, { detail: DOCS.remove })
-        .post('/resolve', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
-          const event = json<NotifyEvent>(rawBody, request.headers.get('content-type'))
-          // 事件归属只能取访问租户。允许请求体覆盖 tenantId 会让任何已登录用户
-          // 用别家租户的条件解析策略、收件人与正文，绕过请求头租户切换权限。
-          return this.resolveService.resolve({
-            ...event,
-            tenantId: visitTenantIdOf(context),
-          })
-        }, { detail: DOCS.resolve })
-        // `/dispatch`：按事件解析策略并真实投递（含回执落库），与 JVM Dispatcher 同序。
-        .post('/dispatch', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
-          const body = json<NotifyEvent & { readonly plans?: unknown }>(rawBody, request.headers.get('content-type'))
-          // 外部只能提交事件，由服务端按访问租户重新解析投递计划。旧实现接受
-          // 请求体里的 `plans` 直接发送，等于把任意收件人与正文交给调用方伪造。
-          const { plans: _ignoredPlans, tenantId: _ignoredTenant, ...event } = body
-          return this.dispatcher.dispatch({
-            ...event,
-            tenantId: visitTenantIdOf(context),
-          })
-        }, { detail: DOCS.dispatch })
-        // `/retry`：重试 PENDING 回执，最多 5 次后标 FAILED。
-        .post('/retry', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          const limitParam = new URL(request.url).searchParams.get('limit')
-          const limit = limitParam === null ? 100 : Number(limitParam)
-          return this.dispatcher.retryPending(visitTenantIdOf(context), Number.isFinite(limit) ? limit : 100)
-        }, { detail: DOCS.retry })
-        .get('/silences', ({ context }) => {
-          requireLegacyPrincipal(context)
-          return this.store.listSilences(visitTenantIdOf(context))
-        }, { detail: DOCS.silences })
-        .post('/silence', async ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
-          return jsonResponse(await this.store.createSilence(
-            silenceOf(json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))),
-            visitTenantIdOf(context),
-          ))
-        }, { detail: DOCS.silenceCreate })
-        .put('/silence', ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
-          const input = silenceOf(json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type')))
-          return this.store.updateSilence(idOf(request, 'id'), input, visitTenantIdOf(context))
-        }, { detail: DOCS.silenceUpdate })
-        .delete('/silence', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.store.revokeSilence(idOf(request, 'id'), visitTenantIdOf(context))
-        }, { detail: DOCS.silenceRemove })
-        .get('/group/list', ({ context }) => {
-          requireLegacyPrincipal(context)
-          return this.store.listGroups(visitTenantIdOf(context))
-        }, { detail: DOCS.groups })
-        .post('/group/save', async ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
-          const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
-          const id = await this.store.saveGroup(
-            groupOf(body),
-            visitTenantIdOf(context),
-          )
-          if (id === null) throw notifyNotFound('通知组')
-          return jsonResponse(id)
-        }, { detail: DOCS.groupSave })
-        .delete('/group/delete', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.store.deleteGroup(idOf(request, 'id'), visitTenantIdOf(context))
-        }, { detail: DOCS.groupRemove })
-        .get('/group/members', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.store.listMembers(idOf(request, 'groupId'), visitTenantIdOf(context))
-        }, { detail: DOCS.members })
-        .post('/group/member/save', async ({ context, rawBody, request }) => {
-          requireLegacyPrincipal(context)
-          const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
-          const id = await this.store.saveMember({
-            ...body,
-            id: optionalLong(body, 'id') ?? undefined,
-            groupId: requiredPositiveLong(body, 'groupId', '必须指定通知组'),
-            memberId: requiredPositiveLong(body, 'memberId', '成员 id 无效'),
-            memberType: requiredMemberType(body.memberType),
-            channel: optionalChannel(body),
-          } as unknown as NotifyGroupMember, visitTenantIdOf(context))
-          if (id === null) throw notifyNotFound('通知组')
-          return jsonResponse(id)
-        }, { detail: DOCS.memberSave })
-        .delete('/group/member/delete', ({ context, request }) => {
-          requireLegacyPrincipal(context)
-          return this.store.deleteMember(idOf(request, 'id'), visitTenantIdOf(context))
-        }, { detail: DOCS.memberRemove }),
+            requireLegacyPrincipal(context)
+            return this.store.listPolicies(visitTenantIdOf(context))
+          }, DOCS.list)
+          .post('/save', async ({ context, rawBody, request }) => {
+            requireLegacyPrincipal(context)
+            const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
+            const id = await this.store.savePolicy(policyOf(body), visitTenantIdOf(context))
+            if (id === null) throw notifyNotFound('通知策略')
+            return jsonResponse(id)
+          }, DOCS.save)
+          .delete('/delete', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            return this.store.deletePolicy(idOf(request, 'id'), visitTenantIdOf(context))
+          }, DOCS.remove)
+          .post('/resolve', ({ context, rawBody, request }) => {
+            requireLegacyPrincipal(context)
+            const event = json<NotifyEvent>(rawBody, request.headers.get('content-type'))
+            // 事件归属只能取访问租户。允许请求体覆盖 tenantId 会让任何已登录用户
+            // 用别家租户的条件解析策略、收件人与正文，绕过请求头租户切换权限。
+            return this.resolveService.resolve({
+              ...event,
+              tenantId: visitTenantIdOf(context),
+            })
+          }, DOCS.resolve)
+          // `/dispatch`：按事件解析策略并真实投递（含回执落库），与 JVM Dispatcher 同序。
+          .post('/dispatch', ({ context, rawBody, request }) => {
+            requireLegacyPrincipal(context)
+            const body = json<NotifyEvent & { readonly plans?: unknown }>(rawBody, request.headers.get('content-type'))
+            // 外部只能提交事件，由服务端按访问租户重新解析投递计划。旧实现接受
+            // 请求体里的 `plans` 直接发送，等于把任意收件人与正文交给调用方伪造。
+            const { plans: _ignoredPlans, tenantId: _ignoredTenant, ...event } = body
+            return this.dispatcher.dispatch({
+              ...event,
+              tenantId: visitTenantIdOf(context),
+            })
+          }, DOCS.dispatch)
+          // `/retry`：重试 PENDING 回执，最多 5 次后标 FAILED。
+          .post('/retry', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            const limitParam = new URL(request.url).searchParams.get('limit')
+            const limit = limitParam === null ? 100 : Number(limitParam)
+            return this.dispatcher.retryPending(visitTenantIdOf(context), Number.isFinite(limit) ? limit : 100)
+          }, DOCS.retry)
+          .get('/silences', ({ context }) => {
+            requireLegacyPrincipal(context)
+            return this.store.listSilences(visitTenantIdOf(context))
+          }, DOCS.silences)
+          .post('/silence', async ({ context, rawBody, request }) => {
+            requireLegacyPrincipal(context)
+            return jsonResponse(await this.store.createSilence(
+              silenceOf(json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))),
+              visitTenantIdOf(context),
+            ))
+          }, DOCS.silenceCreate)
+          .put('/silence', ({ context, rawBody, request }) => {
+            requireLegacyPrincipal(context)
+            const input = silenceOf(json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type')))
+            return this.store.updateSilence(idOf(request, 'id'), input, visitTenantIdOf(context))
+          }, DOCS.silenceUpdate)
+          .delete('/silence', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            return this.store.revokeSilence(idOf(request, 'id'), visitTenantIdOf(context))
+          }, DOCS.silenceRemove)
+          .get('/group/list', ({ context }) => {
+            requireLegacyPrincipal(context)
+            return this.store.listGroups(visitTenantIdOf(context))
+          }, DOCS.groups)
+          .post('/group/save', async ({ context, rawBody, request }) => {
+            requireLegacyPrincipal(context)
+            const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
+            const id = await this.store.saveGroup(
+              groupOf(body),
+              visitTenantIdOf(context),
+            )
+            if (id === null) throw notifyNotFound('通知组')
+            return jsonResponse(id)
+          }, DOCS.groupSave)
+          .delete('/group/delete', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            return this.store.deleteGroup(idOf(request, 'id'), visitTenantIdOf(context))
+          }, DOCS.groupRemove)
+          .get('/group/members', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            return this.store.listMembers(idOf(request, 'groupId'), visitTenantIdOf(context))
+          }, DOCS.members)
+          .post('/group/member/save', async ({ context, rawBody, request }) => {
+            requireLegacyPrincipal(context)
+            const body = json<Readonly<Record<string, unknown>>>(rawBody, request.headers.get('content-type'))
+            const id = await this.store.saveMember({
+              ...body,
+              id: optionalLong(body, 'id') ?? undefined,
+              groupId: requiredPositiveLong(body, 'groupId', '必须指定通知组'),
+              memberId: requiredPositiveLong(body, 'memberId', '成员 id 无效'),
+              memberType: requiredMemberType(body.memberType),
+              channel: optionalChannel(body),
+            } as unknown as NotifyGroupMember, visitTenantIdOf(context))
+            if (id === null) throw notifyNotFound('通知组')
+            return jsonResponse(id)
+          }, DOCS.memberSave)
+          .delete('/group/member/delete', ({ context, request }) => {
+            requireLegacyPrincipal(context)
+            return this.store.deleteMember(idOf(request, 'id'), visitTenantIdOf(context))
+          }, DOCS.memberRemove)
+    return app },
     )
   }
 }

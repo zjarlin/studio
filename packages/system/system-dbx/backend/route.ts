@@ -26,7 +26,7 @@
  * 新端点没有那个历史，列一遍反而会给出「这里本该有个端点」的错觉。
  */
 
-import { createRoutePlugin, receiveObjectBody, requirePrincipalOf, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, defineRuntimeRoutes, receiveObjectBody, requirePrincipalOf, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { SqlWorkbenchApi } from './service/sql-workbench-service.ts'
 
@@ -49,34 +49,37 @@ function docOf(summary: string): { summary: string; tags: string[] } {
 const TABLE_SEGMENT = 4
 
 export function sqlWorkbenchHttpPlugin(service: SqlWorkbenchApi): AnyElysia {
-  return createRoutePlugin<HttpContext>(ROUTE_KEY, (app) => app
-    .get(
-      '/tables',
-      async ({ context }) => ({ tables: await service.tables(context) }),
-      { detail: docOf('查询当前连接上的用户表') },
-    )
-    .get(
-      '/tables/:table/columns',
-      async ({ request, context }) => ({
-        columns: await service.columns(context, segmentOf(request, TABLE_SEGMENT)),
-      }),
-      { detail: docOf('查询一张表的列定义') },
-    )
-    .post(
-      '/query',
-      async ({ rawBody, context }) => service.query(context, receiveObjectBody(rawBody)),
-      { detail: docOf('执行一条 SQL（读语句回滚、写语句提交）') },
-    )
-    .get(
-      '/health',
-      async ({ context }) => {
-        // 取一次主体只为把「未登录」变成 401 而不是「没有权限的 403」：
-        // 两者的前端处置不同（前者跳登录，后者只提示）。
-        requirePrincipalOf(context)
-        return service.health(context)
-      },
-      { detail: docOf('查询工作台的方言、行数上限与权限快照') },
-    ))
+  return createRoutePlugin<HttpContext>(ROUTE_KEY, (app) => {
+    defineRuntimeRoutes(app)
+      .get(
+        '/tables',
+        async ({ context }) => ({ tables: await service.tables(context) }),
+        docOf('查询当前连接上的用户表'),
+      )
+      .get(
+        '/tables/:table/columns',
+        async ({ request, context }) => ({
+          columns: await service.columns(context, segmentOf(request, TABLE_SEGMENT)),
+        }),
+        docOf('查询一张表的列定义'),
+      )
+      .post(
+        '/query',
+        async ({ rawBody, context }) => service.query(context, receiveObjectBody(rawBody)),
+        docOf('执行一条 SQL（读语句回滚、写语句提交）'),
+      )
+      .get(
+        '/health',
+        async ({ context }) => {
+          // 取一次主体只为把「未登录」变成 401 而不是「没有权限的 403」：
+          // 两者的前端处置不同（前者跳登录，后者只提示）。
+          requirePrincipalOf(context)
+          return service.health(context)
+        },
+        docOf('查询工作台的方言、行数上限与权限快照'),
+      )
+    return app
+  })
 }
 
 /**

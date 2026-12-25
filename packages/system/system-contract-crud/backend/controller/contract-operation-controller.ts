@@ -32,7 +32,7 @@
 import { Single, inject } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { ApiController, createRoutePlugin, LEGACY_BODY_SHAPE_ERROR, rawSearchOf, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, LEGACY_BODY_SHAPE_ERROR, rawSearchOf, type AnyElysia, defineRuntimeRoutes, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
 import {
   KtorUrlDecodeException,
   ktorDecodeUrlQueryComponent,
@@ -95,7 +95,10 @@ export class ContractOperationController extends ApiController {
     }
     const apps: AnyElysia[] = []
     for (const [base, operations] of grouped) {
-      apps.push(createRoutePlugin<HttpContext>(base, (app) => installAll(app, operations, base, this.db)))
+      apps.push(createRoutePlugin<HttpContext>(base, (app) => {
+        installAll(defineRuntimeRoutes(app), operations, base, this.db)
+        return app
+      }))
     }
     this.routeApps = apps
   }
@@ -142,11 +145,11 @@ function splitPathOf(path: string): { readonly base: string; readonly relative: 
 
 /** 一个基址下的全部操作（同基址的两条操作共用同一个 Elysia 实例）。 */
 function installAll(
-  app: AnyElysia,
+  app: RuntimeRoutes,
   operations: readonly RunnableOperation[],
   base: string,
   db: Db,
-): AnyElysia {
+): RuntimeRoutes {
   let configured = app
   for (const operation of operations) {
     configured = install(configured, operation, base, db)
@@ -154,7 +157,7 @@ function installAll(
   return configured
 }
 
-function install(app: AnyElysia, operation: RunnableOperation, base: string, db: Db): AnyElysia {
+function install(app: RuntimeRoutes, operation: RunnableOperation, base: string, db: Db): RuntimeRoutes {
   const { spec, relative } = operation
   const routePath = elysiaPathOf(relative)
   // `anonymous` 是**鉴权元数据**：适配器只对显式匿名路由使用匿名上下文，
@@ -186,16 +189,16 @@ function install(app: AnyElysia, operation: RunnableOperation, base: string, db:
   switch (spec.method) {
     case 'GET':
       // `GET` 不读请求体；契约里若声明了 query 参数，照样按声明绑定。
-      return app.get(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.get(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), detail)
     case 'POST':
-      return app.post(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.post(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), detail)
     case 'PUT':
-      return app.put(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.put(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), detail)
     case 'DELETE':
       // `DELETE` 的请求体是**可选**的（`DELETE /infra/file/delete?id=` 就没有体），
       // 但契约参数照旧要绑：`/iot/device-topology-domain/delete-node` 的四个参数
       // 全在 query。请求体若声明成 `null` 同样按空对象处理。
-      return app.delete(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), { detail })
+      return app.delete(routePath, ({ context, rawBody, request }) => dispatch(context, request, rawBody), detail)
   }
 }
 

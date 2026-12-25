@@ -8,7 +8,7 @@
  * 路径段自己从 `request.url` 取而不是用 Elysia 的 `params`（见 scada-asset 路由
  * 文件头：`bun` 下 `%2F` 不解码、非法编码直接丢段）。
  */
-import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
@@ -78,51 +78,52 @@ export class ComponentController extends ApiController {
     // 前端发的是 `/iot/component`（无尾斜杠）→ 在路由表阶段就被判 404，
     // 根本走不到 Elysia（它自己其实两种都匹配）。空串注册成 `/iot/component`，
     // 与 Kotlin `routeKey` + `get("/")` 的实际对外路径一致。
-    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => app
-      .get('', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        // Kotlin `IotComponentController.kt`：`val keyword: String?` → `val limit: Int?`
-        // → `catalog.list(keyword, limit ?: 500)`；`catalog.list()` 内部
-        // `limit.coerceIn(1, 1000)`。所以 `?limit=1` 只回 1 行、`?limit=abc` 是 400，
-        // 而 `?limit=0` 回 1 行（钳到下限）。
-        const keyword = ktorTextOrNull(query, 'keyword')
-        const limit = ktorIntOrNull(query, 'limit') ?? DEFAULT_COMPONENT_LIMIT
-        return this.service.list(keyword, limit, visitTenantIdOf(context))
-      }, { detail: COMPONENT_DETAILS.LIST })
-      .get('/protocols', async () => {
-        // 装配页新建组件时选协议；已启用的源码驱动必须出现在这里，
-        // 否则用户即使启用了自定义协议，也选不到它。只读声明快照，不执行源码。
-        return { drivers: await this.driverHost.visibleDrivers() }
-      }, { detail: COMPONENT_DETAILS.PROTOCOLS })
-      .get('/models', ({ request, context }) => {
-        const query = searchParamsOf(request)
-        // 这条**不读 `limit`**：Kotlin 固定 `models.list(keyword, latestOnly == "true", 1000)`。
-        // 实测 `:48099` `?limit=1` 回全部（上限 1000），而装配那一条 `/assembly/models`
-        // 会按 `limit` 截断 —— 两条路由的默认值也与宽松度各不相同，别合并。
-        const keyword = ktorTextOrNull(query, 'keyword')
-        const latestOnly = ktorTextOrNull(query, 'latestOnly') === 'true'
-        return this.service.models(keyword, latestOnly, COMPONENT_MODEL_LIMIT, visitTenantIdOf(context))
-      }, { detail: COMPONENT_DETAILS.MODELS })
-      .get('/models/:modelId', ({ request, context }) => {
-        return this.service.model(segmentOf(request, 4), visitTenantIdOf(context))
-      }, { detail: COMPONENT_DETAILS.MODEL })
-      .post('/models', ({ context, rawBody, request }) => {
-        const body = jsonOf(rawBody, request)
-        return this.service.publishModel(
-          { key: optionalText(body, 'key'), document: requiredText(body, 'document') } satisfies ModelPublishInput,
-          visitTenantIdOf(context),
-        )
-      }, { detail: COMPONENT_DETAILS.PUBLISH_MODEL })
-      .post('', ({ context, rawBody, request }) => {
-        return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
-      }, { detail: COMPONENT_DETAILS.SAVE })
-      // Kotlin 的 `put { ... catalog.save(input) }`：与 POST 同义，历史前端两套调用都在用。
-      .put('', ({ context, rawBody, request }) => {
-        return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
-      }, { detail: COMPONENT_DETAILS.UPDATE })
-      .delete('/:id', ({ request, context }) => {
-        return this.service.remove(segmentOf(request, 3), visitTenantIdOf(context))
-      }, { detail: COMPONENT_DETAILS.REMOVE }))
+    this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
+  .get('', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          // Kotlin `IotComponentController.kt`：`val keyword: String?` → `val limit: Int?`
+          // → `catalog.list(keyword, limit ?: 500)`；`catalog.list()` 内部
+          // `limit.coerceIn(1, 1000)`。所以 `?limit=1` 只回 1 行、`?limit=abc` 是 400，
+          // 而 `?limit=0` 回 1 行（钳到下限）。
+          const keyword = ktorTextOrNull(query, 'keyword')
+          const limit = ktorIntOrNull(query, 'limit') ?? DEFAULT_COMPONENT_LIMIT
+          return this.service.list(keyword, limit, visitTenantIdOf(context))
+        }, COMPONENT_DETAILS.LIST)
+        .get('/protocols', async () => {
+          // 装配页新建组件时选协议；已启用的源码驱动必须出现在这里，
+          // 否则用户即使启用了自定义协议，也选不到它。只读声明快照，不执行源码。
+          return { drivers: await this.driverHost.visibleDrivers() }
+        }, COMPONENT_DETAILS.PROTOCOLS)
+        .get('/models', ({ request, context }) => {
+          const query = searchParamsOf(request)
+          // 这条**不读 `limit`**：Kotlin 固定 `models.list(keyword, latestOnly == "true", 1000)`。
+          // 实测 `:48099` `?limit=1` 回全部（上限 1000），而装配那一条 `/assembly/models`
+          // 会按 `limit` 截断 —— 两条路由的默认值也与宽松度各不相同，别合并。
+          const keyword = ktorTextOrNull(query, 'keyword')
+          const latestOnly = ktorTextOrNull(query, 'latestOnly') === 'true'
+          return this.service.models(keyword, latestOnly, COMPONENT_MODEL_LIMIT, visitTenantIdOf(context))
+        }, COMPONENT_DETAILS.MODELS)
+        .get('/models/:modelId', ({ request, context }) => {
+          return this.service.model(segmentOf(request, 4), visitTenantIdOf(context))
+        }, COMPONENT_DETAILS.MODEL)
+        .post('/models', ({ context, rawBody, request }) => {
+          const body = jsonOf(rawBody, request)
+          return this.service.publishModel(
+            { key: optionalText(body, 'key'), document: requiredText(body, 'document') } satisfies ModelPublishInput,
+            visitTenantIdOf(context),
+          )
+        }, COMPONENT_DETAILS.PUBLISH_MODEL)
+        .post('', ({ context, rawBody, request }) => {
+          return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
+        }, COMPONENT_DETAILS.SAVE)
+        // Kotlin 的 `put { ... catalog.save(input) }`：与 POST 同义，历史前端两套调用都在用。
+        .put('', ({ context, rawBody, request }) => {
+          return this.service.save(saveInputOf(jsonOf(rawBody, request)), visitTenantIdOf(context))
+        }, COMPONENT_DETAILS.UPDATE)
+        .delete('/:id', ({ request, context }) => {
+          return this.service.remove(segmentOf(request, 3), visitTenantIdOf(context))
+        }, COMPONENT_DETAILS.REMOVE)
+    return app })
   }
 }
 

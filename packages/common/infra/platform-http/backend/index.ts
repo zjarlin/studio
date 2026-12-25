@@ -148,6 +148,7 @@ export {
   controllerMetaOf,
   joinPrefix,
   mappingsOf,
+  prototypesOf,
   registerController,
   registerMapping,
   type ControllerMeta,
@@ -155,6 +156,21 @@ export {
   type MappingMeta,
   type PathOrPaths,
 } from "./spring-mapping.ts"
+/**
+ * Runtime 编程式路由：不用类、不用装饰器，手头有实例就能挂。
+ *
+ * `defineRuntimeRoutes(app)` 返回链式注册器（`get` / `post` / `sse` / `upload` /
+ * `download` / `ws`），与 `@Controller` 那套走同一条 `createRoutePlugin` 链。
+ */
+export {
+  defineRuntimeRoutes,
+  objectBodyOf,
+  type RouteDetail,
+  type RouteHandlerContext,
+  type RuntimeMultipartPart,
+  type RuntimeRoutes,
+  type RuntimeWebSocketHandlers,
+} from "./runtime-routes.ts"
 /**
  * 路由切面与「从流程上下文取登录态」。
  *

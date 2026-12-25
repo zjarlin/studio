@@ -18,7 +18,7 @@ import {
 
 import type { LegacyRouteSpec } from '@zjarlin/system-api/shared'
 import { platformError, visitTenantIdOf, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { createRoutePlugin, queryFirst, queryText, receiveJsonBody, receiveObjectBody, receiveTextBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, defineRuntimeRoutes, queryFirst, queryText, receiveJsonBody, receiveObjectBody, receiveTextBody, type AnyElysia, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { requireCatalogInstaller } from './access.ts'
 import { menuIdOf } from './parameters.ts'
 import type { MenuCatalog, MenuCatalogApi, MenuDeclaration } from './contract.ts'
@@ -81,20 +81,19 @@ export function deptHttpPlugin(
    * `app.routes` 反查出来的仍然是六条独立路由（Elysia 按 `(方法, 完整路径)` 登记），
    * 所以对外的端点表与手写完全一致。
    */
-  const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
-    let configured = app
+  const installSimpleListAliases = (routes: RuntimeRoutes): RuntimeRoutes => {
     for (const alias of DEPT_SIMPLE_LIST_ALIASES) {
-      configured = configured.get(alias, ({ request, context }) =>
-        read.findSimpleList(deptConditionsOf(searchParamsOf(request)), tenantOf(context)),
-      { detail: crudDetailOf(DEPT_META, 'SIMPLE_LIST') })
+      routes.get(alias, ({ request, context }) =>
+        read.findSimpleList(deptConditionsOf(searchParamsOf(request)), tenantOf(context as HttpContext)),
+      crudDetailOf(DEPT_META, 'SIMPLE_LIST'))
     }
-    return configured
+    return routes
   }
 
   return createRoutePlugin<HttpContext>(
     DEPT_ROUTE_KEY,
-    (app) =>
-      installSimpleListAliases(app)
+    (app) => {
+      installSimpleListAliases(defineRuntimeRoutes(app))
         .get('/page', ({ request, context }) => {
           const query = searchParamsOf(request)
           // 三个委托参数先解析（重复键 → 400），再解析条件 —— 顺序是契约：
@@ -111,23 +110,23 @@ export function deptHttpPlugin(
             deptConditionsOf(query),
             tenantOf(context),
           )
-        }, { detail: crudDetailOf(DEPT_META, 'PAGE') })
+        }, crudDetailOf(DEPT_META, 'PAGE'))
         .get('/get', ({ request, context }) =>
           read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-            tenantOf(context),
-          ), { detail: crudDetailOf(DEPT_META, 'GET') })
+            tenantOf(context as HttpContext),
+          ), crudDetailOf(DEPT_META, 'GET'))
         .get('/tree', ({ request, context }) =>
           // `keyword` 是「剪枝」不是过滤，空白等于没给（service 里判）。
           read.findTree(
             legacySingleParameter(searchParamsOf(request), 'keyword'),
-            tenantOf(context),
-          ), { detail: { summary: '查询部门树', tags: [DEPT_META.tag] } })
+            tenantOf(context as HttpContext),
+          ), { summary: '查询部门树', tags: [DEPT_META.tag] })
         .get('/breadcrumb', ({ request, context }) =>
           read.findBreadcrumb(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'nodeId'), 'nodeId'),
-            tenantOf(context),
-          ), { detail: { summary: '查询部门面包屑', tags: [DEPT_META.tag] } })
+            tenantOf(context as HttpContext),
+          ), { summary: '查询部门面包屑', tags: [DEPT_META.tag] })
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         //
         // 鉴权在解析请求体**之前**（182 实测：无令牌打 `POST` 带坏 JSON 回 401
@@ -135,7 +134,7 @@ export function deptHttpPlugin(
         // `createRoutePlugin` 织的鉴权切面保证，不靠处理器里手写一句。
         .post('/list-by-condition', ({ context, rawBody }) => {
           return read.findListByCondition(deptConditionBody(rawBody), tenantOf(context))
-        }, { detail: crudDetailOf(DEPT_META, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(DEPT_META, 'LIST_BY_CONDITION'))
         // 两个手写树写端点，走 `receive<T>()` 路径（只认 `application/json`）。
         // 次序与 role 的写侧一致：**先过鉴权，再解析请求体**。
         .put('/change-parent', ({ context, rawBody, request }) => {
@@ -143,13 +142,13 @@ export function deptHttpPlugin(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        }, { detail: { summary: '调整部门父节点', tags: [DEPT_META.tag] } })
+        }, { summary: '调整部门父节点', tags: [DEPT_META.tag] })
         .put('/move', ({ context, rawBody, request }) => {
           return write.move(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        }, { detail: { summary: '移动部门节点', tags: [DEPT_META.tag] } })
+        }, { summary: '移动部门节点', tags: [DEPT_META.tag] })
         // 通用 CRUD 写侧：`receiveText()` 通道（**不看** `Content-Type`，
         // 空体/坏 JSON/字面量 `null` 一律 400），与上面两条 `receive<T>()`
         // 不是同一条路径 —— 见 `dept-write.ts` 第九节。
@@ -158,25 +157,27 @@ export function deptHttpPlugin(
         // 带坏 JSON 在 JVM 上是 401（不是 400），否则错误文案会泄露「端点存在」。
         .post('/create', ({ context, rawBody }) => {
           return requireCrudWrite(crud).create(context, receiveDeptWriteBody(rawBody))
-        }, { detail: crudDetailOf(DEPT_META, 'CREATE') })
+        }, crudDetailOf(DEPT_META, 'CREATE'))
         .post('/upsert', ({ context, rawBody }) => {
           return requireCrudWrite(crud).upsert(context, receiveDeptWriteBody(rawBody))
-        }, { detail: crudDetailOf(DEPT_META, 'UPSERT') })
+        }, crudDetailOf(DEPT_META, 'UPSERT'))
         .put('/update', ({ context, rawBody }) => {
           return requireCrudWrite(crud).update(context, receiveDeptWriteBody(rawBody))
-        }, { detail: crudDetailOf(DEPT_META, 'UPDATE') })
+        }, crudDetailOf(DEPT_META, 'UPDATE'))
         .delete('/delete', ({ request, context }) => {
           return requireCrudWrite(crud).delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        }, { detail: crudDetailOf(DEPT_META, 'DELETE') })
+        }, crudDetailOf(DEPT_META, 'DELETE'))
         .delete('/delete-list', ({ request, context }) => {
           return requireCrudWrite(crud).deleteList(
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
           )
-        }, { detail: crudDetailOf(DEPT_META, 'DELETE_LIST') }),
+        }, crudDetailOf(DEPT_META, 'DELETE_LIST'))
+      return app
+    },
   )
 }
 
@@ -483,22 +484,21 @@ export function roleHttpPlugin(
    * 「POST 那条把 GET 吃掉」的问题。旧实现靠 `handle` 里的分支顺序保证这件事，
    * 现在从结构上消失了。
    */
-  const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
-    let configured = app
+  const installSimpleListAliases = (routes: RuntimeRoutes): RuntimeRoutes => {
     for (const alias of ROLE_SIMPLE_LIST_ALIASES) {
-      configured = configured.get(alias, ({ request, context }) => {
+      routes.get(alias, ({ request, context }) => {
         // 鉴权由 `createRoutePlugin` 织的切面在进处理器之前完成（这里不再手写兜底）。
         // 租户仍从处理器上下文取：它是「这次请求看哪个租户」，不是登录态。
         return read.findSimpleList(roleConditionsOf(searchParamsOf(request)), tenantOf(context))
-      }, { detail: crudDetailOf(ROLE_META, 'SIMPLE_LIST') })
+      }, crudDetailOf(ROLE_META, 'SIMPLE_LIST'))
     }
-    return configured
+    return routes
   }
 
   return createRoutePlugin<HttpContext>(
     ROLE_ROUTE_KEY,
-    (app) =>
-      installSimpleListAliases(app)
+    (app) => {
+      installSimpleListAliases(defineRuntimeRoutes(app))
         .get('/page', ({ request, context }) => {
           const query = searchParamsOf(request)
           // ⚠️ 四条 `const` 的顺序就是 `toRolePageQuery()` 的解析顺序，**不要**把它们
@@ -509,17 +509,17 @@ export function roleHttpPlugin(
           const pageNo = rolePageNoOf(query)
           const pageSize = rolePageSizeOf(query)
           return read.findPage(pageNo, pageSize, pageQuery, tenantOf(context))
-        }, { detail: crudDetailOf(ROLE_META, 'PAGE') })
+        }, crudDetailOf(ROLE_META, 'PAGE'))
         .get('/get', ({ request, context }) => {
           return read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
             tenantOf(context),
           )
-        }, { detail: crudDetailOf(ROLE_META, 'GET') })
+        }, crudDetailOf(ROLE_META, 'GET'))
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         .post('/list-by-condition', ({ context, rawBody }) => {
           return read.findListByCondition(roleConditionBody(rawBody), tenantOf(context))
-        }, { detail: crudDetailOf(ROLE_META, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(ROLE_META, 'LIST_BY_CONDITION'))
         // ③ 写侧：鉴权先于读体的次序由路由切面保证（它跑在处理器之前）。
         // 无令牌打 `POST /create` 带坏 JSON 在 JVM 上是 401（182 实测），不是 400。
         //
@@ -527,22 +527,22 @@ export function roleHttpPlugin(
         // 所以判据是 {@link receiveJsonBody}，不是宽容的 `receiveTextBody`。
         .post('/create', ({ context, rawBody, request }) => {
           return write.create(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(ROLE_META, 'CREATE') })
+        }, crudDetailOf(ROLE_META, 'CREATE'))
         .post('/upsert', ({ context, rawBody, request }) => {
           return write.upsert(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(ROLE_META, 'UPSERT') })
+        }, crudDetailOf(ROLE_META, 'UPSERT'))
         .put('/update', ({ context, rawBody, request }) => {
           return write.update(context, receiveJsonBody(rawBody, request.headers.get('content-type')))
-        }, { detail: crudDetailOf(ROLE_META, 'UPDATE') })
+        }, crudDetailOf(ROLE_META, 'UPDATE'))
         .delete('/delete', ({ request, context }) => {
           return write.delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        }, { detail: crudDetailOf(ROLE_META, 'DELETE') })
+        }, crudDetailOf(ROLE_META, 'DELETE'))
         .delete('/delete-list', ({ request, context }) => {
           return write.deleteList(context, legacyIdentifiers(searchParamsOf(request), 'ids'))
-        }, { detail: crudDetailOf(ROLE_META, 'DELETE_LIST') })
+        }, crudDetailOf(ROLE_META, 'DELETE_LIST'))
         // ③ Excel 三端点。两条是**二进制响应**（`rawResponse`），一条是**原始字节
         // 请求体**（`rawBody`）—— 四个开关里两个各自只出现一次。
         //
@@ -557,14 +557,14 @@ export function roleHttpPlugin(
             )
             return excelFileResponse(file)
           },
-          { detail: { ...excelDetailOf(ROLE_META, 'EXPORT'), rawResponse: true } },
+          { ...excelDetailOf(ROLE_META, 'EXPORT'), rawResponse: true },
         )
         .get(
           '/get-import-template',
           async () => {
             return excelFileResponse(await requireExcel(excel).importTemplate())
           },
-          { detail: { ...excelDetailOf(ROLE_META, 'TEMPLATE'), rawResponse: true } },
+          { ...excelDetailOf(ROLE_META, 'TEMPLATE'), rawResponse: true },
         )
         .post(
           '/import',
@@ -578,8 +578,10 @@ export function roleHttpPlugin(
               () => requireExcel(excel).import(upload.bytes, upload.updateSupport, context),
             )
           },
-          { detail: { ...excelDetailOf(ROLE_META, 'IMPORT'), rawBody: true } },
-        ),
+          { ...excelDetailOf(ROLE_META, 'IMPORT'), rawBody: true },
+        )
+      return app
+    },
   )
 }
 
@@ -786,19 +788,17 @@ export function menuHttpPlugin(
   treeWrite?: MenuTreeWriteService,
 ): AnyElysia {
   /** 两个 `SIMPLE_LIST` 别名共用一份实现（Kotlin 两处都是 `findSimpleList()`）。 */
-  const installSimpleListAliases = (app: AnyElysia): AnyElysia => {
-    let configured = app
+  const installSimpleListAliases = (routes: RuntimeRoutes): RuntimeRoutes => {
     for (const alias of MENU_SIMPLE_LIST_ALIASES) {
-      configured = configured.get(alias, () => read.findSimpleList(),
-        { detail: crudDetailOf(MENU_META, 'SIMPLE_LIST') })
+      routes.get(alias, () => read.findSimpleList(), crudDetailOf(MENU_META, 'SIMPLE_LIST'))
     }
-    return configured
+    return routes
   }
 
   return createRoutePlugin<HttpContext>(
     MENU_ROUTE_KEY,
-    (app) =>
-      installSimpleListAliases(app)
+    (app) => {
+      installSimpleListAliases(defineRuntimeRoutes(app))
         // ---- 目录元数据：只有这三段要求 `super_admin` ----
         //
         // 两道判定，方向都是「先拦住再干活」：
@@ -813,32 +813,32 @@ export function menuHttpPlugin(
           return catalog.synchronize(
             catalogBody(rawBody, request.headers.get('content-type')),
           )
-        }, { detail: { summary: '同步菜单目录元数据', tags: [MENU_META.tag] } })
+        }, { summary: '同步菜单目录元数据', tags: [MENU_META.tag] })
         .get('/metadata/exists', ({ context, request }) => {
           requireCatalogInstaller(context)
           return catalog.hasDefaults(menuIdOf(searchParamsOf(request).get('id')))
-        }, { detail: { summary: '查询菜单目录是否有默认元数据', tags: [MENU_META.tag] } })
+        }, { summary: '查询菜单目录是否有默认元数据', tags: [MENU_META.tag] })
         .put('/metadata/reset', ({ context, request }) => {
           requireCatalogInstaller(context)
           return catalog.reset(menuIdOf(searchParamsOf(request).get('id')))
-        }, { detail: { summary: '重置菜单目录元数据', tags: [MENU_META.tag] } })
+        }, { summary: '重置菜单目录元数据', tags: [MENU_META.tag] })
         // ---- 读侧 ----
         //
         // 不要求 `super_admin`：这些都是「登录后当前用户能看什么」，准入由
         // `get-permission-info` 的菜单集合与本文件之外的鉴权层决定，Kotlin 侧
         // 也没有给它们加角色门（只有 `metadata/*` 有）。
         .get('/list', ({ request }) => read.findList(menuListQueryOf(searchParamsOf(request))),
-          { detail: { summary: '查询菜单列表（含隐藏项）', tags: [MENU_META.tag] } })
+          { summary: '查询菜单列表（含隐藏项）', tags: [MENU_META.tag] })
         .get('/tree', ({ request }) =>
           read.findTree(legacySingleParameter(searchParamsOf(request), 'keyword')),
-        { detail: { summary: '查询菜单树', tags: [MENU_META.tag] } })
+        { summary: '查询菜单树', tags: [MENU_META.tag] })
         .get('/breadcrumb', ({ request }) =>
           // `nodeId` 缺失 → `请求参数 nodeId 不能为空`；非整数 → `… 格式错误`。
           // 用 `legacyIdentifier` 是因为它与 Kotlin `val nodeId: Long by call.queryParameters`
           // 的三种边界（缺、空串、非数字）逐条对齐；返回的是十进制字符串。
           read.findBreadcrumb(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'nodeId'), 'nodeId'),
-          ), { detail: { summary: '查询菜单面包屑', tags: [MENU_META.tag] } })
+          ), { summary: '查询菜单面包屑', tags: [MENU_META.tag] })
         .get('/page', ({ request }) => {
           const query = searchParamsOf(request)
           // 三个委托参数先解析（重复键 → 400），再解析条件 —— 顺序是契约：
@@ -849,18 +849,18 @@ export function menuHttpPlugin(
           const pageSize = legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize')
             ?? DEFAULT_PAGE_SIZE
           return read.findPage(pageNo, pageSize, menuConditionsOf(query))
-        }, { detail: crudDetailOf(MENU_META, 'PAGE') })
+        }, crudDetailOf(MENU_META, 'PAGE'))
         .get('/get', ({ request }) =>
           read.findOne(
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
-          ), { detail: crudDetailOf(MENU_META, 'GET') })
+          ), crudDetailOf(MENU_META, 'GET'))
         // `POST list-by-condition` 是**读**（`receiveText()` 路径）。
         //
         // 鉴权在解析请求体**之前**（182 实测：401 而不是 400）—— 由路由切面保证，
         // 不在这里手写。
         .post('/list-by-condition', ({ rawBody }) => {
           return read.findListByCondition(menuConditionBody(rawBody))
-        }, { detail: crudDetailOf(MENU_META, 'LIST_BY_CONDITION') })
+        }, crudDetailOf(MENU_META, 'LIST_BY_CONDITION'))
         // ---- 写侧：两个手写树操作（`call.receive<T>()` 通道）----
         //
         // 次序与 role / dept 一致：**先过鉴权，再解析请求体**。
@@ -869,39 +869,41 @@ export function menuHttpPlugin(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        }, { detail: { summary: '调整菜单父节点', tags: [MENU_META.tag] } })
+        }, { summary: '调整菜单父节点', tags: [MENU_META.tag] })
         .put('/move', ({ context, rawBody, request }) => {
           return requireTreeWrite(treeWrite).move(
             context,
             receiveJsonBody(rawBody, request.headers.get('content-type')),
           )
-        }, { detail: { summary: '移动菜单节点', tags: [MENU_META.tag] } })
+        }, { summary: '移动菜单节点', tags: [MENU_META.tag] })
         // ---- 写侧：通用 CRUD 五条（`receiveText()` 通道）----
         //
         // **不看** `Content-Type`，空体/坏 JSON/字面量 `null` 一律 400，与上面两条
         // `receive<T>()` 不是同一条路径 —— 见 `menu-write.ts` 第十节。
         .post('/create', ({ context, rawBody }) => {
           return requireMenuCrudWrite(write).create(context, receiveMenuWriteBody(rawBody))
-        }, { detail: crudDetailOf(MENU_META, 'CREATE') })
+        }, crudDetailOf(MENU_META, 'CREATE'))
         .post('/upsert', ({ context, rawBody }) => {
           return requireMenuCrudWrite(write).upsert(context, receiveMenuWriteBody(rawBody))
-        }, { detail: crudDetailOf(MENU_META, 'UPSERT') })
+        }, crudDetailOf(MENU_META, 'UPSERT'))
         .put('/update', ({ context, rawBody }) => {
           return requireMenuCrudWrite(write).update(context, receiveMenuWriteBody(rawBody))
-        }, { detail: crudDetailOf(MENU_META, 'UPDATE') })
+        }, crudDetailOf(MENU_META, 'UPDATE'))
         .delete('/delete', ({ request, context }) => {
           return requireMenuCrudWrite(write).delete(
             context,
             legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')),
           )
-        }, { detail: crudDetailOf(MENU_META, 'DELETE') })
+        }, crudDetailOf(MENU_META, 'DELETE'))
         .delete('/delete-list', ({ request, context }) => {
           return requireMenuCrudWrite(write).deleteList(
             context,
             legacyIdentifiers(searchParamsOf(request), 'ids'),
           )
-        }, { detail: crudDetailOf(MENU_META, 'DELETE_LIST') }),
-    // 十二条端点都已注册。官方 Elysia 不再接收预留表；没注册的方法走原生 404。
+        }, crudDetailOf(MENU_META, 'DELETE_LIST'))
+      // 十二条端点都已注册。官方 Elysia 不再接收预留表；没注册的方法走原生 404。
+      return app
+    },
   )
 }
 
@@ -1097,11 +1099,14 @@ function menuListQueryOf(query: URLSearchParams): { name: string | null } {
  * 保存后所有未登录端都看到。登录用户仍按自身 `userId` 隔离。
  */
 export function userPreferenceHttpPlugin(preferences: UserPreferenceService): AnyElysia {
-  return createRoutePlugin<HttpContext>(PREFERENCE_ROUTE_KEY, (app) =>
-    app
-      .get('/get', ({ context, query }) =>
-        preferences.load(context, normalizeApplication(queryText(query, 'application'))),
-      { detail: { summary: '读取当前用户的偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } })
+  return createRoutePlugin<HttpContext>(PREFERENCE_ROUTE_KEY, (app) => {
+    defineRuntimeRoutes(app)
+      .get(
+        '/get',
+        ({ context, query }) =>
+          preferences.load(context, normalizeApplication(queryText(query, 'application'))),
+        { summary: '读取当前用户的偏好设置', tags: [PREFERENCE_META.tag], anonymous: true },
+      )
       .put('/update', ({ context, rawBody }) => {
         // 两条都标了 `anonymous: true`，`createRoutePlugin` 不会织鉴权切面；
         // 匿名请求由 `UserPreferenceService` 落到共享默认用户 `'0'`。
@@ -1111,7 +1116,9 @@ export function userPreferenceHttpPlugin(preferences: UserPreferenceService): An
           preferenceTextField(body, 'application', '应用标识'),
           preferenceObjectField(body, 'value', '设置'),
         )
-      }, { detail: { summary: '保存当前用户的偏好设置', tags: [PREFERENCE_META.tag], anonymous: true } }))
+      }, { summary: '保存当前用户的偏好设置', tags: [PREFERENCE_META.tag], anonymous: true })
+    return app
+  })
 }
 
 /** `/system/user/preferences`，与 Kotlin `UserPreferenceController` 的 `routeKey` 一致。 */

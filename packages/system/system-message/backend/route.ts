@@ -99,7 +99,7 @@ import {
   type LegacyCrudMetadata,
   type ParameterConditions,
 } from '@zjarlin/system-api/backend'
-import { currentHttpContext, createRoutePlugin, receiveJsonBody, receiveTextBody, requireCurrentPrincipal, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { currentHttpContext, createRoutePlugin, defineRuntimeRoutes, receiveJsonBody, receiveTextBody, requireCurrentPrincipal, type AnyElysia, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
 import {
   ALL_MESSAGE_TYPE,
   DEFAULT_PAGE_SIZE,
@@ -180,10 +180,11 @@ export function userMessageHttpPlugin(
   write: MessageWriteService,
   routeKey: string = USER_MESSAGE_ROUTE_KEY,
 ): AnyElysia {
-  return createRoutePlugin<HttpContext>(routeKey, (app) =>
+  return createRoutePlugin<HttpContext>(routeKey, (app) => {
+    const routes = defineRuntimeRoutes(app)
     messageCommandEndpoints(
       userMessageReadEndpoints(
-        crudEndpoints(app, {
+        crudEndpoints(routes, {
           simpleList: (query, context) =>
             read.findSimpleList(conditionsOf(query), visitTenantOf(context)),
           listByCondition: (body, context) =>
@@ -200,8 +201,9 @@ export function userMessageHttpPlugin(
       read,
       write,
       USER_MESSAGE_META,
-    ),
-  )
+    )
+    return app
+  })
 }
 
 /**
@@ -218,17 +220,17 @@ export function userMessageHttpPlugin(
  * 越权边界：`userId` 与 `tenantId` **一律来自登录主体**，同名查询参数被完全忽略。
  */
 function userMessageReadEndpoints(
-  app: AnyElysia,
+  routes: RuntimeRoutes,
   read: MessageReadService,
   meta: LegacyCrudMetadata,
-): AnyElysia {
+): RuntimeRoutes {
   // `page` / `get` 虽然是**手写**的（契约 `enabledOperations` 里没有 `PAGE` / `GET`），
   // 但它们的**动作**与通用 CRUD 的那两条是同一件事 —— 所以 `summary` 仍走
   // `crudDetailOf` 的词表，不在这里手写第二句「分页查询用户消息」。
-  return app
+  return routes
     .get('/page', ({ request, context }) => {
-      return read.page(userMessagePageQueryOf(new URL(request.url).searchParams, context))
-    }, { detail: crudDetailOf(meta, 'PAGE') })
+      return read.page(userMessagePageQueryOf(new URL(request.url).searchParams, context as HttpContext))
+    }, crudDetailOf(meta, 'PAGE'))
     .get('/get', ({ request, context }) => {
       const query = new URL(request.url).searchParams
       const id = legacyIdentifier(legacySingleParameter(query, 'id'))
@@ -237,8 +239,8 @@ function userMessageReadEndpoints(
       const types = resolveMessageTypes(
         legacySingleParameter(query, 'type') ?? ALL_MESSAGE_TYPE,
       )
-      return read.findMessage(id, currentUserId(context), visitTenantOf(context), types)
-    }, { detail: crudDetailOf(meta, 'GET') })
+      return read.findMessage(id, currentUserId(context as HttpContext), visitTenantOf(context as HttpContext), types)
+    }, crudDetailOf(meta, 'GET'))
     .get('/tabs', () => {
       // 主体**现取**：路由切面已经在进处理器之前验过「有没有登录」，
       // 这里只为拿 `userId` / `roles`，不需要再把 `context` 传一圈。
@@ -248,64 +250,64 @@ function userMessageReadEndpoints(
         visitTenantOf(currentHttpContext()),
         principal.roles.includes(SUPER_ADMIN_ROLE_CODE),
       )
-    }, { detail: { summary: '查询消息页签', tags: [meta.tag] } })
+    }, { summary: '查询消息页签', tags: [meta.tag] })
     .get('/unread-count', ({ request, context }) => {
       const types = resolveMessageTypes(
         legacySingleParameter(new URL(request.url).searchParams, 'type') ?? ALL_MESSAGE_TYPE,
       )
-      return read.countUnread(currentUserId(context), visitTenantOf(context), types)
-    }, { detail: { summary: '统计未读条数', tags: [meta.tag] } })
+      return read.countUnread(currentUserId(context as HttpContext), visitTenantOf(context as HttpContext), types)
+    }, { summary: '统计未读条数', tags: [meta.tag] })
     // `get-unread-count` 与 `unread-count` 的唯一差别：`types` 恒 `null`（不看 `?type=`）。
     .get('/get-unread-count', ({ context }) => {
-      return read.countUnread(currentUserId(context), visitTenantOf(context), null)
-    }, { detail: { summary: '统计未读条数（不限类型）', tags: [meta.tag] } })
+      return read.countUnread(currentUserId(context as HttpContext), visitTenantOf(context as HttpContext), null)
+    }, { summary: '统计未读条数（不限类型）', tags: [meta.tag] })
     .get('/get-unread-list', ({ request, context }) => {
       const size = legacyOptionalInt(
         legacySingleParameter(new URL(request.url).searchParams, 'size'),
         'size',
       )
-      return read.findUnreadList(currentUserId(context), visitTenantOf(context), size)
-    }, { detail: { summary: '查询未读消息', tags: [meta.tag] } })
+      return read.findUnreadList(currentUserId(context as HttpContext), visitTenantOf(context as HttpContext), size)
+    }, { summary: '查询未读消息', tags: [meta.tag] })
 }
 
 /** 手写的四条已读命令（`POST /read` `/read-all`、`PUT /update-read` `/update-all-read`）。 */
 function messageCommandEndpoints(
-  app: AnyElysia,
+  routes: RuntimeRoutes,
   read: MessageReadService,
   write: MessageWriteService,
   meta: LegacyCrudMetadata,
-): AnyElysia {
-  return app
+): RuntimeRoutes {
+  return routes
     .post('/read', ({ request, context }) => {
       const query = new URL(request.url).searchParams
       const id = legacyIdentifier(legacySingleParameter(query, 'id'))
       const types = resolveMessageTypes(
         legacySingleParameter(query, 'type') ?? ALL_MESSAGE_TYPE,
       )
-      const userId = currentUserId(context)
-      return write.markRead(id, userId, visitTenantOf(context), types, userId)
-    }, { detail: { summary: '标记单条已读', tags: [meta.tag] } })
+      const userId = currentUserId(context as HttpContext)
+      return write.markRead(id, userId, visitTenantOf(context as HttpContext), types, userId)
+    }, { summary: '标记单条已读', tags: [meta.tag] })
     .post('/read-all', ({ request, context }) => {
       const types = resolveMessageTypes(
         legacySingleParameter(new URL(request.url).searchParams, 'type') ?? ALL_MESSAGE_TYPE,
       )
-      const userId = currentUserId(context)
-      return write.markAllRead(userId, visitTenantOf(context), types, userId)
-    }, { detail: { summary: '全部标记已读', tags: [meta.tag] } })
+      const userId = currentUserId(context as HttpContext)
+      return write.markAllRead(userId, visitTenantOf(context as HttpContext), types, userId)
+    }, { summary: '全部标记已读', tags: [meta.tag] })
     .put('/update-read', ({ request, context }) => {
       // `?ids=1,2` 是 **400**（每个取值各转一个 `Long`，逗号不是分隔符），
       // 只有 `?ids=1&ids=2` 合法 —— 与岗位、日志同一处置，不要在这里补切分。
       const ids = legacyIdentifiers(new URL(request.url).searchParams, 'ids')
-      const userId = currentUserId(context)
-      return write.markIdsRead(ids, userId, visitTenantOf(context), userId)
-    }, { detail: { summary: '按编号批量标记已读', tags: [meta.tag] } })
+      const userId = currentUserId(context as HttpContext)
+      return write.markIdsRead(ids, userId, visitTenantOf(context as HttpContext), userId)
+    }, { summary: '按编号批量标记已读', tags: [meta.tag] })
     .put('/update-all-read', async ({ context }) => {
-      const userId = currentUserId(context)
+      const userId = currentUserId(context as HttpContext)
       // Kotlin 调用 `markAllRead(...)` 之后**恒回 `true`**（丢弃受影响行数）：
       // 与 `POST /read-all` 回行数的差别是实测的，不是笔误。
-      await write.markAllRead(userId, visitTenantOf(context), null, userId)
+      await write.markAllRead(userId, visitTenantOf(context as HttpContext), null, userId)
       return true
-    }, { detail: { summary: '全部标记已读并返回布尔', tags: [meta.tag] } })
+    }, { summary: '全部标记已读并返回布尔', tags: [meta.tag] })
 }
 
 /**
@@ -358,14 +360,15 @@ export function noticeHttpPlugin(
   read: MessageReadService,
   write: MessageWriteService,
 ): AnyElysia {
-  return createRoutePlugin<HttpContext>(NOTICE_ROUTE_KEY, (app) =>
+  return createRoutePlugin<HttpContext>(NOTICE_ROUTE_KEY, (app) => {
+    const routes = defineRuntimeRoutes(app)
     crudEndpoints(
-      app.post('/publish', ({ request, context }) => {
+      routes.post('/publish', ({ request, context }) => {
         return write.publish(
-          context,
+          context as HttpContext,
           legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
         )
-      }, { detail: { summary: '发布公告', tags: [NOTICE_META.tag] } }),
+      }, { summary: '发布公告', tags: [NOTICE_META.tag] }),
       {
         simpleList: (query, context) =>
           read.findNoticeSimpleList(conditionsOf(query), visitTenantOf(context)),
@@ -381,8 +384,9 @@ export function noticeHttpPlugin(
         removeList: (ids, context) => write.deleteList('notice', ids, visitTenantOf(context)),
       },
       NOTICE_META,
-    ),
-  )
+    )
+    return app
+  })
 }
 
 // ── /system/notify-template ────────────────────────────────────────────────
@@ -392,16 +396,17 @@ export function notifyTemplateHttpPlugin(
   read: MessageReadService,
   write: MessageWriteService,
 ): AnyElysia {
-  return createRoutePlugin<HttpContext>(NOTIFY_TEMPLATE_ROUTE_KEY, (app) =>
+  return createRoutePlugin<HttpContext>(NOTIFY_TEMPLATE_ROUTE_KEY, (app) => {
+    const routes = defineRuntimeRoutes(app)
     crudEndpoints(
-      app.post('/send-notify', ({ context, rawBody, request }) => {
+      routes.post('/send-notify', ({ context, rawBody, request }) => {
         // 这里**是**严格通道：`call.receive<T>()` 走 `ContentNegotiation`，
         // `text/plain` + 合法 JSON 在 JVM 上回 400（`p9.py` 实测）。
         return write.sendNotify(
-          context,
+          context as HttpContext,
           receiveJsonBody(rawBody, request.headers.get('content-type')),
         )
-      }, { detail: { summary: '发送通知', tags: [NOTIFY_TEMPLATE_META.tag] } }),
+      }, { summary: '发送通知', tags: [NOTIFY_TEMPLATE_META.tag] }),
       {
         simpleList: (query, context) =>
           read.findTemplateSimpleList(conditionsOf(query), visitTenantOf(context)),
@@ -417,8 +422,9 @@ export function notifyTemplateHttpPlugin(
         removeList: (ids, context) => write.deleteList('notifyTemplate', ids, visitTenantOf(context)),
       },
       NOTIFY_TEMPLATE_META,
-    ),
-  )
+    )
+    return app
+  })
 }
 
 // ── 通用 CRUD 的十四个端点 ─────────────────────────────────────────────────
@@ -465,11 +471,11 @@ interface CrudHandlers {
  * 所以动作词表只有一份（`system-api` 的 {@link crudDetailOf}），这里只穿针。
  */
 function crudEndpoints(
-  app: AnyElysia,
+  routes: RuntimeRoutes,
   handlers: CrudHandlers,
   meta: LegacyCrudMetadata,
-): AnyElysia {
-  let configured = installSimpleListAliases(app, handlers.simpleList, meta)
+): RuntimeRoutes {
+  let configured = installSimpleListAliases(routes, handlers.simpleList, meta)
   if (handlers.page !== undefined && handlers.get !== undefined) {
     const page = handlers.page
     const get = handlers.get
@@ -481,45 +487,45 @@ function crudEndpoints(
         // 而 JVM 是先解析两个分页参数（`?pageNo=abc&status=abc` 报 `pageNo`）。
         const pageNo = pageNumberOf(query)
         const pageSize = pageSizeOf(query)
-        return page(pageNo, pageSize, query, context)
-      }, { detail: crudDetailOf(meta, 'PAGE') })
+        return page(pageNo, pageSize, query, context as HttpContext)
+      }, crudDetailOf(meta, 'PAGE'))
       .get('/get', ({ request, context }) => {
         return get(
           legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
-          context,
+          context as HttpContext,
         )
-      }, { detail: crudDetailOf(meta, 'GET') })
+      }, crudDetailOf(meta, 'GET'))
   }
   return configured
     // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity`
     // = `receiveText()` + `readValue`，空体 / `null` 等于「不带条件」（全量），
     // 所以判据是宽容的 `receiveTextBody`，**不是**写侧那条严格通道。
     .post('/list-by-condition', ({ context, rawBody }) => {
-      return handlers.listByCondition(receiveTextBody(rawBody), context)
-    }, { detail: crudDetailOf(meta, 'LIST_BY_CONDITION') })
+      return handlers.listByCondition(receiveTextBody(rawBody), context as HttpContext)
+    }, crudDetailOf(meta, 'LIST_BY_CONDITION'))
     // 五条写先鉴权、再读体：无令牌 + 坏 JSON 在 JVM 上是 401 而不是 400，
     // 否则错误文案会泄露「这个端点存在」。
     .post('/create', ({ context, rawBody }) => {
-      return handlers.create(context, receiveCrudWriteBody(rawBody))
-    }, { detail: crudDetailOf(meta, 'CREATE') })
+      return handlers.create(context as HttpContext, receiveCrudWriteBody(rawBody))
+    }, crudDetailOf(meta, 'CREATE'))
     .post('/upsert', ({ context, rawBody }) => {
-      return handlers.upsert(context, receiveCrudWriteBody(rawBody))
-    }, { detail: crudDetailOf(meta, 'UPSERT') })
+      return handlers.upsert(context as HttpContext, receiveCrudWriteBody(rawBody))
+    }, crudDetailOf(meta, 'UPSERT'))
     .put('/update', ({ context, rawBody }) => {
-      return handlers.update(context, receiveCrudWriteBody(rawBody))
-    }, { detail: crudDetailOf(meta, 'UPDATE') })
+      return handlers.update(context as HttpContext, receiveCrudWriteBody(rawBody))
+    }, crudDetailOf(meta, 'UPDATE'))
     .delete('/delete', ({ request, context }) => {
       return handlers.remove(
         legacyIdentifier(legacySingleParameter(new URL(request.url).searchParams, 'id')),
-        context,
+        context as HttpContext,
       )
-    }, { detail: crudDetailOf(meta, 'DELETE') })
+    }, crudDetailOf(meta, 'DELETE'))
     .delete('/delete-list', ({ request, context }) => {
       return handlers.removeList(
         legacyIdentifiers(new URL(request.url).searchParams, 'ids'),
-        context,
+        context as HttpContext,
       )
-    }, { detail: crudDetailOf(meta, 'DELETE_LIST') })
+    }, crudDetailOf(meta, 'DELETE_LIST'))
 }
 
 /**
@@ -530,17 +536,16 @@ function crudEndpoints(
  * `app.routes` 反查出来的仍是六条独立路由（Elysia 按 `(方法, 完整路径)` 登记）。
  */
 function installSimpleListAliases(
-  app: AnyElysia,
+  routes: RuntimeRoutes,
   simpleList: (query: URLSearchParams, context: HttpContext) => Promise<unknown>,
   meta: LegacyCrudMetadata,
-): AnyElysia {
-  let configured = app
+): RuntimeRoutes {
   for (const alias of SIMPLE_LIST_ALIASES) {
-    configured = configured.get(alias, ({ request, context }) => {
-      return simpleList(new URL(request.url).searchParams, context)
-    }, { detail: crudDetailOf(meta, 'SIMPLE_LIST') })
+    routes.get(alias, ({ request, context }) => {
+      return simpleList(new URL(request.url).searchParams, context as HttpContext)
+    }, crudDetailOf(meta, 'SIMPLE_LIST'))
   }
-  return configured
+  return routes
 }
 
 // ── 参数与上下文 ───────────────────────────────────────────────────────────

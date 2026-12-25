@@ -1,5 +1,5 @@
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
-import { ApiController, createRoutePlugin, receiveObjectBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, receiveObjectBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { ConnectionSettingsService } from './connection-settings-service.ts'
 import type { DatabaseConnectionApi } from './connection-model.ts'
@@ -58,26 +58,27 @@ export class DatabaseConnectionController extends ApiController {
   }
 
   private defineRoutes(): AnyElysia {
-    return createRoutePlugin<HttpContext>(DATABASE_CONNECTION_PATH, (app) => app
-      .get('', async () => {
-        await this.settings.authorize()
-        return this.settings.state()
-      }, { detail: { summary: '读取数据库连接设置', tags: ['系统'] } })
-      .put('', async ({ rawBody }) => {
-        await this.settings.authorize()
-        let value: ConnectionInput
-        try {
-          value = parseConnection(receiveObjectBody(rawBody))
-        } catch {
-          throw platformError('validation', '数据库连接格式无效')
-        }
-        await this.settings.save(value)
-        return this.settings.state()
-      }, { detail: { summary: '保存数据库连接设置', tags: ['系统'] } })
-      .delete('', async () => {
-        await this.settings.authorize()
-        await this.settings.reset()
-        return this.settings.state()
-      }, { detail: { summary: '重置数据库连接设置', tags: ['系统'] } }))
+    return createRoutePlugin<HttpContext>(DATABASE_CONNECTION_PATH, (app) => { defineRuntimeRoutes(app)
+  .get('', async () => {
+          await this.settings.authorize()
+          return this.settings.state()
+        }, { summary: '读取数据库连接设置', tags: ['系统'] })
+        .put('', async ({ rawBody }) => {
+          await this.settings.authorize()
+          let value: ConnectionInput
+          try {
+            value = parseConnection(receiveObjectBody(rawBody))
+          } catch {
+            throw platformError('validation', '数据库连接格式无效')
+          }
+          await this.settings.save(value)
+          return this.settings.state()
+        }, { summary: '保存数据库连接设置', tags: ['系统'] })
+        .delete('', async () => {
+          await this.settings.authorize()
+          await this.settings.reset()
+          return this.settings.state()
+        }, { summary: '重置数据库连接设置', tags: ['系统'] })
+    return app })
   }
 }

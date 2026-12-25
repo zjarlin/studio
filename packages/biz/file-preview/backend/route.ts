@@ -24,6 +24,7 @@
  */
 import {
   createRoutePlugin,
+  defineRuntimeRoutes,
   receiveJsonBody,
   type AnyElysia,
 } from '@zjarlin/platform-http/backend'
@@ -65,9 +66,9 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
 }
 
 export function filePreviewHttpPlugin(service: PreviewService): AnyElysia {
-  return createRoutePlugin(ROUTE_KEY, (app) =>
-    app
-      .get('/formats', () => service.capabilities(), { detail: doc('列出支持的格式与内联上限') })
+  return createRoutePlugin(ROUTE_KEY, (app) => {
+    defineRuntimeRoutes(app)
+      .get('/formats', () => service.capabilities(), doc('列出支持的格式与内联上限'))
       .post(
         '/detect',
         async ({ rawBody, request }) => {
@@ -75,53 +76,54 @@ export function filePreviewHttpPlugin(service: PreviewService): AnyElysia {
           const filename = typeof body.filename === 'string' ? body.filename : ''
           return { filename, renderer: service.detect(filename) }
         },
-        { detail: doc('按文件名判断渲染器') },
+        doc('按文件名判断渲染器'),
       )
       .get(
         '/history',
         ({ context }) => guarded(async () => {
-          const { tenantId, userId } = ownerOf(context)
+          const { tenantId, userId } = ownerOf(context as HttpContext)
           return service.list(tenantId, userId)
         }),
-        { detail: doc('查询最近打开的预览文件') },
+        doc('查询最近打开的预览文件'),
       )
       .post(
         '/history',
         ({ context, rawBody, request }) => guarded(async () => {
-          const { tenantId, userId } = ownerOf(context)
+          const { tenantId, userId } = ownerOf(context as HttpContext)
           const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
           return service.save(tenantId, userId, body as unknown as PreviewHistorySave)
         }),
-        { detail: doc('保存一条预览历史') },
+        doc('保存一条预览历史'),
       )
       .delete(
         '/history',
         ({ context, request }) => guarded(async () => {
-          const { tenantId, userId } = ownerOf(context)
+          const { tenantId, userId } = ownerOf(context as HttpContext)
           const id = new URL(request.url).searchParams.get('id') ?? ''
           await service.remove(tenantId, userId, id)
           return true
         }),
-        { detail: doc('删除一条预览历史') },
+        doc('删除一条预览历史'),
       )
       .post(
         '/history/open',
         ({ context, rawBody, request }) => guarded(async () => {
-          const { tenantId, userId } = ownerOf(context)
+          const { tenantId, userId } = ownerOf(context as HttpContext)
           const body = receiveJsonBody(rawBody, request.headers.get('content-type'))
           const id = typeof body.id === 'string' ? body.id : ''
           return service.open(tenantId, userId, id)
         }),
-        { detail: doc('取回一条预览历史的正文') },
+        doc('取回一条预览历史的正文'),
       )
       .delete(
         '/history/all',
         ({ context }) => guarded(async () => {
-          const { tenantId, userId } = ownerOf(context)
+          const { tenantId, userId } = ownerOf(context as HttpContext)
           await service.clear(tenantId, userId)
           return true
         }),
-        { detail: doc('清空当前用户的预览历史') },
-      ),
-  )
+        doc('清空当前用户的预览历史'),
+      )
+    return app
+  })
 }

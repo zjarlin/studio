@@ -19,12 +19,11 @@
  * 与引擎 `query()` 的同名参数逐字对齐：`search` / `visibility` / `sort` / `order` /
  * `page` / `pageSize`。控制面自己再发明一套参数名，两边就会在下次加筛选项时分叉。
  */
-import { createRoutePlugin, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { createRoutePlugin, defineRuntimeRoutes, type AnyElysia } from '@zjarlin/platform-http/backend'
 import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { TUNNEL_PATH } from '../shared/api.ts'
 import type { TunnelQuery } from '../shared/models.ts'
 import { tunnelQueryOf } from '../shared/query.ts'
-import { TunnelQuerySchema } from './query-schema.ts'
 import type { TunnelService } from './service/tunnel-service.ts'
 
 const ROUTE_KEY = TUNNEL_PATH
@@ -57,31 +56,62 @@ function handlersOf(service: TunnelRouteService) {
 
 export function tunnelHttpPlugin(service: TunnelRouteService): AnyElysia {
   const handlers = handlersOf(service)
-  return createRoutePlugin(ROUTE_KEY, (app) =>
-    app
-      .get('/overview', ({ context }) => handlers.overview({ context: context as HttpContext }), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
-      .get('/list', ({ context, request }) => handlers.list(
-        { context: context as HttpContext },
-        queryOf(new URL(request.url).searchParams),
-      ), { detail: doc('分页查询隧道站点') })
-      .get('/health', ({ context }) => handlers.health({ context: context as HttpContext }), { detail: doc('隧道引擎健康') }),
-  )
+  return createRoutePlugin(ROUTE_KEY, (app) => {
+    defineRuntimeRoutes(app)
+      .get(
+        '/overview',
+        ({ context }) => handlers.overview({ context: context as HttpContext }),
+        doc('隧道登记表概览（健康态 + 全部站点）'),
+      )
+      .get(
+        '/list',
+        ({ context, request }) => handlers.list(
+          { context: context as HttpContext },
+          queryOf(new URL(request.url).searchParams),
+        ),
+        doc('分页查询隧道站点'),
+      )
+      .get('/health', ({ context }) => handlers.health({ context: context as HttpContext }), doc('隧道引擎健康'))
+    return app
+  })
 }
 
 /**
  * 官方 Elysia 试点插件。
  *
  * 每次调用都会创建独立实例；Controller 与宿主都不应把插件产物存成共享单例。
+ *
+ * 注意：`defineRuntimeRoutes` 返回的是注册器本身，`~Routes`（Eden 的类型出口）
+ * 来自 `configure` 返回的 `app` —— 它不像直接链式 `app.get(...)` 那样把每条路由
+ * 的类型累积进 `~Routes`。需要 `createTunnelApiApp()` 的 `~Routes` 类型时，继续用
+ * `createRoutePlugin` + `app.get(...)` 那一条。
  */
 export function tunnelPlugin(service: TunnelRouteService) {
   const handlers = handlersOf(service)
-  return createRoutePlugin({ name: 'tunnel', prefix: ROUTE_KEY }, (app) =>
-    app
-      .get('/overview', ({ context }) => handlers.overview({ context }), { detail: doc('隧道登记表概览（健康态 + 全部站点）') })
-      .get('/list', ({ context, query }) => handlers.list({ context }, query), {
-        query: TunnelQuerySchema,
-        detail: doc('分页查询隧道站点'),
-      })
-      .get('/health', ({ context }) => handlers.health({ context }), { detail: doc('隧道引擎健康') }),
-  )
+  return createRoutePlugin({ name: 'tunnel', prefix: ROUTE_KEY }, (app) => {
+    defineRuntimeRoutes(app)
+      .get(
+        '/overview',
+        ({ context }) => handlers.overview({ context: context as HttpContext }),
+        doc('隧道登记表概览（健康态 + 全部站点）'),
+      )
+      // 查询串收窄在处理器里调 `queryOf`（`tunnelQueryOf`）完成 —— 与
+      // `tunnelHttpPlugin` 同一份实现；`query` 是 Elysia 原样给的 `Record<string, unknown>`。
+      .get(
+        '/list',
+        ({ context, query }) => handlers.list({ context: context as HttpContext }, queryOf(queryParamsOf(query))),
+        doc('分页查询隧道站点'),
+      )
+      .get('/health', ({ context }) => handlers.health({ context: context as HttpContext }), doc('隧道引擎健康'))
+    return app
+  })
+}
+
+/** `query` 是 Elysia 解析好的 `Record<string, unknown>`；还原成 `URLSearchParams` 交给 `queryOf`。 */
+function queryParamsOf(query: Readonly<Record<string, unknown>>): URLSearchParams {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (typeof value === 'string') params.set(key, value)
+  }
+  return params
 }

@@ -6,7 +6,7 @@
  * 它只负责把请求体交给 `PushIngestionService`，解码与落库都在服务里 —— 这条
  * 端点与 `/iot/ingestion` 预览面板是两件事（后者要登录态、只做配置校验）。
  */
-import { ApiController, createRoutePlugin, LEGACY_BODY_SHAPE_ERROR, receiveJsonBody, type AnyElysia } from '@zjarlin/platform-http/backend'
+import { ApiController, createRoutePlugin, LEGACY_BODY_SHAPE_ERROR, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
 import { PushIngestionService } from '../runtime/push-ingestion-service.ts'
@@ -79,11 +79,11 @@ export class PushIngestionRoutes {
   readonly routeApp: AnyElysia
 
   constructor(@inject(PushIngestionService) private readonly ingestion: PushIngestionService) {
-    this.routeApp = createRoutePlugin<HttpContext>(PUSH_INGESTION_ROUTE_KEY, (app: AnyElysia) => app
-      .post('/ingest', async ({ rawBody, request }) => {
-        return await this.ingestion.ingest(requestOf(rawBody, request))
-      }, {
-        detail: {
+    this.routeApp = createRoutePlugin<HttpContext>(PUSH_INGESTION_ROUTE_KEY, (app: AnyElysia) => {
+      defineRuntimeRoutes(app)
+        .post('/ingest', async ({ rawBody, request }) => {
+          return await this.ingestion.ingest(requestOf(rawBody, request))
+        }, {
           summary: '匿名推送接入回调',
           tags: [TAG],
           anonymous: true,
@@ -91,8 +91,9 @@ export class PushIngestionRoutes {
           // 请求体」通道（`RAW_BYTES`），声明之后文本通道的 `rawBody` 反而恒为
           // `""`，`receiveJsonBody()` 每次都会报「请求体缺失」。JSON 端点用的是
           // 默认文本通道，与 `/iot/product/create` 等写侧端点同一处置。
-        },
-      }))
+        })
+      return app
+    })
   }
 }
 
