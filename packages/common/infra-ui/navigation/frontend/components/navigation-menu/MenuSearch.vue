@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { UiDialog, UiIcon, UiOption, UiSelect, UiButton } from '@zjarlin/ui-overlay'
+import { UiDialog, UiIcon, UiOption, UiSelect } from '@zjarlin/ui-overlay'
 import { Icon } from '@zjarlin/ui-icon/icon'
 import { createNavigationSearchEntries, filterNavigationEntries } from './search.mjs'
 import type { NavigationItem } from './types'

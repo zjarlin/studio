@@ -4,7 +4,6 @@ import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_NETWORK_FETCH, type RequestFetcher } from '@zjarlin/http/contract'
 import type { UploadRawFile, UploadRequestOptions } from './upload-types'
 import { UploadFileApi, type FilePresignedUrlResult } from '@zjarlin/ui-ports/shared/upload'
-import { UiUpload } from '@zjarlin/ui-overlay'
 export type { FilePresignedUrlResult, UploadFileApi, UploadResponse } from '@zjarlin/ui-ports/shared/upload'
 
 /**

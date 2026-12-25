@@ -9,7 +9,7 @@
 -->
 <script setup lang="ts">
 import { Icon } from '@zjarlin/ui-icon/icon'
-import { UiIcon, UiPagination } from '@zjarlin/ui-overlay'
+import { UiIcon } from '@zjarlin/ui-overlay'
 import {
   FINDER_PAGE_SIZE,
   buildColumns,

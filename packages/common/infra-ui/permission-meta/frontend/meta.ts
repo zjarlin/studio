@@ -1,4 +1,3 @@
-import { UiRow, UiCol } from '@zjarlin/ui-overlay'
 // 纯逻辑层：模板 AST → 元树。不依赖 vite、不依赖 Vue 运行时，可整体搬走复用。
 //
 // 三条硬规则（README「边界」逐条对应）：

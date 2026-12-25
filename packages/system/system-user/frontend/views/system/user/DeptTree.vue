@@ -14,7 +14,7 @@
 </template>
 
 <script lang="ts" setup>
-import { UiInput, UiTree } from '@zjarlin/ui-overlay'
+import { UiTree } from '@zjarlin/ui-overlay'
 
 
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'

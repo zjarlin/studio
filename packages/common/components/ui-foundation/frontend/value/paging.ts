@@ -1,4 +1,3 @@
-import { UiPagination } from '@zjarlin/ui-overlay'
 /**
  * 分页总数收敛。
  *

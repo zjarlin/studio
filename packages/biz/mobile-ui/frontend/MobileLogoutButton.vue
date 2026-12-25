@@ -9,7 +9,6 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { t } from '@zjarlin/i18n/messages'
 import { logout } from '@zjarlin/system-auth/account'
-import { UiButton } from '@zjarlin/ui-overlay'
 
 const busy = ref(false)
 const confirmVisible = ref(false)

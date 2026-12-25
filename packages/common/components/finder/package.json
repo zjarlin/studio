@@ -19,6 +19,7 @@
   ],
   "peerDependencies": {
     "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
     "vue": "catalog:peer"
   }
 }

@@ -36,7 +36,6 @@ import type {
 import { metaBoolean, metaFields, validateMetaFields } from './meta-fields.ts'
 import { readDefineOptions } from './define-options.ts'
 import { slugSegment } from './pinyin-slug.ts'
-import { UiButton, UiDropdown } from '@zjarlin/ui-overlay'
 
 /** 自动采集的按钮：名字来自文案，不占用 v-meta。 */
 interface AutoButton {

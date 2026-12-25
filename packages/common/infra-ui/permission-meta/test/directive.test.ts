@@ -1,4 +1,3 @@
-import { UiButton } from '@zjarlin/ui-overlay'
 // 编译期降级的回归测试：v-hasPermi / v-hasRole 必须变成 v-if。
 //
 // 这里断言的是「产物里是条件分支」而不是「DOM 被隐藏」：只有 v-if 能保证

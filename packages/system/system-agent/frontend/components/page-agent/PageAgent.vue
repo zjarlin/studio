@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UiAutocomplete, UiIcon } from '@zjarlin/ui-overlay'
+import { UiAutocomplete } from '@zjarlin/ui-overlay'
 import {
   computed,
   defineComponent,

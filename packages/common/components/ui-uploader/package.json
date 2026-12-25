@@ -34,6 +34,7 @@
     "@zjarlin/ui-data-view": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "cropperjs": "^2.3.1",
     "element-plus": "catalog:peer",

@@ -33,6 +33,7 @@
   ],
   "peerDependencies": {
     "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/captcha": "workspace:*",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",

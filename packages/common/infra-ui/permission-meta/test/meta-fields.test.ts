@@ -1,4 +1,3 @@
-import { UiButton } from '@zjarlin/ui-overlay'
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
