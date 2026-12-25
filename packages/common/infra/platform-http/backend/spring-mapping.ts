@@ -19,14 +19,12 @@ export interface MappingMeta {
   readonly kind: "http"
   /** 大写 HTTP 方法；空串表示不限方法（`@RequestMapping`）。 */
   readonly method: string
-  /** `@RequestMapping({ method })` 显式声明的 HTTP 方法；缺省由装饰器决定。 */
-  readonly httpMethod?: string
   /** Controller 方法名。 */
   readonly methodName: string | symbol
   /** 方法级路径；空数组表示前缀本身。 */
   readonly paths: readonly string[]
   /** 合并后的钩子：请求体 / 查询 / 路径参数的模式与 `detail` 元数据。 */
-  readonly hook: MappingHook
+  hook: MappingHook
 }
 
 /** 一条映射的钩子形状：Elysia 的 `{ body, query, params, detail, ... }`。 */
@@ -39,7 +37,12 @@ export interface MappingHook {
   readonly [key: string]: unknown
 }
 
-/** 挂在类上的元数据：`@Controller` 的前缀与文档字段。 */
+/**
+ * 挂在类上的元数据：`@Controller` 的前缀与文档字段。
+ *
+ * 一个类只允许一个前缀（Spring 的 `@Controller` 也没有「多个基址」的写法）；
+ * 方法必须用 `@*Mapping` 标注，`installControllers` 不认裸方法。
+ */
 export interface ControllerMeta {
   readonly kind: "controller"
   readonly prefix: string
@@ -53,8 +56,12 @@ interface RouteTable {
   readonly items: MappingMeta[]
 }
 
+function ownRouteTable(prototype: object): RouteTable | undefined {
+  return (prototype as Record<symbol, unknown>)[ROUTE_TABLE] as RouteTable | undefined
+}
+
 function routeTableOf(prototype: object): RouteTable {
-  const table = (prototype as Record<symbol, unknown>)[ROUTE_TABLE] as RouteTable | undefined
+  const table = ownRouteTable(prototype)
   if (table !== undefined) return table
   const created: RouteTable = { items: [] }
   Object.defineProperty(prototype, ROUTE_TABLE, {
@@ -66,14 +73,57 @@ function routeTableOf(prototype: object): RouteTable {
   return created
 }
 
+/**
+ * 继承链上的全部原型，从基类到子类。
+ *
+ * 元数据表是 `Symbol.for(...)` 挂在**各自原型**上的自有属性，不是 JS 的原型
+ * 继承：子类 `Object.getPrototypeOf(UserController.prototype) === BaseController.prototype`
+ * 但它读不到基类的表。所以 `mappingsOf` / `controllerMetaOf` 必须自己走这条链 ——
+ * 这就是 `class UserController extends BaseController<T>` 能拿到基类路由的原因。
+ */
+export function prototypesOf(prototype: object): readonly object[] {
+  const chain: object[] = []
+  let current: object | null = prototype
+  while (current !== null && current !== Object.prototype) {
+    chain.unshift(current)
+    current = Object.getPrototypeOf(current)
+  }
+  return chain
+}
+
 /** 把一条映射记到 `prototype` 上；`@GetMapping` 等装饰器与 `installControllers` 共用。 */
 export function registerMapping(prototype: object, mapping: MappingMeta): void {
   routeTableOf(prototype).items.push(mapping)
 }
 
-/** 读一个类上登记的映射，按方法声明顺序返回。 */
+/**
+ * 读一个类（含父类）上登记的映射，按继承链从基类到子类、同名方法子类覆盖基类返回。
+ *
+ * 覆盖规则与 Java 一致：子类重写基类的同名方法时，基类那条映射被丢掉，路径由子类
+ * 的那条决定（否则同路径会被注册两次，`claim` 会报「同一个端点被两个 Controller
+ * 认领」—— 而这是合法的重写，不是冲突）。
+ */
 export function mappingsOf(prototype: object): readonly MappingMeta[] {
-  return routeTableOf(prototype).items
+  // 重写只在「层」之间发生：子类重写了同名的基类方法，基类那一层的方法整组丢弃；
+  // 同一层里同名方法可以有多条映射（`@RequestMapping({ method: ['GET', 'POST'] })` 展开成两条）。
+  const layers = prototypesOf(prototype)
+  let winning = new Map<string | symbol, MappingMeta[]>()
+  for (const link of layers) {
+    const layer = new Map<string | symbol, MappingMeta[]>()
+    for (const mapping of ownRouteTable(link)?.items ?? []) {
+      const bucket = layer.get(mapping.methodName)
+      if (bucket === undefined) layer.set(mapping.methodName, [mapping])
+      else bucket.push(mapping)
+    }
+    // 子类这一层的同名方法把基类那一层的同名方法整组替换掉。
+    for (const key of layer.keys()) winning.delete(key)
+    for (const [key, bucket] of layer) winning.set(key, bucket)
+  }
+  const result: MappingMeta[] = []
+  for (const bucket of winning.values()) {
+    result.push(...bucket)
+  }
+  return result
 }
 
 /** 合入类级 `@Controller` 元数据；后写的 `@Controller` 以后写的前缀为准。 */
@@ -86,9 +136,20 @@ export function registerController(prototype: object, meta: ControllerMeta): voi
   })
 }
 
-/** 取类级前缀；没有 `@Controller` 时返回 `undefined`。 */
+/**
+ * 取类级前缀；没有 `@Controller` 时返回 `undefined`。
+ *
+ * 沿继承链找最近一个带 `@Controller` 的原型：`@Controller` 标在基类上、子类只做
+ * 扩展时，子类继承基类前缀（Spring 的 `@RequestMapping` 同理）；子类自己再标一个
+ * 则子类优先。
+ */
 export function controllerMetaOf(prototype: object): ControllerMeta | undefined {
-  return (prototype as Record<symbol, unknown>)[CONTROLLER_META] as ControllerMeta | undefined
+  const chain = prototypesOf(prototype)
+  for (let index = chain.length - 1; index >= 0; index -= 1) {
+    const found = (chain[index] as Record<symbol, unknown>)[CONTROLLER_META] as ControllerMeta | undefined
+    if (found !== undefined) return found
+  }
+  return undefined
 }
 
 /** 方法级路径支持单串或数组；数组里可以出现空串（挂在 Controller 前缀本身）。 */

@@ -13,7 +13,9 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": false
   },
   "include": ["backend/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules"]

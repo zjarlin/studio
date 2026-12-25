@@ -32,7 +32,12 @@ import { registerController, registerMapping, type MappingHook } from './spring-
 
 type DecoratorReturn = void | object
 
-function asMethodDecorator(
+/**
+ * 方法装饰器的统一入口：只在 `descriptor` 存在（真的装饰的是方法）时执行 `run`。
+ * 实验装饰器与标准装饰器给的两个参数顺序不同，这里只读 `descriptor` 是否存在，
+ * 不依赖 `target` 是原型还是构造函数。
+ */
+export function asMethodDecorator(
   run: (prototype: object, propertyKey: string | symbol) => void,
 ): (target: object, propertyKey: string | symbol, descriptor?: PropertyDescriptor) => DecoratorReturn {
   return (target, propertyKey, descriptor) => {
@@ -47,22 +52,23 @@ function asMethodDecorator(
  * 两者在这个运行时里是同一件事：Spring 的 `@RestController` 只是 `@Controller` +
  * `@ResponseBody`，而本层所有处理器都直接返回响应体，没有视图渲染那一半。
  */
-export function Controller(prefix = ''): (target: object) => DecoratorReturn {
+export function Controller(prefix = ''): (target: object) => void {
   return (target) => {
     // 类装饰器拿到的 target 就是构造函数，原型上挂元数据。
     registerController((target as { prototype: object }).prototype, { kind: 'controller', prefix })
-    return undefined
   }
 }
 
 /** 与 {@link Controller} 等价；保留 Spring 的写法习惯。 */
-export function RestController(prefix = ''): (target: object) => DecoratorReturn {
+export function RestController(prefix = ''): (target: object) => void {
   return Controller(prefix)
 }
 
 /** 一条映射的配置：路径或 `{ path, body, query, params, headers, detail }`。 */
 export interface MappingOptions {
   readonly path?: string | readonly string[]
+  /** `@RequestMapping({ method: 'GET' })` 之类：显式声明方法，缺省不限。 */
+  readonly method?: string | readonly string[]
   /** 请求体模式（Zod / TypeBox / 任意 Standard Schema）。 */
   readonly body?: unknown
   readonly query?: unknown
@@ -73,18 +79,28 @@ export interface MappingOptions {
   readonly [key: string]: unknown
 }
 
-type MappingArgument = string | readonly string[] | MappingOptions
+export type MappingArgument = string | readonly string[] | MappingOptions
 
-function splitMapping(argument: MappingArgument | undefined): { paths: readonly string[]; hook: MappingHook } {
-  if (argument === undefined) return { paths: [], hook: {} }
-  if (typeof argument === 'string') return { paths: [argument], hook: {} }
-  if (Array.isArray(argument)) return { paths: argument as readonly string[], hook: {} }
+
+export interface SplitMapping {
+  readonly paths: readonly string[]
+  readonly methods: readonly string[]
+  readonly hook: MappingHook
+}
+
+export function splitMapping(argument: MappingArgument | undefined): SplitMapping {
+  if (argument === undefined) return { paths: [], methods: [], hook: {} }
+  if (typeof argument === 'string') return { paths: [argument], methods: [], hook: {} }
+  if (Array.isArray(argument)) return { paths: argument as readonly string[], methods: [], hook: {} }
   const options = argument as MappingOptions
   const paths = options.path === undefined
     ? []
     : (typeof options.path === 'string' ? [options.path] : options.path)
-  const { path: _path, ...hook } = options
-  return { paths, hook: hook as MappingHook }
+  const methods = options.method === undefined
+    ? []
+    : (typeof options.method === 'string' ? [options.method] : options.method)
+  const { path: _path, method: _method, ...hook } = options
+  return { paths, methods, hook: hook as MappingHook }
 }
 
 /**
@@ -96,9 +112,14 @@ function mapping(
   method: string,
   argument?: MappingArgument,
 ): (target: object, propertyKey: string | symbol, descriptor?: PropertyDescriptor) => DecoratorReturn {
-  const { paths, hook } = splitMapping(argument)
+  const { paths, methods, hook } = splitMapping(argument)
+  // `@RequestMapping({ method: ['GET', 'POST'] })` 声明多个方法时展开成多条映射；
+  // 装饰器里没写方法就用装饰器自己的动词（`@GetMapping` → GET）。
+  const httpMethods = methods.length === 0 ? [method] : methods.map((item) => item.toUpperCase())
   return asMethodDecorator((prototype, propertyKey) => {
-    registerMapping(prototype, { kind: 'http', method, methodName: propertyKey, paths, hook })
+    for (const httpMethod of httpMethods) {
+      registerMapping(prototype, { kind: 'http', method: httpMethod, methodName: propertyKey, paths, hook })
+    }
   })
 }
 
@@ -127,7 +148,7 @@ export function PatchMapping(argument?: MappingArgument) {
   return mapping('PATCH', argument)
 }
 
-/** 参数位置。 */
+/** 参数位置（与 `spring-binding.ts` 的 `ArgumentSource` 一一对应）。 */
 export type ParameterKind =
   | { readonly kind: 'pathVariable'; readonly name?: string }
   | { readonly kind: 'requestParam'; readonly name?: string }
@@ -135,6 +156,9 @@ export type ParameterKind =
   | { readonly kind: 'requestHeader'; readonly name: string }
   | { readonly kind: 'request' }
   | { readonly kind: 'context' }
+  | { readonly kind: 'rawBody' }
+  | { readonly kind: 'requestFile'; readonly name: string }
+  | { readonly kind: 'requestForm'; readonly name: string }
 
 export interface ParameterBinding {
   /** 处理器第几个形参。 */
@@ -228,4 +252,26 @@ export function parameterBindingsOf(prototype: object, propertyKey: string | sym
 export function responseStatusOf(prototype: object, propertyKey: string | symbol): number | undefined {
   const container = prototype as Record<symbol, Map<string | symbol, number> | undefined>
   return container[RESPONSE_STATUS]?.get(propertyKey)
+}
+
+
+/** `@RequestFile('file')`：取 multipart 的文件 part，类型为 `MultipartFile`。 */
+export function RequestFile(name = 'file'): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'requestFile', name })
+  }
+}
+
+/** `@RequestForm('updateSupport')`：取 multipart 的非文件 part 文本值。 */
+export function RequestForm(name: string): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'requestForm', name })
+  }
+}
+
+/** `@RawBody()`：未解析的请求体原文（`receiveText()` 一类旧判据用）。 */
+export function RawBody(): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'rawBody' })
+  }
 }

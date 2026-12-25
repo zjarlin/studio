@@ -101,9 +101,13 @@ export {
   RequestHeader,
   Request,
   ResponseStatus,
+  RequestFile,
+  RequestForm,
+  RawBody,
   parameterBindingsOf,
   responseStatusOf,
   type MappingOptions,
+  type MappingArgument,
   type ParameterBinding,
   type ParameterKind,
 } from "./spring-decorators.ts"
@@ -111,6 +115,35 @@ export {
   installControllers,
   type InstalledController,
 } from "./spring-controller.ts"
+/**
+ * SSE / 导入导出 / WebSocket：`@SseMapping`、`@UploadMapping`、`@DownloadMapping`、
+ * `@Download`、`@WebSocketMapping`、`@WebSocketEvent`，以及 `sseResponse` /
+ * `sseFromStream` / `file` / `fileResponse` 这些响应帮手。
+ */
+export {
+  Download,
+  DownloadMapping,
+  SseMapping,
+  UploadMapping,
+  WebSocketEvent,
+  WebSocketMapping,
+  file,
+  fileResponse,
+  isFilePayload,
+  sseFromStream,
+  sseResponse,
+  type FilePayload,
+  type SseEmitter,
+  type SseEventFrame,
+} from "./spring-special.ts"
+export {
+  argumentOf,
+  multipartBodyOf,
+  requestBodyOf,
+  type ArgumentSource,
+  type BoundParameter,
+  type MultipartFile,
+} from "./spring-binding.ts"
 export {
   controllerMetaOf,
   joinPrefix,
