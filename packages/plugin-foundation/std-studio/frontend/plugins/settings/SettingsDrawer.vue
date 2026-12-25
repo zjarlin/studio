@@ -103,7 +103,8 @@ const reset = () => {
         <span>深色模式</span>
         <UiSwitch v-model="settings.dark" aria-label="深色模式" />
       </div>
-      <div class="settings-row">
+      <!-- 皮肤切换只在已装多套皮肤时才有意义：只有一套时不给一个无实际选择的单选项。 -->
+      <div v-if="uiStyles.length > 1" class="settings-row">
         <span>组件库风格</span>
         <UiRadioGroup v-model="settings.uiStyle" aria-label="组件库风格">
           <UiRadioButton v-for="style in uiStyles" :key="style.name" :value="style.name">
