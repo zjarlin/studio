@@ -546,6 +546,10 @@
     "packages/common/infra-backend/device-client-ts": {
       "name": "@zjarlin/device-client-ts",
       "version": "0.1.0",
+      "dependencies": {
+        "@deepseek-ai/cordis": "catalog:runtime",
+        "@zjarlin/plc4x-ts": "workspace:*",
+      },
       "devDependencies": {
         "@types/bun": "catalog:tooling",
         "typescript": "catalog:tooling",
@@ -721,7 +725,6 @@
         "typescript": "catalog:tooling",
       },
       "peerDependencies": {
-        "@zjarlin/ui-overlay": "workspace:*",
         "vite": ">=5",
         "vue": "catalog:peer",
       },
@@ -1173,6 +1176,7 @@
         "@zjarlin/system-job": "workspace:*",
         "@zjarlin/system-runtime-crud": "workspace:*",
         "@zjarlin/tgm-ext": "workspace:*",
+        "@zjarlin/ui-icon": "workspace:*",
         "@zjarlin/ui-overlay": "workspace:*",
         "@zjarlin/ui-overlay-adapter-element-plus": "workspace:*",
         "@zjarlin/ui-ports": "workspace:*",
