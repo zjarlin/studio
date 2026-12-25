@@ -3,7 +3,12 @@ import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// 子进程的 cwd 必须是包根：`scripts/db-backup.mjs` 是相对 `cwd` 解析的，
+// 从 studio 根目录跑 `bun test` 也要能找到脚本。
+const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 // 一个用例里要起 6 次子进程跑备份/恢复脚本；CI runner 冷缓存时实测 7.1s（#455），
 // 默认 5s 会把它判成超时，而不是失败。
@@ -11,7 +16,7 @@ setDefaultTimeout(30_000)
 
 function run(script: string, args: string[], env: Record<string, string>) {
   return Bun.spawnSync([process.execPath, script, ...args], {
-    cwd: process.cwd(), env: { ...process.env, ...env }, stdout: 'pipe', stderr: 'pipe',
+    cwd: packageRoot, env: { ...process.env, ...env }, stdout: 'pipe', stderr: 'pipe',
   })
 }
 
