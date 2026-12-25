@@ -1,5 +1,3 @@
-import { useMessage } from '@zjarlin/ui-ports/host/message'
-import { UiButton, UiForm } from '@zjarlin/ui-overlay'
 <template>
   <Dialog v-model="visible" :title="title" :width="width" :scroll="scroll" :max-height="maxHeight">
     <Form
@@ -21,6 +19,7 @@ import { UiButton, UiForm } from '@zjarlin/ui-overlay'
 
 <script lang="ts" setup generic="T extends object = Record<string, unknown>">
 import { UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { computed, nextTick, ref } from 'vue'
 import type { FormSchema, Recordable } from '@zjarlin/ui-foundation/types/schema'
 

@@ -4,7 +4,7 @@ import type {
   FormSetPropsType,
   Recordable
 } from '@zjarlin/ui-foundation/types/schema'
-import { UiForm } from '@zjarlin/ui-overlay'
+import { UiForm, type FormInstance } from '@zjarlin/ui-overlay'
 
 export interface FormExpose {
   setValues: (data: Recordable) => void

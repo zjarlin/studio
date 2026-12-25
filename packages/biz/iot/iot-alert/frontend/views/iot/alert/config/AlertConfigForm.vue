@@ -94,7 +94,7 @@
   </Dialog>
 </template>
 <script setup lang="ts">
-import { UiForm, UiFormItem, UiInput, UiRow, UiCol, UiSelect, UiOption, UiRadioGroup, UiRadioButton, UiButton } from '@zjarlin/ui-overlay'
+import { UiForm, UiFormItem, UiInput, UiRow, UiCol, UiSelect, UiOption, UiRadioGroup, UiRadioButton, UiButton, type FormRules } from '@zjarlin/ui-overlay'
 import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {

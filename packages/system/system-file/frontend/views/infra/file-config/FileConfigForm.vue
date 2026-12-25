@@ -71,7 +71,7 @@
     </Dialog>
 </template>
 <script lang="ts" setup>
-import { UiForm, UiFormItem, UiInput, UiSelect, UiOption, UiInputNumber, UiRadioGroup, UiRadio, UiButton } from '@zjarlin/ui-overlay'
+import { UiForm, UiFormItem, UiInput, UiSelect, UiOption, UiInputNumber, UiRadioGroup, UiRadio, UiButton, type FormRules } from '@zjarlin/ui-overlay'
 import { useMessage } from '@zjarlin/ui-ports/host/message'
 import type { EntityId } from '@zjarlin/grm-db-core'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'

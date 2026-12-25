@@ -1,5 +1,5 @@
 <script lang="tsx">
-import { UiTooltip, UiRow, UiCol, UiFormItem, UiForm } from '@zjarlin/ui-overlay'
+import { UiTooltip, UiRow, UiCol, UiFormItem, UiForm, type FormInstance } from '@zjarlin/ui-overlay'
 import { computed, defineComponent, onMounted, type PropType, ref, unref, watch } from 'vue'
 import { componentMap } from './componentMap'
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'

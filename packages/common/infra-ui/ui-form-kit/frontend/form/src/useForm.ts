@@ -1,3 +1,4 @@
+import type { FormInstance } from '@zjarlin/ui-overlay'
 import { nextTick, ref, unref } from 'vue'
 import type { FormSchema, FormSetPropsType, Recordable } from '@zjarlin/ui-foundation/types/schema'
 import type { FormExpose } from '../index.ts'

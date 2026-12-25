@@ -1,7 +1,7 @@
+import type { FormInstance, FormRules } from '@zjarlin/ui-overlay'
 import { REQUEST_METHODS } from './model.mjs'
 import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed, reactive, ref, watch } from "vue";
-import {
 import {
   REQUEST_METHODS,
   RequestConfigError,

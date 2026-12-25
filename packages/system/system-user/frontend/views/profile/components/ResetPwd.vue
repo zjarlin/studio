@@ -16,7 +16,7 @@
   </UiForm>
 </template>
 <script lang="ts" setup>
-import { UiForm, UiFormItem, XButton } from '@zjarlin/ui-overlay'
+import { UiForm, UiFormItem, XButton, type FormInstance, type FormRules } from '@zjarlin/ui-overlay'
 import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { UserProfileService } from '@zjarlin/system-user-ui/shared'

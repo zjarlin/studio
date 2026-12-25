@@ -34,7 +34,7 @@
     </Dialog>
 </template>
 <script lang="ts" setup>
-import { UiForm, UiFormItem, UiTag, UiAlert, UiCard, UiSwitch, UiTree, UiButton } from '@zjarlin/ui-overlay'
+import { UiForm, UiFormItem, UiTag, UiAlert, UiCard, UiSwitch, UiTree, UiButton, type FormInstance } from '@zjarlin/ui-overlay'
 import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {  PermissionService, type RoleMenuFormData, MenuService } from '@zjarlin/system-user-ui/shared'
