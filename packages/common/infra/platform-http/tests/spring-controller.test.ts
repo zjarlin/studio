@@ -426,7 +426,7 @@ describe('继承 BaseController', () => {
       'GET /api/user/page',
       'POST /api/user/save',
     ])
-    expect(installed[0]?.endpoints.sort()).toEqual([
+    expect(installed[0]?.endpoints.slice().sort()).toEqual([
       'GET /user/:id',
       'GET /user/extra',
       'GET /user/page',
@@ -440,11 +440,12 @@ describe('继承 BaseController', () => {
   })
 
   test('子类重写基类方法：只注册子类那条，不报「同一个端点被两个 Controller 认领」', async () => {
+    // 子类重写的签名与基类兼容（同一个返回值形状），所以这里复用基类那组参数并多带一个标记字段。
     @Controller('/override')
     class OverrideController extends BaseController<string> {
       @GetMapping('/page')
-      page(@RequestParam('pageNo') pageNo: string) {
-        return { overridden: pageNo }
+      override page(@RequestParam('pageNo') pageNo: string, @RequestParam('pageSize') pageSize: string) {
+        return { pageNo, pageSize, overridden: true }
       }
     }
     const { app } = build([new OverrideController()])
@@ -453,8 +454,8 @@ describe('继承 BaseController', () => {
     expect(routes.filter((route) => route.endsWith('/page'))).toEqual(['GET /api/override/page'])
     expect(routes).toEqual(['GET /api/override/:id', 'GET /api/override/page', 'POST /api/override/save'])
 
-    const response = await host.handle(withContext('/api/override/page?pageNo=5'))
-    expect(await response.json()).toEqual({ overridden: '5' })
+    const response = await host.handle(withContext('/api/override/page?pageNo=5&pageSize=10'))
+    expect(await response.json()).toEqual({ pageNo: '5', pageSize: '10', overridden: true })
   })
 
   test('@Controller 标在基类上：子类只扩展方法也继承同一个前缀', async () => {
@@ -473,7 +474,9 @@ describe('继承 BaseController', () => {
     }
     const { app, installed } = build([new SharedChild()])
     const host = new Elysia().use(app)
-    expect(installed[0]?.prefix).toBe('/shared')
+    // `installed.prefix` 是「装到宿主后的完整前缀」，含 `createRoutePlugin` 的 `/api`
+    // 与继承来的 `/shared`；是否真的继承了基类前缀，看路由与挂载前缀两处。
+    expect(installed[0]?.prefix).toBe('/api/shared')
     expect(host.routes.map((route) => `${String(route.method)} ${route.path}`).sort()).toEqual([
       'GET /api/shared/ping',
       'GET /api/shared/pong',

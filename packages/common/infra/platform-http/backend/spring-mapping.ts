@@ -56,7 +56,14 @@ interface RouteTable {
   readonly items: MappingMeta[]
 }
 
+/**
+ * 取「这一层原型自己的」映射表。
+ *
+ * 必须用 `hasOwnProperty` 判断：直接读 `prototype[ROUTE_TABLE]` 会从父类原型继承同一张表，
+ * 子类装饰器随后写进去的映射就会污染父类，重写与覆盖关系也随之失真。
+ */
 function ownRouteTable(prototype: object): RouteTable | undefined {
+  if (!Object.prototype.hasOwnProperty.call(prototype, ROUTE_TABLE)) return undefined
   return (prototype as Record<symbol, unknown>)[ROUTE_TABLE] as RouteTable | undefined
 }
 
@@ -76,10 +83,8 @@ function routeTableOf(prototype: object): RouteTable {
 /**
  * 继承链上的全部原型，从基类到子类。
  *
- * 元数据表是 `Symbol.for(...)` 挂在**各自原型**上的自有属性，不是 JS 的原型
- * 继承：子类 `Object.getPrototypeOf(UserController.prototype) === BaseController.prototype`
- * 但它读不到基类的表。所以 `mappingsOf` / `controllerMetaOf` 必须自己走这条链 ——
- * 这就是 `class UserController extends BaseController<T>` 能拿到基类路由的原因。
+ * 映射表挂在各自原型上，不是 JS 原型继承的数据：子类只做扩展时，必须自己沿链收集
+ * 基类映射；子类重写同名方法时，则用子类这一层的整组映射覆盖基类那一组。
  */
 export function prototypesOf(prototype: object): readonly object[] {
   const chain: object[] = []
@@ -104,18 +109,11 @@ export function registerMapping(prototype: object, mapping: MappingMeta): void {
  * 认领」—— 而这是合法的重写，不是冲突）。
  */
 export function mappingsOf(prototype: object): readonly MappingMeta[] {
-  // 重写只在「层」之间发生：子类重写了同名的基类方法，基类那一层的方法整组丢弃；
-  // 同一层里同名方法可以有多条映射（`@RequestMapping({ method: ['GET', 'POST'] })` 展开成两条）。
-  const layers = prototypesOf(prototype)
-  let winning = new Map<string | symbol, MappingMeta[]>()
-  for (const link of layers) {
-    const layer = new Map<string | symbol, MappingMeta[]>()
-    for (const mapping of ownRouteTable(link)?.items ?? []) {
-      const bucket = layer.get(mapping.methodName)
-      if (bucket === undefined) layer.set(mapping.methodName, [mapping])
-      else bucket.push(mapping)
-    }
-    // 子类这一层的同名方法把基类那一层的同名方法整组替换掉。
+  const winning = new Map<string | symbol, MappingMeta[]>()
+  for (const link of prototypesOf(prototype)) {
+    const layer = groupByName(ownRouteTable(link)?.items ?? [])
+    // 子类这一层的同名方法把基类那一层的同名方法整组替换掉；同层多映射（例如
+    // `@RequestMapping({ method: ['GET', 'POST'] })`）仍完整保留。
     for (const key of layer.keys()) winning.delete(key)
     for (const [key, bucket] of layer) winning.set(key, bucket)
   }
@@ -124,6 +122,17 @@ export function mappingsOf(prototype: object): readonly MappingMeta[] {
     result.push(...bucket)
   }
   return result
+}
+
+/** 同一方法名的多条映射归成一组，顺序保持声明顺序。 */
+function groupByName(items: readonly MappingMeta[]): Map<string | symbol, MappingMeta[]> {
+  const grouped = new Map<string | symbol, MappingMeta[]>()
+  for (const mapping of items) {
+    const bucket = grouped.get(mapping.methodName)
+    if (bucket === undefined) grouped.set(mapping.methodName, [mapping])
+    else bucket.push(mapping)
+  }
+  return grouped
 }
 
 /** 合入类级 `@Controller` 元数据；后写的 `@Controller` 以后写的前缀为准。 */
