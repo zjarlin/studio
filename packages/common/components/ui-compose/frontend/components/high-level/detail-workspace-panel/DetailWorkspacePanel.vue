@@ -1,8 +1,9 @@
 <template>
   <component v-if="panel" :is="panel.component" ref="content" v-bind="panel.props" :key="`${owner.modelCode}:${owner.id}`" :owner="owner" :record="record" @refresh="$emit('refresh')" />
-  <el-alert v-else type="error" :closable="false" :title="`未注册详情面板：${panelKey}`" />
+  <UiAlert v-else type="error" :closable="false" :title="`未注册详情面板：${panelKey}`" />
 </template>
 <script setup lang="ts">
+import { UiAlert } from '@zjarlin/ui-overlay'
 import { ref } from 'vue'
 import { useWorkspacePanelEntry, type WorkspaceOwner } from './registry'
 

@@ -10,5 +10,12 @@
   "peerDependencies": {
     "vue": "catalog:peer",
     "vant": "catalog:peer"
-  }
+  },
+  "files": [
+    "package.json",
+    "okm-nav-bar",
+    "okm-nav-bar2",
+    "!tests",
+    "!**/tsconfig.json"
+  ]
 }

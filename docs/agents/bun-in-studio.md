@@ -1,14 +1,3 @@
-# 依赖约束：包管理器与 bun workspaces
-
-> 从 `studio/AGENTS.md` 迁出（判据与措辞沿用原文件；相对链接已按新位置改写，个别过期数字已按 2026-12-05 的仓库现状核实更新）。studio 是独立 git 子仓，它的 `AGENTS.md`
-> 与包级 `AGENTS.md` 共用同一份 32768 字节项目指令预算，超出的尾部会被静默丢弃；
-> 本文件不计入预算，按需打开。
-
-## 依赖约束
-
-- 严禁直接或间接引入任何 Hutool 制品，源码中不得出现 `cn.hutool` 引用；新增或升级依赖后必须检查实际解析的依赖图，发现传递引入时必须显式排除或替换依赖来源。
-- 低代码导入导出的元数据、模板、表头映射、字典、校验、行转换和实体转换必须由仓库自研；Apache POI 仅允许作为 `.xls`/`.xlsx` 文件格式读写层。严禁直接或间接引入或使用 FastExcel、AutoPoi 等第三方 Excel 业务封装，其 API 不得出现在运行时实现、业务 Provider 或测试辅助代码中。
-
 ### 包管理器与依赖安装（全仓只认 bun）
 
 - 全仓统一 **bun workspaces**（`packageManager: bun@1.4.5`、`bunfig.toml` 的
@@ -43,11 +32,11 @@
 `bun.lock`（已提交）；workspace 集合由该目录 `package.json` 的 `../../*/*`、`../../*/*/*` 决定，
 不是仓根的 `workspaces`。同一条依赖因此有三位消费者、两份真源：
 
-| 消费者 | workspace 根 | 锁 | 触发方式 |
-| --- | --- | --- | --- |
-| 宿主（`std-aio` 等）根工作区 | 宿主仓根 | 宿主 `bun.lock` | 本地开发；宿主把 `studio/packages/**` 当 workspace，不含 `plugins/*` |
-| GitLab `verify`（`.gitlab-ci.yml` 的 `before_script` 与各 `--cwd` 脚本） | code-studio 仓根 | `bun.lock` | 每次 MR / main |
-| 底座镜像 `build` 与 `runtime` 两层 `bun install` | `packages/plugin-foundation/std-studio` | `packages/plugin-foundation/std-studio/bun.lock` | main 的 `deploy:std-studio` |
+| 消费者                                                                   | workspace 根                            | 锁                                               | 触发方式                                                             |
+| ------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------- |
+| 宿主（`std-aio` 等）根工作区                                             | 宿主仓根                                | 宿主 `bun.lock`                                  | 本地开发；宿主把 `studio/packages/**` 当 workspace，不含 `plugins/*` |
+| GitLab `verify`（`.gitlab-ci.yml` 的 `before_script` 与各 `--cwd` 脚本） | code-studio 仓根                        | `bun.lock`                                       | 每次 MR / main                                                       |
+| 底座镜像 `build` 与 `runtime` 两层 `bun install`                         | `packages/plugin-foundation/std-studio` | `packages/plugin-foundation/std-studio/bun.lock` | main 的 `deploy:std-studio`                                          |
 
 规则：
 
@@ -62,11 +51,11 @@
 
 ### 症状对照
 
-| 日志 | 真实含义 | 修法 |
-| --- | --- | --- |
-| `error: patch file not found: 'patches/@smallwei%2Favue@3.10.0.patch'` | 锁里缺 `patchedDependencies` 段，而 `package.json` 已声明；补丁文件本身在库里 | 跑一次不带 `--frozen-lockfile` 的 `bun install`，把它写进锁并提交 |
-| `error: lockfile had changes, but lockfile is frozen` + `note: … is in different dependency groups in …` | 锁比 `package.json` 旧：换组、新增包、新增依赖之一 | 重生成**对应那一份**锁（见下两节） |
-| `Could not resolve host: gitlab.lyokm.cn` | 本机 DNS 一时解析失败（`192.168.31.182`），与锁无关 | 重试 `git push`；`getent hosts gitlab.lyokm.cn` 能出 IP 即可 |
+| 日志                                                                                                     | 真实含义                                                                      | 修法                                                              |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `error: patch file not found: 'patches/@smallwei%2Favue@3.10.0.patch'`                                   | 锁里缺 `patchedDependencies` 段，而 `package.json` 已声明；补丁文件本身在库里 | 跑一次不带 `--frozen-lockfile` 的 `bun install`，把它写进锁并提交 |
+| `error: lockfile had changes, but lockfile is frozen` + `note: … is in different dependency groups in …` | 锁比 `package.json` 旧：换组、新增包、新增依赖之一                            | 重生成**对应那一份**锁（见下两节）                                |
+| `Could not resolve host: gitlab.lyokm.cn`                                                                | 本机 DNS 一时解析失败（`192.168.31.182`），与锁无关                           | 重试 `git push`；`getent hosts gitlab.lyokm.cn` 能出 IP 即可      |
 
 ### 冷目录复现
 

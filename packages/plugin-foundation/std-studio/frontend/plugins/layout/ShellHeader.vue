@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, defineComponent, h, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, User, OfficeBuilding } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { UiMessage, UiDialog, UiForm, UiFormItem, UiSelect, UiOption, UiAlert, UiButton, UiInput, UiEmpty } from '@zjarlin/ui-overlay'
 import { service, type Registry } from '../../kernel/registry'
 import type { Session } from '../auth'
 import type { Settings } from '../settings'
@@ -47,13 +46,13 @@ const pending = ref(false)
 async function openSwitch() {
   switching.value = true
   target.value = principal.value?.tenant ?? ''
-  try { tenants.value = await request('session/tenants') } catch (error) { ElMessage.error(String(error)) }
+  try { tenants.value = await request('session/tenants') } catch (error) { UiMessage.error(String(error)) }
 }
 async function applySwitch() {
   if (!target.value || pending.value) { return }
   pending.value = true
   try { await switchTenant(target.value); location.reload() }
-  catch (error) { ElMessage.error(String(error)) }
+  catch (error) { UiMessage.error(String(error)) }
   finally { pending.value = false }
 }
 const account = computed(() => {
@@ -65,8 +64,8 @@ const account = computed(() => {
 })
 const extraCommands = computed(() => isAdmin.value
   ? [
-      { command: 'accounts', label: '账号管理', icon: User },
-      { command: 'tenants', label: '访问租户', icon: OfficeBuilding },
+      { command: 'accounts', label: '账号管理', icon: 'ep:user' },
+      { command: 'tenants', label: '访问租户', icon: 'ep:office-building' },
     ]
   : [])
 function handleExtraCommand(command: string) {
@@ -122,7 +121,7 @@ async function toggleFullscreen() {
   try {
     await (fullscreen.value ? document.exitFullscreen() : document.documentElement.requestFullscreen())
   } catch (error) {
-    ElMessage.error(String(error))
+    UiMessage.error(String(error))
   }
 }
 </script>
@@ -192,26 +191,26 @@ async function toggleFullscreen() {
     </template>
   </ShellHeaderBar>
   <Accounts v-if="isAdmin && managing" @closed="managing = false" />
-  <ElDialog v-model="switching" title="访问租户" width="min(420px,92vw)">
-    <ElForm label-position="top">
-      <ElFormItem label="租户">
-        <ElSelect v-model="target" placeholder="选择租户">
-          <ElOption v-for="item in tenants" :key="item.id" :label="`${item.name}（${item.id}）`" :value="item.id" />
-        </ElSelect>
-      </ElFormItem>
-      <ElAlert v-if="principal?.homeTenant && principal.tenant !== principal.homeTenant" type="info" :closable="false"
+  <UiDialog v-model="switching" title="访问租户" width="min(420px,92vw)">
+    <UiForm label-position="top">
+      <UiFormItem label="租户">
+        <UiSelect v-model="target" placeholder="选择租户">
+          <UiOption v-for="item in tenants" :key="item.id" :label="`${item.name}（${item.id}）`" :value="item.id" />
+        </UiSelect>
+      </UiFormItem>
+      <UiAlert v-if="principal?.homeTenant && principal.tenant !== principal.homeTenant" type="info" :closable="false"
         :title="`当前正在访问其他租户，选择 ${principal.homeTenant} 可恢复本租户视图`" />
-    </ElForm>
+    </UiForm>
     <template #footer>
-      <ElButton @click="switching = false">取消</ElButton>
-      <ElButton type="primary" :loading="pending" :disabled="!target || target === principal?.tenant" @click="applySwitch">切换</ElButton>
+      <UiButton @click="switching = false">取消</UiButton>
+      <UiButton type="primary" :loading="pending" :disabled="!target || target === principal?.tenant" @click="applySwitch">切换</UiButton>
     </template>
-  </ElDialog>
-  <ElDialog v-model="searching" title="搜索页面" width="min(440px,92vw)" @closed="term = ''">
-    <ElInput
+  </UiDialog>
+  <UiDialog v-model="searching" title="搜索页面" width="min(440px,92vw)" @closed="term = ''">
+    <UiInput
       v-model="term"
       placeholder="搜索页面"
-      :prefix-icon="Search"
+      :prefix-icon="'ep:search'"
       clearable
       @keyup.enter="submitSearch"
     />
@@ -223,6 +222,6 @@ async function toggleFullscreen() {
       @click="searching = false"
       >{{ item.title }}</RouterLink
     >
-    <ElEmpty v-if="!matches.length" description="没有匹配的页面" />
-  </ElDialog>
+    <UiEmpty v-if="!matches.length" description="没有匹配的页面" />
+  </UiDialog>
 </template>

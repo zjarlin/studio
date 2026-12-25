@@ -18,65 +18,65 @@
 <template>
     <!-- 物模型表格（标识/名称/类型/单位/只读/只写/字典/枚举/默认值/上下限）在 900px 里
          会被切掉后三列：两种形态都用 1180px，让「一眼看全一行属性」成立。 -->
-    <el-dialog :model-value="true" :title="editing ? t('iotSetup.editComponent') : t('iotSetup.newComponent')"
+    <UiDialog :model-value="true" :title="editing ? t('iotSetup.editComponent') : t('iotSetup.newComponent')"
         width="min(1180px, 96vw)" append-to-body :close-on-click-modal="false" class="component-wizard-dialog"
         @close="emit('cancel')">
-        <el-steps v-if="!editing" :active="step" simple class="steps">
-            <el-step :title="t('iotSetup.protocol')" />
-            <el-step :title="t('iotSetup.model')" />
-        </el-steps>
-        <el-alert v-if="error" :title="error" type="error" :closable="false" class="error" />
+        <UiSteps v-if="!editing" :active="step" simple class="steps">
+            <UiStep :title="t('iotSetup.protocol')" />
+            <UiStep :title="t('iotSetup.model')" />
+        </UiSteps>
+        <UiAlert v-if="error" :title="error" type="error" :closable="false" class="error" />
         <ProtocolSelect v-if="!editing && step === 0" :drivers="drivers" :model-value="protocol?.driverId"
             @update:model-value="selectProtocol" />
         <!-- 编辑：协议只读（换协议请新建组件），直接铺开当前物模型的编辑器，没有模型库下拉。
              这一屏只保留协议标签：编辑约束写在向导注释里，不占界面。 -->
         <template v-else-if="editing">
             <p class="edit-summary">
-                <el-tag size="small" type="info">{{ driver?.name || protocol?.protocolCode || '—' }}</el-tag>
+                <UiTag size="small" type="info">{{ driver?.name || protocol?.protocolCode || '—' }}</UiTag>
             </p>
             <ThingModelDraft v-if="selectedModel" ref="draftRef" v-model:model-key="draftKey"
                 v-model:document="draftDocument" key-locked />
-            <el-alert v-else :title="t('iotSetup.modelLoadFailed')" type="error" :closable="false" />
+            <UiAlert v-else :title="t('iotSetup.modelLoadFailed')" type="error" :closable="false" />
         </template>
         <template v-else>
-            <el-segmented v-model="mode" :options="modes" class="model-mode" />
+            <UiSegmented v-model="mode" :options="modes" class="model-mode" />
             <template v-if="mode === 'existing'">
-                <el-form label-position="top">
-                    <el-form-item :label="t('iotSetup.model')">
+                <UiForm label-position="top">
+                    <UiFormItem :label="t('iotSetup.model')">
                         <div class="model-picker">
-                            <el-select :model-value="modelId" filterable remote
+                            <UiSelect :model-value="modelId" filterable remote
                                 :remote-method="(query: string) => emit('search', query)"
                                 :placeholder="t('iotSetup.modelPlaceholder')" @update:model-value="selectModel">
-                                <el-option v-for="item in options" :key="item.id" :value="item.id"
+                                <UiOption v-for="item in options" :key="item.id" :value="item.id"
                                     :label="modelLabel(item)">
                                     <span>{{ item.title }} · v{{ item.version }}</span>
-                                    <el-tag v-if="isOutdated(item, latest)" size="small" type="info" class="old-tag">{{
+                                    <UiTag v-if="isOutdated(item, latest)" size="small" type="info" class="old-tag">{{
                                         t('iotModels.old')
-                                        }}</el-tag>
-                                </el-option>
-                            </el-select>
-                            <el-button :icon="Download" :disabled="!selectedModel" @click="exportModel">{{
+                                        }}</UiTag>
+                                </UiOption>
+                            </UiSelect>
+                            <UiButton :icon="'ep:download'" :disabled="!selectedModel" @click="exportModel">{{
                                 t('iotSetup.modelExport')
-                                }}</el-button>
+                                }}</UiButton>
                         </div>
-                    </el-form-item>
-                </el-form>
+                    </UiFormItem>
+                </UiForm>
             </template>
             <template v-else>
                 <ThingModelDraft ref="draftRef" v-model:model-key="draftKey" v-model:document="draftDocument" />
             </template>
         </template>
         <template #footer>
-            <el-button @click="emit('cancel')">{{ t('iotSetup.cancel') }}</el-button>
-            <el-button v-if="!editing && step > 0" @click="back">{{ t('iotSetup.previous') }}</el-button>
-            <el-button type="primary" :loading="saving || publishing" @click="next">{{
+            <UiButton @click="emit('cancel')">{{ t('iotSetup.cancel') }}</UiButton>
+            <UiButton v-if="!editing && step > 0" @click="back">{{ t('iotSetup.previous') }}</UiButton>
+            <UiButton type="primary" :loading="saving || publishing" @click="next">{{
                 t(editing || step === 1 ? 'iotSetup.save' : 'iotSetup.next')
-                }}</el-button>
+                }}</UiButton>
         </template>
-    </el-dialog>
+    </UiDialog>
 </template>
 <script setup lang="ts">
-import { Download } from '@element-plus/icons-vue'
+import { UiDialog, UiSteps, UiStep, UiAlert, UiTag, UiSegmented, UiForm, UiFormItem, UiSelect, UiOption, UiButton } from '@zjarlin/ui-overlay'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ComponentDefinition, DriverDescriptor, ModelDocument } from '../shared/types.ts'
@@ -367,7 +367,7 @@ defineExpose({ saved: () => (saving.value = false), fail: (message: string) => (
 
 <style>
 /* `el-dialog` 默认 teleport 到 body，它内部的 `__header/__body/__footer`
-   由 ElDialog 自己渲染，不带本组件的 scope id —— 写在 `<style scoped>` 里
+   由 UiDialog 自己渲染，不带本组件的 scope id —— 写在 `<style scoped>` 里
    的选择器一条都命中不了（实测 `.el-dialog__body` 的 max-height 仍是 none）。
    所以限高必须落在带类名的**非 scoped** 块里，靠 `.component-wizard-dialog`
    把自己圈住，不去影响别的弹窗。

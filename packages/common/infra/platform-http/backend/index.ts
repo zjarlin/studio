@@ -81,6 +81,48 @@ export {
   type ComposedContextSource,
 } from "./composed-app.ts"
 /**
+ * Spring Web 风格注解：`@Controller` 类 → 一组 Elysia 路由。
+ *
+ * `installControllers(app, controllers)` 把实例注册到 `createRoutePlugin` 建出的
+ * 那个实例上；没有独立路由表，切面、日志、`app.routes` 与手写路由完全同一条链。
+ */
+export {
+  Controller,
+  RestController,
+  RequestMapping,
+  GetMapping,
+  PostMapping,
+  PutMapping,
+  DeleteMapping,
+  PatchMapping,
+  PathVariable,
+  RequestParam,
+  RequestBody,
+  RequestHeader,
+  Request,
+  ResponseStatus,
+  parameterBindingsOf,
+  responseStatusOf,
+  type MappingOptions,
+  type ParameterBinding,
+  type ParameterKind,
+} from "./spring-decorators.ts"
+export {
+  installControllers,
+  type InstalledController,
+} from "./spring-controller.ts"
+export {
+  controllerMetaOf,
+  joinPrefix,
+  mappingsOf,
+  registerController,
+  registerMapping,
+  type ControllerMeta,
+  type MappingHook,
+  type MappingMeta,
+  type PathOrPaths,
+} from "./spring-mapping.ts"
+/**
  * 路由切面与「从流程上下文取登录态」。
  *
  * `createRoutePlugin` 已经自动装上「非匿名路由需要主体」这条切面，所以业务代码**不再**

@@ -7,13 +7,13 @@
         </div>
         <template v-if="!connection">
             <!-- 绑定只在这里做；新建走唯一的「添加连接」入口（接入页头部）。 -->
-            <el-select :model-value="undefined" :aria-label="t('iotAssembly.bindConnection')"
+            <UiSelect :model-value="undefined" :aria-label="t('iotAssembly.bindConnection')"
                 :placeholder="t('iotAssembly.bindConnection')" :disabled="!candidates.length"
                 @update:model-value="emit('bind', $event)">
-                <el-option v-for="item in candidates" :key="item.id" :value="item.id!" :label="item.name" />
-            </el-select>
-            <el-alert v-if="!protocol" type="info" :closable="false" :title="t('iotAssembly.protocolMissing')" />
-            <el-alert v-else-if="!candidates.length" type="info" :closable="false"
+                <UiOption v-for="item in candidates" :key="item.id" :value="item.id!" :label="item.name" />
+            </UiSelect>
+            <UiAlert v-if="!protocol" type="info" :closable="false" :title="t('iotAssembly.protocolMissing')" />
+            <UiAlert v-else-if="!candidates.length" type="info" :closable="false"
                 :title="t('iotAssembly.noReusableConnection')" />
         </template>
         <ConnectionEditor v-else :model-value="connection" :drivers="drivers" protocol-mode="fixed"
@@ -21,6 +21,7 @@
     </section>
 </template>
 <script setup lang="ts">
+import { UiSelect, UiOption, UiAlert } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConnectionEditor from '../connection/ConnectionEditor.vue'

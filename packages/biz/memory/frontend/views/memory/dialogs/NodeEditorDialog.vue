@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiInput, UiSelect, UiOption, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 新建/编辑知识条目。
  *
@@ -9,10 +11,7 @@
 import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { EDITABLE_NODE_KINDS, MemoryService, NODE_KIND_LABELS, type MemoryNode, type NodeKind } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
-
 defineOptions({ name: 'MemoryNodeEditorDialog' })
-
 const props = defineProps<{
   modelValue: boolean
   mode: 'create' | 'edit'
@@ -24,10 +23,8 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   saved: [nodeId: string]
 }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const record = ref<MemoryNode | null>(null)
 const title = ref('')
 const kind = ref<NodeKind>('NOTE')
@@ -38,14 +35,11 @@ const aliases = ref('')
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-
 const dialogTitle = computed(() => props.mode === 'create' ? '新建条目' : '编辑条目')
 const kindOptions = EDITABLE_NODE_KINDS.map((value) => ({ value, label: NODE_KIND_LABELS[value] }))
-
 function splitList(value: string): string[] {
   return value.split(/[,，]/).map((item) => item.trim()).filter((item) => item !== '')
 }
-
 async function load(): Promise<void> {
   error.value = ''
   if (props.mode === 'create') {
@@ -74,11 +68,9 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (open) void load()
 }, { immediate: true })
-
 async function submit(): Promise<void> {
   error.value = ''
   busy.value = true
@@ -109,7 +101,6 @@ async function submit(): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -119,23 +110,23 @@ async function submit(): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex flex-col gap-3">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
-      <el-input v-model="title" placeholder="标题（1 至 160 个字符）" maxlength="160" />
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
+      <UiInput v-model="title" placeholder="标题（1 至 160 个字符）" maxlength="160" />
       <div class="flex gap-3">
-        <el-select v-model="kind" class="!w-160px">
-          <el-option v-for="option in kindOptions" :key="option.value" :label="option.label" :value="option.value" />
-        </el-select>
-        <el-input v-model="url" placeholder="来源地址（可选，http/https）" class="flex-1" />
+        <UiSelect v-model="kind" class="!w-160px">
+          <UiOption v-for="option in kindOptions" :key="option.value" :label="option.label" :value="option.value" />
+        </UiSelect>
+        <UiInput v-model="url" placeholder="来源地址（可选，http/https）" class="flex-1" />
       </div>
-      <el-input v-model="content" type="textarea" :rows="10" placeholder="正文（支持 Markdown）" />
+      <UiInput v-model="content" type="textarea" :rows="10" placeholder="正文（支持 Markdown）" />
       <div class="flex gap-3">
-        <el-input v-model="tags" placeholder="标签（逗号分隔）" />
-        <el-input v-model="aliases" placeholder="别名（逗号分隔）" />
+        <UiInput v-model="tags" placeholder="标签（逗号分隔）" />
+        <UiInput v-model="aliases" placeholder="别名（逗号分隔）" />
       </div>
     </div>
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="busy" :disabled="!canWrite" @click="submit">保存</el-button>
+      <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
+      <UiButton type="primary" :loading="busy" :disabled="!canWrite" @click="submit">保存</UiButton>
     </template>
   </Dialog>
 </template>

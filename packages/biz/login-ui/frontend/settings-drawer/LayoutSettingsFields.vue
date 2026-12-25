@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiRadioGroup, UiRadioButton, UiSwitch } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { MENU_MODES, type MenuMode } from './menuMode'
 import type { LayoutSettingsLabels } from './types'
@@ -101,20 +102,20 @@ const booleanRows = computed<{
       <div class="layout-settings-mode__label">
         <slot name="menu-mode-label">{{ props.labels.menuMode }}</slot>
       </div>
-      <ElRadioGroup
+      <UiRadioGroup
         :model-value="props.menuMode"
         class="settings-menu-mode"
         :aria-label="props.labels.menuMode"
         @update:model-value="updateMenuMode"
       >
-        <ElRadioButton v-for="mode in MENU_MODES" :key="mode" :value="mode">
+        <UiRadioButton v-for="mode in MENU_MODES" :key="mode" :value="mode">
           {{ props.labels.menuModes[mode] }}
-        </ElRadioButton>
-      </ElRadioGroup>
+        </UiRadioButton>
+      </UiRadioGroup>
     </div>
     <label v-for="row in booleanRows" :key="row.key" class="settings-row">
       <span>{{ row.label }}</span>
-      <ElSwitch
+      <UiSwitch
         :model-value="row.value"
         :aria-label="row.label"
         @update:model-value="row.update(Boolean($event))"

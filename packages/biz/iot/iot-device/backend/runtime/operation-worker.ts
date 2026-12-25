@@ -8,13 +8,12 @@
  * 不把「没执行」伪装成成功。
  */
 import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
-import { readingWithEngineering, removeEngineering } from '@zjarlin/plc4x-ts/shared'
+import { removeEngineering } from '@zjarlin/plc4x-ts/shared'
 import { jsonTokenText } from '@zjarlin/json-kit/shared'
+import { readingToSample } from './sample-conversion.ts'
 import type { ActionBinding, AssemblyView, PropertyConfiguration } from '../../shared/assembly.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
-import { readingOfSample } from '@zjarlin/plc4x-ts/shared'
-import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
-import { PlcRuntime } from './plc-runtime.ts'
+import { ClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { RuntimeTelemetryStore, type ClaimedOperation } from './telemetry-store.ts'
 
 export interface OperationWorkerOptions {
@@ -48,10 +47,13 @@ export class OperationWorker {
   constructor(
     private readonly views: AssemblyViewService,
     private readonly store: RuntimeTelemetryStore,
-    private readonly plc: PlcRuntime,
-    private readonly devices: DeviceClientRuntime,
+    private readonly runtime: ClientRuntime,
     private readonly options: OperationWorkerOptions = {},
   ) {}
+
+  private get devices() {
+    return this.runtime.devices
+  }
 
   /** 一轮领单与执行；返回本轮领取的指令数。 */
   async tick(): Promise<number> {
@@ -225,34 +227,16 @@ export class OperationWorker {
     if (point === undefined) throw new Error(`属性 ${key} 不存在或不可写`)
     const connection = this.connectionOf(view, point)
     const raw = rawValue(inputValue, point)
-    if (this.devices.supports(connection)) {
-      const ackAddress = ackAddressOf(point.parameters)
-      if (ackAddress !== undefined) {
-        // 配了回执地址才等设备上送确认；超时只落终态，不自动重试控制现场。
-        const result = await this.devices.writeAndWait(
-          connection,
-          String(point.writeAddress),
-          raw,
-          { ackAddress },
-        )
-        return result.quality === 'OK'
-          ? { state: 'SUCCEEDED' }
-          : { state: 'TIMED_OUT', error: result.error ?? '等待设备回执超时' }
-      }
-      // 未配回执时只能是「Broker 收到」的成功；显式记 warn 便于排查误判。
-      console.warn(`[iot-worker] 点位 ${point.key} 未配置回执主题，发布成功即按成功处理`)
-      await this.devices.write(connection, String(point.writeAddress), raw)
-      return { state: 'SUCCEEDED' }
+    const address = String(point.writeAddress)
+    const ackAddress = ackAddressOf(point.parameters)
+    if (ackAddress !== undefined) {
+      // 配了回执地址才等设备上送确认；超时只落终态，不自动重试控制现场。
+      const result = await this.devices.writeAndWait(connection, address, raw, { ackAddress })
+      return result.quality === 'OK'
+        ? { state: 'SUCCEEDED' }
+        : { state: 'TIMED_OUT', error: result.error ?? '等待设备回执超时' }
     }
-    const tag = this.plc.tagOf(point, connection, 'write')
-    await this.plc.ensure(connection, [tag])
-    const sample = await this.plc.write(connection, tag.id, raw)
-    if (sample.quality !== 'good') {
-      return {
-        state: 'FAILED',
-        error: sample.error === undefined ? `设备返回 ${sample.quality}` : `${sample.error.code}: ${sample.error.message}`,
-      }
-    }
+    await this.devices.write(connection, address, raw)
     return { state: 'SUCCEEDED' }
   }
 
@@ -260,19 +244,10 @@ export class OperationWorker {
     const point = view.configuration.properties.find((item) => item.key === key && Boolean(item.readAddress))
     if (point === undefined) throw new Error(`属性 ${key} 不存在或不可读`)
     const connection = this.connectionOf(view, point)
-    if (this.devices.supports(connection)) {
-      const reading = await this.devices.read(connection, String(point.readAddress))
-      // 订阅型读数与轮询型共用同一份门控（质量非 OK 置空、OK 才换算），见库的
-      // `readingWithEngineering()` —— 不要在这里再写一次三元表达式。
-      const converted = readingWithEngineering(reading, point)
-      return { quality: converted.quality, value: converted.value }
-    }
-    const tag = this.plc.tagOf(point, connection, 'read')
-    await this.plc.ensure(connection, [tag])
-    // 质量码与工程换算走库里的同一份口径（`readingOfSample()`），
-    // 不要在这里再写一次 `quality === 'good' ? applyEngineering(...) : null`。
-    const sample = readingOfSample(await this.plc.read(connection, tag.id), point)
-    return { quality: sample.quality, value: sample.value }
+    // 所有协议读数走同一份门控（质量非 OK 置空、OK 才换算），见库的
+    // `readingWithEngineering()` —— 不要在这里再写一次三元表达式。
+    const converted = readingToSample(point, await this.devices.read(connection, String(point.readAddress)))
+    return { quality: converted.quality, value: converted.value }
   }
 
   private connectionOf(view: AssemblyView, point: PropertyConfiguration) {

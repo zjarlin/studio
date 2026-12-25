@@ -1,15 +1,16 @@
 <template>
     <template v-for="group in rendered" :key="group.scope">
-        <el-form-item :label="groupTitle(group.scope)">
+        <UiFormItem :label="groupTitle(group.scope)">
             <div class="options-grid">
                 <ParameterField v-for="option in group.options" :key="option.name" :option="option"
                     :driver-id="driver?.driverId" :raw="connectionOption(model, option.name) ?? undefined"
                     @change="set(option.name, $event)" />
             </div>
-        </el-form-item>
+        </UiFormItem>
     </template>
 </template>
 <script setup lang="ts">
+import { UiFormItem } from '@zjarlin/ui-overlay'
 /**
  * 连接参数表：**按契约的分块渲染**，页面不再持有「谁显示在哪一块」的清单。
  *

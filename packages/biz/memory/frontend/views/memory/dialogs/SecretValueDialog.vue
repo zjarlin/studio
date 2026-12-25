@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 展示一次性的明文值（凭据明文 / SSH 公钥）。
  *
@@ -8,10 +10,7 @@
 import { ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
-
 defineOptions({ name: 'MemorySecretValueDialog' })
-
 const props = defineProps<{
   modelValue: boolean
   title: string
@@ -21,14 +20,11 @@ const props = defineProps<{
   value: string
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const revealed = ref('')
 const loading = ref(false)
 const error = ref('')
-
 async function load(): Promise<void> {
   error.value = ''
   revealed.value = ''
@@ -45,12 +41,10 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (open) void load()
   else revealed.value = ''
 }, { immediate: true })
-
 async function copy(): Promise<void> {
   if (revealed.value === '') return
   try {
@@ -61,7 +55,6 @@ async function copy(): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -71,13 +64,13 @@ async function copy(): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex flex-col gap-3">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
       <pre class="max-h-50vh overflow-auto whitespace-pre-wrap break-all rounded bg-[var(--el-fill-color-light)] p-3 text-13px">{{ revealed }}</pre>
       <div class="text-12px text-[var(--el-text-color-secondary)]">明文只在本次弹窗内可见，关闭即丢弃，不写入浏览器缓存。</div>
     </div>
     <template #footer>
-      <el-button :disabled="revealed === ''" @click="copy">复制</el-button>
-      <el-button @click="emit('update:modelValue', false)">关闭</el-button>
+      <UiButton :disabled="revealed === ''" @click="copy">复制</UiButton>
+      <UiButton @click="emit('update:modelValue', false)">关闭</UiButton>
     </template>
   </Dialog>
 </template>

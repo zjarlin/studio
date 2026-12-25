@@ -1,29 +1,30 @@
 <!-- 数据字典 Select 选择器：供 form-create 规则里的 dict-select 字段使用 -->
 <template>
-  <el-select v-if="selectType === 'select'" style="width: 100%" v-bind="attrs">
-    <el-option
+  <UiSelect v-if="selectType === 'select'" style="width: 100%" v-bind="attrs">
+    <UiOption
       v-for="(dict, index) in getDictOptions"
       :key="index"
       :label="dict.label"
       :value="dict.value"
     />
-  </el-select>
-  <el-radio-group v-if="selectType === 'radio'" style="width: 100%" v-bind="attrs">
-    <el-radio v-for="(dict, index) in getDictOptions" :key="index" :value="dict.value">
+  </UiSelect>
+  <UiRadioGroup v-if="selectType === 'radio'" style="width: 100%" v-bind="attrs">
+    <UiRadio v-for="(dict, index) in getDictOptions" :key="index" :value="dict.value">
       {{ dict.label }}
-    </el-radio>
-  </el-radio-group>
-  <el-checkbox-group v-if="selectType === 'checkbox'" style="width: 100%" v-bind="attrs">
-    <el-checkbox
+    </UiRadio>
+  </UiRadioGroup>
+  <UiCheckboxGroup v-if="selectType === 'checkbox'" style="width: 100%" v-bind="attrs">
+    <UiCheckbox
       v-for="(dict, index) in getDictOptions"
       :key="index"
       :label="dict.label"
       :value="dict.value"
     />
-  </el-checkbox-group>
+  </UiCheckboxGroup>
 </template>
 
 <script lang="ts" setup>
+import { UiSelect, UiOption, UiRadioGroup, UiRadio, UiCheckboxGroup, UiCheckbox } from '@zjarlin/ui-overlay'
 import { computed, useAttrs } from 'vue'
 import { getBoolDictOptions, getIntDictOptions, getStrDictOptions } from '../../dict-store.ts'
 import type { DictSelectProps } from './types.ts'

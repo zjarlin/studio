@@ -2,7 +2,7 @@
   <aside class="ai-agent-sidebar">
     <div class="ai-agent-sidebar__header">
       <span class="ai-agent-sidebar__title">对话</span>
-      <el-button size="small" type="primary" @click="emit('new')">+ 新对话</el-button>
+      <UiButton size="small" type="primary" @click="emit('new')">+ 新对话</UiButton>
     </div>
     <div class="ai-agent-sidebar__list" @scroll="handleScroll">
       <div
@@ -21,7 +21,7 @@
           </span>
           <span class="ai-agent-sidebar__time">{{ formatTime(conversation) }}</span>
         </button>
-        <el-button
+        <UiButton
           class="ai-agent-sidebar__delete"
           link
           type="danger"
@@ -31,7 +31,7 @@
           @click="emit('delete', conversation)"
         >
           {{ deletingId === conversation.conversationId ? '…' : '删除' }}
-        </el-button>
+        </UiButton>
       </div>
       <p v-if="loading" class="ai-agent-sidebar__loading">加载中…</p>
       <p v-else-if="conversations.length === 0" class="ai-agent-sidebar__empty">暂无聊天记录</p>
@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import { UiButton } from '@zjarlin/ui-overlay'
 import type { Conversation } from './types'
 
 defineProps<{

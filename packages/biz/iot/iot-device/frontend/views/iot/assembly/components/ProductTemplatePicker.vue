@@ -6,33 +6,32 @@
             <span class="hint">{{ t('iotSetup.deviceModelHint') }}</span>
         </div>
         <div class="row">
-            <el-select
+            <UiSelect
                 v-model="config.productId"
                 filterable
                 clearable
                 :placeholder="t('iotSetup.deviceModelPlaceholder')"
                 class="product-select"
             >
-                <el-option
+                <UiOption
                     v-for="product in products"
                     :key="product.id"
                     :value="String(product.id)"
                     :label="product.name"
                 />
-            </el-select>
-            <el-button
+            </UiSelect>
+            <UiButton
                 :disabled="!config.productId"
                 :loading="applying"
-                :icon="MagicStick"
+                :icon="'ep:magic-stick'"
                 @click="applyProduct"
-                >{{ t('iotSetup.applyBillOfMaterials') }}</el-button
+                >{{ t('iotSetup.applyBillOfMaterials') }}</UiButton
             >
         </div>
     </section>
 </template>
 <script setup lang="ts">
-import { MagicStick } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiMessage, UiMessageBox, UiSelect, UiOption, UiButton } from '@zjarlin/ui-overlay'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProductOptionView } from '../../../../../shared/assembly.ts'
@@ -48,7 +47,7 @@ onMounted(async () => {
 async function applyProduct() {
     if (!config.value?.productId) return
     try {
-        await ElMessageBox.confirm(
+        await UiMessageBox.confirm(
             t('iotSetup.applyBillOfMaterialsConfirm'),
             t('iotSetup.applyBillOfMaterials'),
             { type: 'warning' }
@@ -59,7 +58,7 @@ async function applyProduct() {
     applying.value = true
     try {
         await props.context.applyProduct(config.value.productId)
-        ElMessage.success(t('iotSetup.billOfMaterialsApplied'))
+        UiMessage.success(t('iotSetup.billOfMaterialsApplied'))
     } finally {
         applying.value = false
     }

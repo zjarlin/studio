@@ -4,19 +4,19 @@
     <header v-if="!readonly" class="generated-form__header">
       <strong v-if="showTitle">基本信息</strong>
       <div class="generated-form__actions">
-        <el-button
+        <UiButton
           :disabled="!formReady"
           :loading="formLoading"
           type="primary"
           @click="submitForm"
-          >保存基本信息</el-button
+          >保存基本信息</UiButton
         >
-        <el-button :disabled="formLoading || !formReady" @click="resetForm"
-          >重置修改</el-button
+        <UiButton :disabled="formLoading || !formReady" @click="resetForm"
+          >重置修改</UiButton
         >
       </div>
     </header>
-    <el-form
+    <UiForm
       ref="formRef"
       v-loading="formLoading"
       :model="formData"
@@ -32,40 +32,40 @@
         </h3>
         <div class="workspace-form__overview">
           <div class="workspace-form__image">
-            <el-form-item label="产品图片" prop="image">
+            <UiFormItem label="产品图片" prop="image">
               <UploadImg
                 v-model="formData.image"
                 :disabled="readonly || formLoading"
                 width="112px"
                 height="112px"
               />
-            </el-form-item>
+            </UiFormItem>
           </div>
-          <el-descriptions
+          <UiDescriptions
             class="workspace-form__summary"
             :column="summaryColumns"
             border
           >
-            <el-descriptions-item
+            <UiDescriptionsItem
               label="产品名称"
               label-class-name="workspace-form__label--required"
-              ><el-form-item prop="name"
-                ><el-input
+              ><UiFormItem prop="name"
+                ><UiInput
                   aria-label="产品名称"
                   v-model="formData.name"
-                  placeholder="请输入产品名称" /></el-form-item
-            ></el-descriptions-item>
-            <el-descriptions-item label="产品标识"
-              ><el-form-item prop="productKey"
-                ><el-input
+                  placeholder="请输入产品名称" /></UiFormItem
+            ></UiDescriptionsItem>
+            <UiDescriptionsItem label="产品标识"
+              ><UiFormItem prop="productKey"
+                ><UiInput
                   aria-label="产品标识"
                   :model-value="formData.productKey"
                   readonly
-                  placeholder="填写产品名称后自动生成，保存后不可修改" /></el-form-item
-            ></el-descriptions-item>
-            <el-descriptions-item label="产品分类"
-              ><el-form-item prop="categoryId"
-                ><el-tree-select
+                  placeholder="填写产品名称后自动生成，保存后不可修改" /></UiFormItem
+            ></UiDescriptionsItem>
+            <UiDescriptionsItem label="产品分类"
+              ><UiFormItem prop="categoryId"
+                ><UiTreeSelect
                   aria-label="产品分类"
                   v-model="formData.categoryId"
                   :data="categoryOptions"
@@ -76,50 +76,51 @@
                   filterable
                   clearable
                   node-key="id"
-                  placeholder="不分类（可选）" /></el-form-item
-            ></el-descriptions-item>
-          </el-descriptions>
+                  placeholder="不分类（可选）" /></UiFormItem
+            ></UiDescriptionsItem>
+          </UiDescriptions>
         </div>
         <h3
           class="workspace-form__section-title m-0 mt-5 mb-2 text-[14px] text-strong"
         >
           选填信息
         </h3>
-        <el-descriptions
+        <UiDescriptions
           class="workspace-form__summary"
           :column="summaryColumns"
           border
         >
-          <el-descriptions-item label="产品型号"
-            ><el-form-item prop="model"
-              ><el-input
+          <UiDescriptionsItem label="产品型号"
+            ><UiFormItem prop="model"
+              ><UiInput
                 aria-label="产品型号"
                 v-model="formData.model"
-                placeholder="请输入产品型号" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="描述" :span="wideSpan"
-            ><el-form-item prop="description"
-              ><el-input
+                placeholder="请输入产品型号" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="描述" :span="wideSpan"
+            ><UiFormItem prop="description"
+              ><UiInput
                 v-model="formData.description"
                 :rows="3"
                 placeholder="请输入描述"
-                type="textarea" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="备注" :span="wideSpan"
-            ><el-form-item prop="remark"
-              ><el-input
+                type="textarea" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="备注" :span="wideSpan"
+            ><UiFormItem prop="remark"
+              ><UiInput
                 v-model="formData.remark"
                 :rows="3"
                 placeholder="请输入备注"
-                type="textarea" /></el-form-item
-          ></el-descriptions-item>
-        </el-descriptions>
+                type="textarea" /></UiFormItem
+          ></UiDescriptionsItem>
+        </UiDescriptions>
       </div>
-    </el-form>
+    </UiForm>
   </section>
 </template>
-
 <script setup lang="ts">
+import { UiButton, UiForm, UiFormItem, UiDescriptions, UiDescriptionsItem, UiInput, UiTreeSelect } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { ref, reactive, computed, watch, nextTick } from "vue";
 import { useMessage } from "@zjarlin/ui-ports/host";
 import { useI18n } from "@zjarlin/i18n/host";
@@ -135,9 +136,7 @@ import {
   type RelationOption,
   type TreeNode,
 } from "../../../../../shared/index.ts";
-
 defineOptions({ name: "IotProductForm" });
-
 const emit = defineEmits<{
   success: [id: EntityId | undefined];
 }>();
@@ -165,9 +164,7 @@ const formData = ref(initialFormData());
 const formRules = reactive({
   name: [{ required: true, message: "产品名称不能为空", trigger: "blur" }],
 });
-
 const categoryOptions = ref<TreeNode[]>([]);
-
 const categoryOptionsProps = { children: "children", label: "name" };
 /**
  * 分类选择器的过滤谓词。
@@ -179,12 +176,10 @@ const categoryOptionsProps = { children: "children", label: "name" };
 const filterCategoryIdTreeNode = (value: string, data: RelationOption) => {
   return !value || String(data.name ?? "").includes(value);
 };
-
 const loadRelationOptions = async () => {
   if (!service) return;
   categoryOptions.value = await service.getIotProductCategoryTree();
 };
-
 /**
  * 产品标识由产品名称派生（中文转拼音），**保存后不再变化**。
  *
@@ -196,14 +191,11 @@ const syncProductKey = () => {
   if (formType.value !== "create") return;
   formData.value.productKey = identifierFromName(formData.value.name);
 };
-
 watch(() => formData.value.name, syncProductKey, { flush: "sync" });
-
 const resetIdentifiers = () => {
   if (formType.value === "create")
     formData.value.productKey = identifierFromName(formData.value.name);
 };
-
 const props = withDefaults(
   defineProps<{ readonly?: boolean; record?: object; showTitle?: boolean }>(),
   { readonly: false, showTitle: true },
@@ -236,7 +228,6 @@ const beforeLeave = async (): Promise<boolean> => {
 const resetForm = async () => {
   if (await beforeLeave()) await open(formType.value, editingId.value);
 };
-
 const open = async (
   type: "create" | "update",
   id?: EntityId,
@@ -248,13 +239,11 @@ const open = async (
   formLoading.value = true;
   formType.value = type;
   editingId.value = id;
-
   dialogTitle.value = type === "create" ? "新增产品" : "修改产品";
   formData.value = { ...initialFormData(), ...defaults };
   dialogVisible.value = true;
   try {
     await loadRelationOptions();
-
     if (id !== undefined) {
       formData.value = {
         ...initialFormData(),
@@ -263,7 +252,6 @@ const open = async (
       if (formData.value.categoryId == null)
         formData.value.categoryId = formData.value.category?.id;
     }
-
     formReady.value = true;
   } finally {
     resetIdentifiers();
@@ -274,12 +262,10 @@ const open = async (
   }
 };
 defineExpose({ open, beforeLeave });
-
 const submitForm = async () => {
   if (!service) return;
   if (formLoading.value) return;
   if (props.readonly || !formReady.value) return;
-
   const valid = await formRef.value?.validate().catch(() => false);
   if (!valid) {
     await nextTick();
@@ -316,7 +302,6 @@ const submitForm = async () => {
   const input = Object.fromEntries(
     inputFields.map((key) => [key, formData.value[key]]),
   );
-
   formLoading.value = true;
   try {
     let savedId: EntityId | undefined;

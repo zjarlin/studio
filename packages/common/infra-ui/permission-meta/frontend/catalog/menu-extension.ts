@@ -36,6 +36,7 @@ import type {
 import { metaBoolean, metaFields, validateMetaFields } from './meta-fields.ts'
 import { readDefineOptions } from './define-options.ts'
 import { slugSegment } from './pinyin-slug.ts'
+import { UiButton, UiDropdown } from '@zjarlin/ui-overlay'
 
 /** 自动采集的按钮：名字来自文案，不占用 v-meta。 */
 interface AutoButton {
@@ -122,7 +123,7 @@ interface ScanState {
 interface OrphanCandidate {
   path: string
   relativePath: string
-  /** 已格式化的权限码清单，例如 `infra:job:export（<el-button> @65）`。 */
+  /** 已格式化的权限码清单，例如 `infra:job:export（<UiButton> @65）`。 */
   codes: string[]
 }
 
@@ -223,7 +224,7 @@ function collectFile(file: CatalogSourceFile, context: CatalogContext, state: Sc
   // 按钮采集要看同一份结论：`button: false` 关掉自动采集（手写 v-meta 的按钮照采）。
   const pageFields = page.fields
 
-  // 组件上的 v-meta 若只包了一个按钮（`<el-dropdown v-meta="{ name: '更多操作' }">`），
+  // 组件上的 v-meta 若只包了一个按钮（`<UiDropdown v-meta="{ name: '更多操作' }">`），
   // 它就是那个按钮的命名层：并成一行，不另出一个权限项。
   const wrapper = wrapperMerges(ast, pageRecord.hit.node)
   for (const rec of marked) {
@@ -284,7 +285,7 @@ function collectFile(file: CatalogSourceFile, context: CatalogContext, state: Sc
   return raws
 }
 
-/** 包装组件并进按钮的那一层字段（`<el-dropdown v-meta="{ name: '更多操作' }">`）。 */
+/** 包装组件并进按钮的那一层字段（`<UiDropdown v-meta="{ name: '更多操作' }">`）。 */
 interface WrapperMerge {
   fields: Record<string, string>
   explicitId: string | undefined
@@ -366,7 +367,7 @@ function buttonRaws(
   startOrder = 0,
   /** 只收手写 `v-meta` 的按钮（页面写了 `button: false`）。 */
   explicitOnly = false,
-  /** 包装组件下放的命名（`<el-dropdown v-meta>` 只包一个按钮时并成一行）。 */
+  /** 包装组件下放的命名（`<UiDropdown v-meta>` 只包一个按钮时并成一行）。 */
   merges: ReadonlyMap<AstNode, WrapperMerge> = new Map(),
 ): RawNode[] {
   const hits: { node: AstNode; order: number; inherited: string }[] = []
@@ -424,7 +425,7 @@ function buttonRaws(
     if (explicitOnly && !declared) continue
     if (text === '' && override.fields.name === undefined) {
       context.log(
-        `[permission-meta] ${file.relativePath}:${lineOf(hit.node)}: el-button 没有静态文案` +
+        `[permission-meta] ${file.relativePath}:${lineOf(hit.node)}: UiButton 没有静态文案` +
           `${dynamic ? '（文案是插值表达式）' : '（只有图标）'}，未采集；` +
           `需要权限项请显式写 v-meta="{ parentName: '…', name: '…' }"`,
       )
@@ -478,7 +479,7 @@ function buttonOverride(
   const where = `${file.relativePath}:${lineOf(node)}`
   if (hit.issues.length > 0) throw new Error(`${where}: ${hit.issues.join(', ')}`)
   if (hit.fields.page !== undefined || hit.fields.directory !== undefined) {
-    throw new Error(`${where}: el-button 上的 v-meta 只用来覆盖按钮字段，不能声明 page / directory（它本身已经是按钮）`)
+    throw new Error(`${where}: UiButton 上的 v-meta 只用来覆盖按钮字段，不能声明 page / directory（它本身已经是按钮）`)
   }
   return { fields: hit.fields, explicitId: hit.explicitId }
 }
@@ -1460,10 +1461,10 @@ function trimSlash(value: string): string {
 // 模板读取
 // ---------------------------------------------------------------------------
 
-/** `el-button` / `ElButton`（含 el-button-group 里的那些）。 */
+/** `el-button` / `UiButton`（含 el-button-group 里的那些）。 */
 function isButtonTag(node: AstNode): boolean {
   const tag = (node.tag ?? '').replace(/[-_]/g, '').toLowerCase()
-  return tag === 'elbutton'
+  return tag === 'elbutton' || tag === 'uibutton'
 }
 
 /** 子树里的按钮数量：包装组件上的权限码只有在「唯一按钮」时才敢下放。 */

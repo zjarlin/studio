@@ -4,15 +4,14 @@
             <!-- 左：数据表 + 列 -->
             <aside class="wb__side">
                 <div class="wb__side-head">
-                    <el-input v-model="tableFilter" :placeholder="t('filterTables')" size="small" clearable />
-                    <el-button size="small" :loading="loadingTables" :disabled="!canRead" @click="loadTables">
+                    <UiInput v-model="tableFilter" :placeholder="t('filterTables')" size="small" clearable />
+                    <UiButton size="small" :loading="loadingTables" :disabled="!canRead" @click="loadTables">
                         {{ t('refreshTables') }}
-                    </el-button>
+                    </UiButton>
                 </div>
-
                 <div v-loading="loadingTables" class="wb__side-body">
-                    <el-empty v-if="!canRead" :description="t('tablesDenied')" :image-size="60" />
-                    <el-empty v-else-if="tables.length === 0 && !loadingTables"
+                    <UiEmpty v-if="!canRead" :description="t('tablesDenied')" :image-size="60" />
+                    <UiEmpty v-else-if="tables.length === 0 && !loadingTables"
                         :description="tablesError || t('tablesEmpty')" :image-size="60" />
                     <template v-else>
                         <ul class="wb__tables">
@@ -22,34 +21,33 @@
                                 <span class="wb__table-name">{{ entry.table }}</span>
                                 <!-- 主键名可以很长（`device_node_id` / `installed_rank`），而左栏只有
                                      320px；tooltip 兜住被截断的全文，否则用户只能看见半个名字。 -->
-                                <el-tooltip v-if="entry.primaryKey" :content="entry.primaryKey"
+                                <UiTooltip v-if="entry.primaryKey" :content="entry.primaryKey"
                                     placement="top" :show-after="400">
-                                    <el-tag size="small" type="info" class="wb__table-key">
+                                    <UiTag size="small" type="info" class="wb__table-key">
                                         {{ entry.primaryKey }}
-                                    </el-tag>
-                                </el-tooltip>
+                                    </UiTag>
+                                </UiTooltip>
                                 <span class="wb__table-count">{{ entry.columnCount }}</span>
                             </li>
                         </ul>
                     </template>
-
                     <div v-if="activeTable" class="wb__columns">
                         <div class="wb__columns-head">
                             <!-- 表名可以很长（`iot_aggregate_collection_state`），左栏只有 320px：
                                  标题单列让位给按钮，超长用省略号 + tooltip，不折行。折行会把
                                  「列 · 表名」挤成两行，看起来像另一个区块（实测截图）。 -->
-                            <el-tooltip :content="activeTable" placement="top" :show-after="400">
+                            <UiTooltip :content="activeTable" placement="top" :show-after="400">
                                 <span class="wb__section-title wb__columns-title">
                                     {{ t('panelColumns') }} · {{ activeTable }}
                                 </span>
-                            </el-tooltip>
-                            <el-button link size="small" type="primary" class="wb__columns-action"
+                            </UiTooltip>
+                            <UiButton link size="small" type="primary" class="wb__columns-action"
                                 @click="insertTableName(activeTable)">
                                 {{ t('insertTableName') }}
-                            </el-button>
+                            </UiButton>
                         </div>
-                        <el-table :data="columns" size="small" :empty-text="t('loadFailed')" max-height="320">
-                            <el-table-column :label="t('columnName')" prop="name" min-width="110">
+                        <UiTable :data="columns" size="small" :empty-text="t('loadFailed')" max-height="320">
+                            <UiTableColumn :label="t('columnName')" prop="name" min-width="110">
                                 <template #default="{ row }">
                                     <!-- 长列名（`configuration_revision`）在 110px 的列宽里必须
                                          出省略号：`el-table` 的 `text-overflow` 只作用于**直接**
@@ -60,42 +58,41 @@
                                         <span class="wb__col-text">{{ row.name }}</span>
                                     </span>
                                 </template>
-                            </el-table-column>
-                            <el-table-column :label="t('columnType')" prop="dataType" min-width="90" />
-                            <el-table-column :label="t('columnNullable')" width="64" align="center">
+                            </UiTableColumn>
+                            <UiTableColumn :label="t('columnType')" prop="dataType" min-width="90" />
+                            <UiTableColumn :label="t('columnNullable')" width="64" align="center">
                                 <template #default="{ row }">{{ row.nullable ? t('yes') : t('no') }}</template>
-                            </el-table-column>
-                            <el-table-column :label="t('columnDefault')" min-width="90">
+                            </UiTableColumn>
+                            <UiTableColumn :label="t('columnDefault')" min-width="90">
                                 <template #default="{ row }">
                                     <span v-if="row.default === null" class="wb__muted">—</span>
                                     <span v-else class="wb__mono">{{ row.default }}</span>
                                 </template>
-                            </el-table-column>
-                        </el-table>
+                            </UiTableColumn>
+                        </UiTable>
                     </div>
                 </div>
             </aside>
-
             <!-- 右：编辑器 + 结果 -->
             <section class="wb__main">
                 <div class="wb__toolbar">
-                    <el-button type="primary" :loading="running" :disabled="!canRead" @click="submit">
+                    <UiButton type="primary" :loading="running" :disabled="!canRead" @click="submit">
                         {{ running ? t('running') : t('run') }}
-                    </el-button>
-                    <el-button :disabled="running" @click="clearEditor">{{ t('clear') }}</el-button>
-                    <el-popover placement="bottom-start" :width="420" trigger="click" :visible="historyOpen"
+                    </UiButton>
+                    <UiButton :disabled="running" @click="clearEditor">{{ t('clear') }}</UiButton>
+                    <UiPopover placement="bottom-start" :width="420" trigger="click" :visible="historyOpen"
                         @update:visible="historyOpen = $event">
                         <template #reference>
-                            <el-button :disabled="history.length === 0">{{ t('history') }}</el-button>
+                            <UiButton :disabled="history.length === 0">{{ t('history') }}</UiButton>
                         </template>
                         <div class="wb__history">
                             <div class="wb__history-head">
                                 <span class="wb__section-title">{{ t('history') }}</span>
-                                <el-button link size="small" type="danger" @click="clearHistory">
+                                <UiButton link size="small" type="danger" @click="clearHistory">
                                     {{ t('historyClear') }}
-                                </el-button>
+                                </UiButton>
                             </div>
-                            <el-empty v-if="history.length === 0" :description="t('historyEmpty')"
+                            <UiEmpty v-if="history.length === 0" :description="t('historyEmpty')"
                                 :image-size="48" />
                             <ul v-else class="wb__history-list">
                                 <li v-for="(entry, index) in history" :key="index" class="wb__history-item"
@@ -104,66 +101,58 @@
                                 </li>
                             </ul>
                         </div>
-                    </el-popover>
-
+                    </UiPopover>
                     <span class="wb__spacer" />
-
-                    <el-tooltip :content="t('limitHint', { max: bounds.maxLimit, default: bounds.defaultLimit })"
+                    <UiTooltip :content="t('limitHint', { max: bounds.maxLimit, default: bounds.defaultLimit })"
                         placement="bottom">
                         <div class="wb__limit">
                             <span class="wb__muted">{{ t('limitLabel') }}</span>
-                            <el-input v-model="limitText" size="small" class="wb__limit-input"
+                            <UiInput v-model="limitText" size="small" class="wb__limit-input"
                                 :class="{ 'is-error': !limitState.valid }" />
                         </div>
-                    </el-tooltip>
-
-                    <el-tag size="small" :type="canDdl ? 'danger' : canWrite ? 'warning' : 'success'">
+                    </UiTooltip>
+                    <UiTag size="small" :type="canDdl ? 'danger' : canWrite ? 'warning' : 'success'">
                         {{ canDdl ? t('ddlAllowed') : canWrite ? t('writeAllowed') : t('readOnly') }}
-                    </el-tag>
-                    <el-tag v-if="health" size="small" type="info">{{ health.dialect }}</el-tag>
+                    </UiTag>
+                    <UiTag v-if="health" size="small" type="info">{{ health.dialect }}</UiTag>
                 </div>
-
                 <div v-if="!canRead" class="wb__gate">
-                    <el-alert :title="t('noPermission')" type="warning" :closable="false" show-icon>
+                    <UiAlert :title="t('noPermission')" type="warning" :closable="false" show-icon>
                         <p class="wb__gate-hint">{{ t('noPermissionHint') }}</p>
-                    </el-alert>
+                    </UiAlert>
                 </div>
-
                 <div ref="editorHost" class="wb__editor" :class="{ 'wb__editor--plain': !editorReady }">
                     <div v-if="!editorReady && !editorError" class="wb__editor-fallback">
-                        <el-input v-model="sqlText" type="textarea" :rows="8"
+                        <UiInput v-model="sqlText" type="textarea" :rows="8"
                             :placeholder="t('editorPlaceholder')" class="wb__textarea" />
                     </div>
-                    <el-alert v-else-if="editorError" :title="t('editorLoadFailed', { reason: editorError })"
+                    <UiAlert v-else-if="editorError" :title="t('editorLoadFailed', { reason: editorError })"
                         type="info" :closable="false" class="wb__editor-error" />
                 </div>
-
                 <div class="wb__result">
                     <div class="wb__result-head">
                         <span class="wb__section-title">{{ t('result') }}</span>
                         <template v-if="result">
-                            <el-tag size="small" type="info">{{ t('resultColumns', { count: result.columns.length }) }}</el-tag>
-                            <el-tag size="small" type="info">{{ t('resultRows', { rowCount: result.rowCount }) }}</el-tag>
-                            <el-tag v-if="result.affectedRows > 0 && result.columns.length === 0" size="small" type="warning">
+                            <UiTag size="small" type="info">{{ t('resultColumns', { count: result.columns.length }) }}</UiTag>
+                            <UiTag size="small" type="info">{{ t('resultRows', { rowCount: result.rowCount }) }}</UiTag>
+                            <UiTag v-if="result.affectedRows > 0 && result.columns.length === 0" size="small" type="warning">
                                 {{ t('resultAffected', { affected: result.affectedRows }) }}
-                            </el-tag>
-                            <el-tag size="small">{{ t('resultElapsed', { elapsed: result.elapsedMs }) }}</el-tag>
-                            <el-tag v-if="result.truncated" size="small" type="warning">
+                            </UiTag>
+                            <UiTag size="small">{{ t('resultElapsed', { elapsed: result.elapsedMs }) }}</UiTag>
+                            <UiTag v-if="result.truncated" size="small" type="warning">
                                 {{ t('resultTruncated', { limit: result.rows.length }) }}
-                            </el-tag>
+                            </UiTag>
                         </template>
                         <span class="wb__spacer" />
-                        <el-button v-if="result?.executedSql" link size="small" @click="executedOpen = !executedOpen">
+                        <UiButton v-if="result?.executedSql" link size="small" @click="executedOpen = !executedOpen">
                             {{ t('executedSql') }}
-                        </el-button>
+                        </UiButton>
                     </div>
-
-                    <el-collapse-transition>
+                    <UiCollapseTransition>
                         <pre v-show="executedOpen && result?.executedSql" class="wb__executed">{{ result?.executedSql }}</pre>
-                    </el-collapse-transition>
-
+                    </UiCollapseTransition>
                     <!--
-                        失败面板：**不复用** el-alert 的 title 走 ElNotification。
+                        失败面板：**不复用** el-alert 的 title 走 useNotification()。
                         判据拒绝的 hint 是唯一能解释「为什么不让跑」的东西，驱动错误的原文是
                         唯一能拿去搜的东西 —— 两者都必须留在页面上，不能只弹一下就消失。
                     -->
@@ -181,36 +170,34 @@
                             <pre class="wb__failure-hint">{{ result.failure.hint }}</pre>
                         </template>
                     </div>
-
-                    <el-alert v-if="duplicatedColumns.length > 0" :title="t('duplicateAliasTitle')"
+                    <UiAlert v-if="duplicatedColumns.length > 0" :title="t('duplicateAliasTitle')"
                         :description="t('duplicateAliasNotice')" type="warning" :closable="false" show-icon
                         class="wb__notice" />
-
                     <div v-for="notice in result?.notices ?? []" :key="notice" class="wb__notice-text">
                         · {{ notice }}
                     </div>
-
                     <div v-if="result && !result.failure" class="wb__grid">
-                        <el-table v-if="result.columns.length > 0" :data="gridRows" size="small" border
+                        <UiTable v-if="result.columns.length > 0" :data="gridRows" size="small" border
                             :max-height="360" class="wb__grid-table">
-                            <el-table-column v-for="(name, index) in result.columns" :key="index"
+                            <UiTableColumn v-for="(name, index) in result.columns" :key="index"
                                 :label="name" :prop="String(index)" min-width="120" show-overflow-tooltip>
                                 <template #default="{ row }">
                                     <span v-if="row[String(index)] === null" class="wb__null">{{ t('nullValue') }}</span>
                                     <span v-else>{{ row[String(index)] }}</span>
                                 </template>
-                            </el-table-column>
-                        </el-table>
-                        <el-empty v-else-if="!result.failure" :description="t('resultEmpty')" :image-size="60" />
+                            </UiTableColumn>
+                        </UiTable>
+                        <UiEmpty v-else-if="!result.failure" :description="t('resultEmpty')" :image-size="60" />
                     </div>
-                    <el-empty v-else-if="!result" :description="t('resultEmpty')" :image-size="60" />
+                    <UiEmpty v-else-if="!result" :description="t('resultEmpty')" :image-size="60" />
                 </div>
             </section>
         </div>
     </ContentWrap>
 </template>
-
 <script setup lang="ts">
+import { UiInput, UiButton, UiEmpty, UiTooltip, UiTag, UiTable, UiTableColumn, UiAlert, UiCollapseTransition, UiPopover } from '@zjarlin/ui-overlay'
+import { useNotification } from '@zjarlin/ui-ports/host/message'
 import ContentWrap from '@zjarlin/ui-compose/content-wrap'
 import { useCache } from '@zjarlin/ui-ports/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
@@ -226,7 +213,6 @@ import {
 import { duplicateColumnsOf, limitInputOf, pruneHistory, quoteIdentifierSafely } from '../../../../shared/workbench.ts'
 import { messages } from '../../../messages.ts'
 import { createSqlEditor, type SqlEditor } from '../../../sql-editor.ts'
-
 /**
  * SQL 工作台：左树（表 / 列）、右上编辑器、右下结果。
  *
@@ -240,52 +226,43 @@ import { createSqlEditor, type SqlEditor } from '../../../sql-editor.ts'
  *    不弹完就消失 —— 那两句是用户唯一能据以修改的东西。
  */
 defineOptions({ name: 'InfraSqlWorkbench' })
-
 const { t } = useI18n({ useScope: 'local', messages })
 // 页面只认契约 token，不认识 URL 也不认识传输层（HTTP 实现在 shared/api.ts）。
 const workbench = useService(SqlWorkbenchService)
 const { wsCache } = useCache()
-
 /** 历史与行数上限都在页面缓存里：刷新不丢，换账号也不串（键里有 appId）。 */
 const HISTORY_KEY = 'dbx:sql-history'
 const LIMIT_KEY = 'dbx:sql-limit'
 /** 历史只留最近的这些条：再长也只是滚动负担，而工作台的「历史」是「刚才那条」。 */
 const HISTORY_CAP = 30
-
 const health = ref<SqlWorkbenchHealth>()
 /** 服务端上界与默认值；`health` 没回来之前用一对保守值，避免工具栏跳动。 */
 const bounds = ref({ defaultLimit: 200, maxLimit: 5000 })
 const canRead = ref(false)
 const canWrite = ref(false)
 const canDdl = ref(false)
-
 const tables = ref<readonly SqlTableSummary[]>([])
 const tableFilter = ref('')
 const loadingTables = ref(false)
 const tablesError = ref('')
 const activeTable = ref('')
 const columns = ref<readonly SqlColumnSummary[]>([])
-
 const sqlText = ref('')
 const limitText = ref('')
 const running = ref(false)
 const result = ref<SqlQueryResult>()
 const executedOpen = ref(false)
-
 // 历史记录的形状**内联**写在这里，不另立 `type`：`.vue` 里不许有模块级类型/模型
 // （`frontend-architecture-check` 规则 A），而它也不是协议 —— 只有本页用。
 const history = ref<readonly { readonly sql: string; readonly at: number }[]>([])
 const historyOpen = ref(false)
-
 const editorHost = ref<HTMLDivElement>()
 const editorReady = ref(false)
 const editorError = ref('')
 let editor: SqlEditor | undefined
-
 const visibleTables = ref<readonly SqlTableSummary[]>([])
 const limitState = ref<{ valid: boolean; clamped: boolean }>({ valid: true, clamped: false })
 const duplicatedColumns = ref<readonly string[]>([])
-
 /**
  * 结果行 → `el-table` 的行。
  *
@@ -294,13 +271,11 @@ const duplicatedColumns = ref<readonly string[]>([])
  * 值不会错位，重名列只是显示同一个值（这一点由上面的提示说明）。
  */
 const gridRows = ref<readonly Record<string, unknown>[]>([])
-
 const syncLimit = () => {
     const state = limitInputOf(limitText.value, bounds.value)
     limitState.value = { valid: state.valid, clamped: state.clamped }
     return state.limit
 }
-
 const loadTables = async () => {
     if (!canRead.value) return
     loadingTables.value = true
@@ -316,14 +291,12 @@ const loadTables = async () => {
         loadingTables.value = false
     }
 }
-
 const applyFilter = () => {
     const keyword = tableFilter.value.trim().toLowerCase()
     visibleTables.value = keyword.length === 0
         ? tables.value
         : tables.value.filter((entry) => entry.table.toLowerCase().includes(keyword))
 }
-
 const openTable = async (table: string) => {
     activeTable.value = table
     try {
@@ -332,36 +305,29 @@ const openTable = async (table: string) => {
         columns.value = []
     }
 }
-
 const insertTableName = (table: string) => {
     // 引号无条件加：表名可能带空格、中文或保留字，裸拼进 SQL 会语法错。
     const quoted = quoteIdentifierSafely(table)
     setEditorText(sqlText.value.trim().length === 0 ? `select * from ${quoted}` : `${sqlText.value.trimEnd()} ${quoted} `)
 }
-
 const setEditorText = (text: string) => {
     sqlText.value = text
     editor?.setValue(text)
 }
-
 const clearEditor = () => setEditorText('')
-
 const loadHistory = (entry: { sql: string }) => {
     setEditorText(entry.sql)
     historyOpen.value = false
     editor?.focus()
 }
-
 const clearHistory = () => {
     history.value = []
     wsCache.set(HISTORY_KEY, [])
 }
-
 const rememberHistory = (sql: string) => {
     history.value = pruneHistory([{ sql, at: Date.now() }, ...history.value], HISTORY_CAP)
     wsCache.set(HISTORY_KEY, history.value)
 }
-
 const submit = async () => {
     const sql = editor?.value() ?? sqlText.value
     if (sql.trim().length === 0 || running.value) return
@@ -398,14 +364,12 @@ const submit = async () => {
         editor?.focus()
     }
 }
-
 watch(tableFilter, applyFilter)
 watch(limitText, () => {
     syncLimit()
     // 上限是「用户偏好」，跟历史一起留在缓存里；写坏了也存，下次打开时提示仍然在。
     wsCache.set(LIMIT_KEY, limitText.value)
 })
-
 onMounted(async () => {
     const storedLimit = wsCache.get<string>(LIMIT_KEY)
     if (typeof storedLimit === 'string') limitText.value = storedLimit
@@ -414,7 +378,6 @@ onMounted(async () => {
         history.value = storedHistory.filter((entry) => typeof entry?.sql === 'string')
     }
     syncLimit()
-
     try {
         const snapshot = await workbench.health()
         health.value = snapshot
@@ -428,7 +391,6 @@ onMounted(async () => {
         return
     }
     await loadTables()
-
     try {
         if (!editorHost.value) return
         editor = await createSqlEditor(editorHost.value, {
@@ -446,13 +408,11 @@ onMounted(async () => {
         editorError.value = failure instanceof Error ? failure.message : String(failure)
     }
 })
-
 onBeforeUnmount(() => {
     editor?.dispose()
     editor = undefined
 })
 </script>
-
 <style scoped>
 /* 高度跟着宿主布局变量走，不写死像素（与 `DeviceWorkspace` 的 `.assets-layout` 同一条
    判据）。写 `min-height: 620px` 的后果是这一页**比视口高**：152 张表把它撑到 4400px，
@@ -465,7 +425,6 @@ onBeforeUnmount(() => {
     height: calc(100vh - var(--top-tool-height) - var(--tags-view-height) - var(--app-content-padding) - var(--app-content-padding));
     min-height: 420px;
 }
-
 .wb__side {
     width: 320px;
     flex: 0 0 320px;
@@ -475,14 +434,12 @@ onBeforeUnmount(() => {
     padding-right: 12px;
     min-height: 0;
 }
-
 .wb__side-head {
     display: flex;
     gap: 8px;
     align-items: center;
     margin-bottom: 8px;
 }
-
 /* 表清单与列区各自滚动，不再共用一个 `overflow: auto`。
    曾经这里是单个滚动容器：152 张表把「列」那张表顶到很远的下方，点选一张表
    之后**可视区里什么都没变**（2026-12-02 实测截图，要一路滚到底才看得到列）。
@@ -495,7 +452,6 @@ onBeforeUnmount(() => {
     flex-direction: column;
     overflow: hidden;
 }
-
 .wb__tables {
     list-style: none;
     margin: 0;
@@ -505,7 +461,6 @@ onBeforeUnmount(() => {
     min-height: 0;
     overflow: auto;
 }
-
 .wb__table {
     display: flex;
     align-items: center;
@@ -515,16 +470,13 @@ onBeforeUnmount(() => {
     cursor: pointer;
     font-size: 13px;
 }
-
 .wb__table:hover {
     background: var(--el-fill-color-light);
 }
-
 .wb__table--active {
     background: var(--el-color-primary-light-9);
     color: var(--el-color-primary);
 }
-
 /* 三个子项都是 flex item，而 flex item 的自动最小尺寸是 **min-content**：
    `max-width: 80px` 会输给那条隐式的 `min-width: auto`，于是长主键名
    （`device_node_id` / `installed_rank`）把整行撑破、溢出到右侧编辑器上
@@ -536,7 +488,6 @@ onBeforeUnmount(() => {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .wb__table-key {
     flex: 0 1 auto;
     min-width: 0;
@@ -544,7 +495,6 @@ onBeforeUnmount(() => {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
 /* 夹住 `el-tag` 根元素还不够：里面那个 `__content` 是 `nowrap` 的行内块，
    宽度不受外层 `max-width` 约束，文字会继续画到边界之外。 */
 .wb__table-key :deep(.el-tag__content) {
@@ -552,13 +502,11 @@ onBeforeUnmount(() => {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .wb__table-count {
     flex: 0 0 auto;
     color: var(--el-text-color-placeholder);
     font-size: 12px;
 }
-
 .wb__columns {
     flex: 0 0 auto;
     /* 列多的时候（29 列）这一段自己滚，不去挤表清单；也没必要占满半屏。 */
@@ -568,7 +516,6 @@ onBeforeUnmount(() => {
     border-top: 1px solid var(--el-border-color-lighter);
     padding-top: 8px;
 }
-
 .wb__columns-head,
 .wb__result-head,
 .wb__history-head {
@@ -577,26 +524,22 @@ onBeforeUnmount(() => {
     gap: 8px;
     margin-bottom: 6px;
 }
-
 .wb__section-title {
     font-weight: 600;
     font-size: 13px;
 }
-
 .wb__col-name {
     display: flex;
     align-items: center;
     gap: 4px;
     min-width: 0;
 }
-
 .wb__col-text {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 /* 列区标题与「把表名插进 SQL」抢同一行：标题先让位（省略号），按钮不缩。
    `el-tooltip` 会在中间插一层 wrapper，`flex` 写在 span 上不生效 —— 那一层也得是
    flex item，否则标题按 min-content 占宽，按钮被挤到下一行（实测截图）。 */
@@ -606,7 +549,6 @@ onBeforeUnmount(() => {
     display: block;
     overflow: hidden;
 }
-
 .wb__columns-title {
     flex: 1 1 auto;
     min-width: 0;
@@ -614,16 +556,13 @@ onBeforeUnmount(() => {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .wb__columns-action {
     flex: 0 0 auto;
     white-space: nowrap;
 }
-
 .wb__col-key {
     color: var(--el-color-warning);
 }
-
 .wb__main {
     flex: 1;
     min-width: 0;
@@ -631,7 +570,6 @@ onBeforeUnmount(() => {
     flex-direction: column;
     min-height: 0;
 }
-
 .wb__toolbar {
     display: flex;
     align-items: center;
@@ -639,35 +577,28 @@ onBeforeUnmount(() => {
     margin-bottom: 8px;
     flex-wrap: wrap;
 }
-
 .wb__spacer {
     flex: 1;
 }
-
 .wb__limit {
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 12px;
 }
-
 .wb__limit-input {
     width: 88px;
 }
-
 .wb__limit-input.is-error :deep(.el-input__wrapper) {
     box-shadow: 0 0 0 1px var(--el-color-danger) inset;
 }
-
 .wb__gate {
     margin-bottom: 8px;
 }
-
 .wb__gate-hint {
     margin: 4px 0 0;
     font-size: 12px;
 }
-
 .wb__editor {
     border: 1px solid var(--el-border-color);
     border-radius: 4px;
@@ -675,19 +606,15 @@ onBeforeUnmount(() => {
     height: 260px;
     min-height: 160px;
 }
-
 .wb__editor--plain {
     height: auto;
 }
-
 .wb__textarea {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-
 .wb__editor-error {
     margin: 8px;
 }
-
 .wb__result {
     margin-top: 12px;
     flex: 1;
@@ -695,7 +622,6 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
 }
-
 .wb__executed {
     margin: 0 0 8px;
     padding: 8px;
@@ -708,34 +634,28 @@ onBeforeUnmount(() => {
     max-height: 120px;
     overflow: auto;
 }
-
 .wb__failure {
     border-radius: 4px;
     padding: 10px 12px;
     margin-bottom: 8px;
     border-left: 3px solid;
 }
-
 .wb__failure--rejected {
     background: var(--el-color-warning-light-9);
     border-color: var(--el-color-warning);
 }
-
 .wb__failure--database {
     background: var(--el-color-danger-light-9);
     border-color: var(--el-color-danger);
 }
-
 .wb__failure-kind {
     font-size: 12px;
     color: var(--el-text-color-secondary);
 }
-
 .wb__failure-title {
     font-weight: 600;
     margin: 2px 0 6px;
 }
-
 .wb__failure-message,
 .wb__failure-hint {
     margin: 0;
@@ -745,67 +665,54 @@ onBeforeUnmount(() => {
     word-break: break-word;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-
 .wb__failure-label {
     margin-top: 8px;
     font-size: 12px;
     color: var(--el-text-color-secondary);
 }
-
 .wb__failure-hint {
     color: var(--el-text-color-regular);
 }
-
 .wb__notice {
     margin-bottom: 8px;
 }
-
 .wb__notice-text {
     font-size: 12px;
     color: var(--el-text-color-secondary);
     margin-bottom: 4px;
 }
-
 .wb__grid {
     flex: 1;
     min-height: 0;
 }
-
 .wb__null {
     color: var(--el-text-color-placeholder);
     font-style: italic;
 }
-
 .wb__muted {
     color: var(--el-text-color-placeholder);
 }
-
 .wb__mono {
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12px;
 }
-
 .wb__history {
     max-height: 360px;
     overflow: auto;
 }
-
 .wb__history-list {
     list-style: none;
     margin: 0;
     padding: 0;
 }
-
 .wb__history-item {
     padding: 6px;
     border-radius: 4px;
     cursor: pointer;
 }
-
 .wb__history-item:hover {
     background: var(--el-fill-color-light);
 }
-
 .wb__history-sql {
     font-size: 12px;
     display: block;

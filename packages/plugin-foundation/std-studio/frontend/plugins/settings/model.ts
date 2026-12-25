@@ -3,6 +3,9 @@ import { DEFAULT_LOGO, DEFAULT_THEME_COLOR, DEFAULT_TITLE } from './brand'
 
 export type PageAgentPanelPosition = 'top' | 'bottom'
 
+/** 已装配组件皮肤的注册标识；可用清单由皮肤注册表动态提供，设置层不维护固定枚举。 */
+export type UiStyle = string
+
 export interface Settings {
   dark: boolean
   showTagsView: boolean
@@ -16,6 +19,8 @@ export interface Settings {
   collapsed: boolean
   compact: boolean
   pageAgentPanelPosition: PageAgentPanelPosition
+  /** 当前 UI 皮肤，对应 `@zjarlin/ui-overlay/ui-skin` 里的注册名。 */
+  uiStyle: UiStyle
   title: string
   logo: string
   themeColor: string
@@ -31,6 +36,14 @@ const menuMode = (value: unknown, fallback: MenuMode): MenuMode =>
   typeof value === 'string' && (MENU_MODES as readonly string[]).includes(value)
     ? value as MenuMode
     : fallback
+
+const uiStyle = (value: unknown, fallback: UiStyle): UiStyle => {
+  if (typeof value !== 'string') {
+    return fallback
+  }
+  const normalized = value.trim()
+  return normalized ? normalized.slice(0, 64) : fallback
+}
 
 const pageAgentPanelPosition = (
   value: unknown,
@@ -52,6 +65,7 @@ export const defaultSettings = (): Settings => ({
   collapsed: false,
   compact: false,
   pageAgentPanelPosition: 'top',
+  uiStyle: 'element-plus',
   title: DEFAULT_TITLE,
   logo: DEFAULT_LOGO,
   themeColor: DEFAULT_THEME_COLOR,
@@ -77,6 +91,7 @@ export const normalizeSettings = (raw: unknown, fallback: Settings): Settings =>
       stored.pageAgentPanelPosition,
       fallback.pageAgentPanelPosition,
     ),
+    uiStyle: uiStyle(stored.uiStyle, fallback.uiStyle),
     title: typeof stored.title === 'string' ? stored.title.slice(0, 40) : fallback.title,
     logo:
       typeof stored.logo === 'string' &&

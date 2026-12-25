@@ -2,48 +2,49 @@
     <div v-if="config" class="points-panel">
         <div class="heading"><strong>{{ t('iotAssembly.propertyPoints') }}</strong></div>
         <template v-if="unmapped.length">
-            <el-alert :title="t('iotAssembly.unmappedHint')" type="warning" :closable="false" />
-            <el-table :data="unmapped" border>
-                <el-table-column prop="key" :label="t('iotAssembly.originalKey')" />
-                <el-table-column :label="t('iotAssembly.mapTo')"><template #default="{ row }"><el-select
+            <UiAlert :title="t('iotAssembly.unmappedHint')" type="warning" :closable="false" />
+            <UiTable :data="unmapped" border>
+                <UiTableColumn prop="key" :label="t('iotAssembly.originalKey')" />
+                <UiTableColumn :label="t('iotAssembly.mapTo')"><template #default="{ row }"><UiSelect
                             :model-value="undefined" filterable :aria-label="t('iotAssembly.mapTo')"
-                            @change="remap(row, $event)"><el-option
+                            @change="remap(row, $event)"><UiOption
                                 v-for="property in properties.filter((p) => !binding(p.key))" :key="property.key"
-                                :value="property.key" :label="property.key" /></el-select></template></el-table-column>
-                <el-table-column :label="t('iotAssembly.operation')" width="120"><template #default="{ row }"><el-button
+                                :value="property.key" :label="property.key" /></UiSelect></template></UiTableColumn>
+                <UiTableColumn :label="t('iotAssembly.operation')" width="120"><template #default="{ row }"><UiButton
                             link type="danger" @click="removeBinding(row)">{{
                                 t('iotAssembly.removeBinding')
-                            }}</el-button></template></el-table-column>
-            </el-table>
+                            }}</UiButton></template></UiTableColumn>
+            </UiTable>
         </template>
-        <el-table :data="properties" border>
-            <el-table-column :label="t('iotAssembly.property')" min-width="180"><template #default="{ row }">
+        <UiTable :data="properties" border>
+            <UiTableColumn :label="t('iotAssembly.property')" min-width="180"><template #default="{ row }">
                     <div>{{ row.title }}</div><small>{{ row.key }}</small>
-                </template></el-table-column>
-            <el-table-column v-if="!fixedConnectionId" :label="t('iotAssembly.connection')" min-width="170"><template
-                    #default="{ row }"><el-select :model-value="binding(row.key)?.connectionId" clearable
+                </template></UiTableColumn>
+            <UiTableColumn v-if="!fixedConnectionId" :label="t('iotAssembly.connection')" min-width="170"><template
+                    #default="{ row }"><UiSelect :model-value="binding(row.key)?.connectionId" clearable
                         :aria-label="`${row.title} · ${t('iotAssembly.connection')}`"
-                        @update:model-value="bind(row.key, $event)"><el-option v-for="c in connections" :key="c.id"
-                            :label="c.name" :value="c.id!" /></el-select></template></el-table-column>
-            <el-table-column :label="t('iotAssembly.readAddress')" min-width="240"><template #default="{ row }">
+                        @update:model-value="bind(row.key, $event)"><UiOption v-for="c in connections" :key="c.id"
+                            :label="c.name" :value="c.id!" /></UiSelect></template></UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.readAddress')" min-width="240"><template #default="{ row }">
                     <ProtocolAddressInput :model-value="binding(row.key)?.readAddress"
                         :connection="pointConnection(row.key) || fixedConnection" :disabled="row.schema.writeOnly"
                         :placeholder="pointExample(row.key)" :property-title="row.title" :schema="row.schema"
                         :label="t('iotAssembly.readAddress')"
                         @update:model-value="setAddress(row.key, 'read', $event)" />
-                </template></el-table-column>
-            <el-table-column :label="t('iotAssembly.writeAddress')" min-width="240"><template #default="{ row }">
+                </template></UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.writeAddress')" min-width="240"><template #default="{ row }">
                     <ProtocolAddressInput :model-value="binding(row.key)?.writeAddress"
                         :connection="pointConnection(row.key) || fixedConnection" :disabled="row.schema.readOnly"
                         :placeholder="row.schema.readOnly ? t('iotAssembly.readOnlyProperty') : t('iotAssembly.writeDisabledHint')"
                         :property-title="row.title" :schema="row.schema" :label="t('iotAssembly.writeAddress')" writable
                         @update:model-value="setAddress(row.key, 'write', $event)" />
-                </template></el-table-column>
+                </template></UiTableColumn>
             <PropertyConversionColumns :get-binding="binding" :dict-types="dictTypes" />
-        </el-table>
+        </UiTable>
     </div>
 </template>
 <script setup lang="ts">
+import { UiAlert, UiTable, UiTableColumn, UiSelect, UiOption, UiButton } from '@zjarlin/ui-overlay'
 import { useDictStore } from '@zjarlin/system-dict-ui/dict'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

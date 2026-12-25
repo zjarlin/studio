@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { Picture } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon } from '@zjarlin/ui-overlay'
 import { appConfig, resolveAssetUrl, settings } from '@zjarlin/config-center/host'
+import { computed, ref, watch } from 'vue'
 
 withDefaults(defineProps<{ alt?: string }>(), { alt: '' })
 
@@ -19,5 +20,5 @@ watch(sources, () => {
 
 <template>
   <img v-if="source" :src="source" :alt="alt" @error="attempt += 1" />
-  <ElIcon v-else :aria-label="alt || undefined" :aria-hidden="!alt"><Picture /></ElIcon>
+  <UiIcon v-else :aria-label="alt || undefined" :aria-hidden="!alt"><Icon name="ep:picture" /></UiIcon>
 </template>

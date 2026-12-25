@@ -1,13 +1,13 @@
 <template>
     <div class="schema-input">
-        <el-select v-if="schema.enum" :model-value="scalar" clearable :aria-label="label"
+        <UiSelect v-if="schema.enum" :model-value="scalar" clearable :aria-label="label"
             :placeholder="t(required ? 'iotIngestion.required' : 'iotIngestion.optional')"
             @update:model-value="update($event === '' ? undefined : $event)">
-            <el-option v-for="option in enumOptions" :key="String(option)" :label="String(option)" :value="option" />
-        </el-select>
-        <el-switch v-else-if="schema.type === 'boolean'" :model-value="modelValue === true" :aria-label="label"
+            <UiOption v-for="option in enumOptions" :key="String(option)" :label="String(option)" :value="option" />
+        </UiSelect>
+        <UiSwitch v-else-if="schema.type === 'boolean'" :model-value="modelValue === true" :aria-label="label"
             @update:model-value="update" />
-        <el-input-number v-else-if="['integer', 'number'].includes(schema.type || '')" :model-value="numeric"
+        <UiInputNumber v-else-if="['integer', 'number'].includes(schema.type || '')" :model-value="numeric"
             :precision="schema.type === 'integer' ? 0 : undefined" :min="schema.minimum" :max="schema.maximum"
             :controls="false" :aria-label="label"
             :placeholder="t(required ? 'iotIngestion.required' : 'iotIngestion.optional')"
@@ -20,18 +20,18 @@
                 <SchemaInput :sample="sample" :schema="itemSchema" :model-value="value" :label="`${label} ${index + 1}`"
                     :show-errors="showErrors" @update:model-value="setRow(index, $event)"
                     @validity="rowInvalid[index] = !$event" @draft="emit('draft')" />
-                <el-button type="danger" text :aria-label="t('iotIngestion.removeRow', { number: index + 1 })"
-                    @click="removeRow(index)">{{ t('iotIngestion.remove') }}</el-button>
+                <UiButton type="danger" text :aria-label="t('iotIngestion.removeRow', { number: index + 1 })"
+                    @click="removeRow(index)">{{ t('iotIngestion.remove') }}</UiButton>
             </div>
-            <el-button size="small" plain :disabled="schema.maxItems !== undefined && rows.length >= schema.maxItems"
-                @click="addRow">{{ t('iotIngestion.addRow') }}</el-button>
+            <UiButton size="small" plain :disabled="schema.maxItems !== undefined && rows.length >= schema.maxItems"
+                @click="addRow">{{ t('iotIngestion.addRow') }}</UiButton>
         </div>
         <SchemaFields :sample="sample" v-else-if="schema.type === 'object' && schema.properties" :schema="schema"
             :model-value="objectValue" :show-errors="showErrors" @update:model-value="update"
             @validity="nestedValid = $event" @draft="emit('draft')" />
         <JsonFieldInput v-else-if="schema.type === 'object'" :model-value="modelValue" :label="label"
             @update:model-value="update" @validity="nestedValid = $event" @draft="emit('draft')" />
-        <el-input v-else :model-value="String(modelValue ?? '')" :type="secret ? 'password' : 'text'"
+        <UiInput v-else :model-value="String(modelValue ?? '')" :type="secret ? 'password' : 'text'"
             :show-password="secret" :aria-label="label"
             :placeholder="t(required ? 'iotIngestion.required' : 'iotIngestion.optional')" :maxlength="schema.maxLength"
             clearable @update:model-value="update" />
@@ -42,7 +42,8 @@
     </div>
 </template>
 <script setup lang="ts">
-import { ElMessageBox } from 'element-plus'
+import { UiSelect, UiOption, UiSwitch, UiInputNumber, UiButton, UiInput } from '@zjarlin/ui-overlay'
+import { useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RangeMappingEditor from './RangeMappingEditor.vue'
@@ -133,7 +134,7 @@ function addRow() {
 }
 async function removeRow(index: number) {
     try {
-        await ElMessageBox.confirm(t('iotIngestion.removeConfirm'), t('iotIngestion.removeTitle'))
+        await useMessageBox().confirm(t('iotIngestion.removeConfirm'), t('iotIngestion.removeTitle'))
     } catch {
         return
     }
@@ -172,12 +173,10 @@ watch(
     width: 100%;
     min-width: 0;
 }
-
 .schema-input :deep(.el-select),
 .schema-input :deep(.el-input-number) {
     width: 100%;
 }
-
 .schema-list {
     display: grid;
     gap: 10px;
@@ -185,23 +184,19 @@ watch(
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 6px;
 }
-
 .schema-list>.el-button {
     justify-self: start;
 }
-
 .schema-row {
     display: grid;
     grid-template-columns: 22px minmax(0, 1fr) auto;
     gap: 8px;
     align-items: start;
 }
-
 .row-number {
     padding-top: 4px;
     color: var(--el-text-color-secondary);
 }
-
 .field-error {
     color: var(--el-color-danger);
     font-size: 12px;

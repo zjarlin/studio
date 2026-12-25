@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { z } from 'zod'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Refresh } from '@element-plus/icons-vue'
+import { UiMessage, UiMessageBox, UiInput, UiButton, UiAlert, UiTable, UiTableColumn, UiText, UiTag, UiDialog, UiForm, UiFormItem, UiSelect, UiOption, UiSwitch } from '@zjarlin/ui-overlay'
 import { service } from '../../kernel/registry'
 import type { Session } from './index'
 
@@ -81,7 +80,7 @@ async function write(row: Role, remove: boolean) {
     if (current !== generation) { return }
     if (result !== true) { throw Error('操作结果异常，请刷新后核对角色') }
     draft.value = undefined
-    ElMessage.success(remove ? '插件角色已删除' : '插件角色已保存')
+    UiMessage.success(remove ? '插件角色已删除' : '插件角色已保存')
     await load()
   } catch (e) {
     if (current !== generation) { return }
@@ -109,7 +108,7 @@ function save() {
 async function remove(row: Role) {
   const current = generation
   try {
-    await ElMessageBox.confirm(`确认删除租户「${tenant.value}」的角色「${row.name}」？将撤销该角色授予的操作权限。`, '删除插件角色', {
+    await UiMessageBox.confirm(`确认删除租户「${tenant.value}」的角色「${row.name}」？将撤销该角色授予的操作权限。`, '删除插件角色', {
       type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger',
     })
   } catch (e) {
@@ -122,62 +121,62 @@ async function remove(row: Role) {
 
 <template>
   <div class="flex flex-wrap items-center gap-3 mb-4">
-    <ElInput v-model.trim="tenant" aria-label="租户" maxlength="64" class="flex-1 min-w-40" :disabled="saving || !!draft">
+    <UiInput v-model.trim="tenant" aria-label="租户" maxlength="64" class="flex-1 min-w-40" :disabled="saving || !!draft">
       <template #prepend>租户</template>
-    </ElInput>
+    </UiInput>
     <div>
-      <ElButton type="primary" :icon="Plus" :disabled="loading || saving || !data" @click="edit()">新建角色</ElButton>
-      <ElButton :icon="Refresh" :loading="loading" aria-label="刷新插件角色" title="刷新插件角色"
+      <UiButton type="primary" :icon="'ep:plus'" :disabled="loading || saving || !data" @click="edit()">新建角色</UiButton>
+      <UiButton :icon="'ep:refresh'" :loading="loading" aria-label="刷新插件角色" title="刷新插件角色"
         :disabled="saving || !identifier.test(tenant)" @click="load" />
     </div>
   </div>
-  <ElAlert v-if="error" type="error" :title="error" :closable="false" />
-  <ElTable v-else v-loading="loading" :data="data?.roles ?? []" empty-text="暂无插件角色" row-key="code" stripe>
-    <ElTableColumn label="角色" min-width="130" show-overflow-tooltip>
+  <UiAlert v-if="error" type="error" :title="error" :closable="false" />
+  <UiTable v-else v-loading="loading" :data="data?.roles ?? []" empty-text="暂无插件角色" row-key="code" stripe>
+    <UiTableColumn label="角色" min-width="130" show-overflow-tooltip>
       <template #default="{ row }">
         <div class="truncate">{{ row.name }}</div>
-        <ElText size="small" type="info">{{ row.code }}</ElText>
+        <UiText size="small" type="info">{{ row.code }}</UiText>
       </template>
-    </ElTableColumn>
-    <ElTableColumn label="操作权限" min-width="140" show-overflow-tooltip
+    </UiTableColumn>
+    <UiTableColumn label="操作权限" min-width="140" show-overflow-tooltip
       :formatter="(row: Role) => row.plugins.map(id => names.get(id) ?? id).join('、')" />
-    <ElTableColumn label="成员" min-width="90" show-overflow-tooltip :formatter="(row: Role) => row.users.join('、') || '无'" />
-    <ElTableColumn label="状态" width="75">
-      <template #default="{ row }"><ElTag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</ElTag></template>
-    </ElTableColumn>
-    <ElTableColumn label="操作" width="116" fixed="right">
+    <UiTableColumn label="成员" min-width="90" show-overflow-tooltip :formatter="(row: Role) => row.users.join('、') || '无'" />
+    <UiTableColumn label="状态" width="75">
+      <template #default="{ row }"><UiTag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</UiTag></template>
+    </UiTableColumn>
+    <UiTableColumn label="操作" width="116" fixed="right">
       <template #default="{ row }">
-        <ElButton link type="primary" :disabled="saving || loading" @click="edit(row)">编辑</ElButton>
-        <ElButton link type="danger" :disabled="saving || loading" @click="remove(row)">删除</ElButton>
+        <UiButton link type="primary" :disabled="saving || loading" @click="edit(row)">编辑</UiButton>
+        <UiButton link type="danger" :disabled="saving || loading" @click="remove(row)">删除</UiButton>
       </template>
-    </ElTableColumn>
-  </ElTable>
-  <ElDialog v-if="draft && data" :model-value="true" :title="draft.revision ? '编辑插件角色' : '新建插件角色'"
+    </UiTableColumn>
+  </UiTable>
+  <UiDialog v-if="draft && data" :model-value="true" :title="draft.revision ? '编辑插件角色' : '新建插件角色'"
     append-to-body width="min(500px, 94%)" top="6vh" :show-close="!saving" :close-on-press-escape="!saving"
     :close-on-click-modal="false" @closed="draft = undefined">
-    <ElForm label-position="top" :disabled="saving" @submit.prevent="save">
+    <UiForm label-position="top" :disabled="saving" @submit.prevent="save">
       <div class="grid grid-cols-2 gap-3">
-        <ElFormItem label="租户"><ElInput :model-value="tenant" disabled /></ElFormItem>
-        <ElFormItem label="角色编码" required><ElInput v-model.trim="draft.code" :disabled="!!draft.revision" maxlength="64" /></ElFormItem>
+        <UiFormItem label="租户"><UiInput :model-value="tenant" disabled /></UiFormItem>
+        <UiFormItem label="角色编码" required><UiInput v-model.trim="draft.code" :disabled="!!draft.revision" maxlength="64" /></UiFormItem>
       </div>
-      <ElFormItem label="角色名称" required><ElInput v-model.trim="draft.name" maxlength="64" /></ElFormItem>
-      <ElFormItem label="操作权限" required>
-        <ElSelect v-model="draft.plugins" multiple filterable placeholder="选择插件或具体操作" no-data-text="没有可授权的插件">
-          <ElOption v-for="plugin in data.plugins" :key="plugin.id" :label="plugin.name" :value="plugin.id" :disabled="conflicts(plugin.id)" />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem label="角色成员">
-        <ElSelect v-model="draft.users" multiple filterable collapse-tags collapse-tags-tooltip :max-collapse-tags="3"
+      <UiFormItem label="角色名称" required><UiInput v-model.trim="draft.name" maxlength="64" /></UiFormItem>
+      <UiFormItem label="操作权限" required>
+        <UiSelect v-model="draft.plugins" multiple filterable placeholder="选择插件或具体操作" no-data-text="没有可授权的插件">
+          <UiOption v-for="plugin in data.plugins" :key="plugin.id" :label="plugin.name" :value="plugin.id" :disabled="conflicts(plugin.id)" />
+        </UiSelect>
+      </UiFormItem>
+      <UiFormItem label="角色成员">
+        <UiSelect v-model="draft.users" multiple filterable collapse-tags collapse-tags-tooltip :max-collapse-tags="3"
           placeholder="选择只读账号" no-data-text="本租户没有只读账号">
-          <ElOption v-for="user in data.users" :key="user" :label="user" :value="user" />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem label="启用"><ElSwitch v-model="draft.enabled" /></ElFormItem>
-      <ElAlert v-if="formError" type="error" :title="formError" :closable="false" />
+          <UiOption v-for="user in data.users" :key="user" :label="user" :value="user" />
+        </UiSelect>
+      </UiFormItem>
+      <UiFormItem label="启用"><UiSwitch v-model="draft.enabled" /></UiFormItem>
+      <UiAlert v-if="formError" type="error" :title="formError" :closable="false" />
       <div class="flex justify-end mt-4">
-        <ElButton @click="draft = undefined">取消</ElButton>
-        <ElButton type="primary" native-type="submit" :loading="saving">保存</ElButton>
+        <UiButton @click="draft = undefined">取消</UiButton>
+        <UiButton type="primary" native-type="submit" :loading="saving">保存</UiButton>
       </div>
-    </ElForm>
-  </ElDialog>
+    </UiForm>
+  </UiDialog>
 </template>

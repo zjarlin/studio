@@ -1,25 +1,10 @@
 <script setup lang="ts">
-/**
- * 预览舞台：把 `Viewer` 契约套进 Vue 的生命周期。
- *
- * ## 为什么渲染器不是组件
- *
- * 十几种格式（PDF 分页 canvas、three.js 场景、DWG 的 SVG 平移缩放）都自带
- * DOM 生命周期与「渲染完成回调」。包成 Vue 组件会让每个查看器都要处理
- * `onMounted` + `watch` + `onUnmounted` 三件样板，而它们的实际形态都是
- * 「拿到字节就画一次」。所以这里只做一层薄壳：换文件 → 清理旧的 → 画新的。
- *
- * ## 竞态
- *
- * 用户连点两个文件时，前一个渲染器可能还在 `await`。用单调递增的 `ticket`
- * 作判据：只有最后一次请求的结果会被采纳，过期渲染器画出来的 DOM 立刻销毁，
- * 它的清理函数也马上调用（否则 PDF 的 document 与 three 的 WebGL 上下文会泄漏）。
- */
-import { onBeforeUnmount, ref, watch } from 'vue'
-import { Loading } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon } from '@zjarlin/ui-overlay'
 import { loadViewer } from '../../../viewers/registry.ts'
 import { blobOf, extensionOf, type ViewerFile } from '../../../viewers/contract.ts'
 import type { Renderer } from '@zjarlin/file-preview-ui/shared'
+import { onBeforeUnmount, ref, watch } from 'vue'
 
 const props = defineProps<{
   /** 当前要显示的字节；`null` 表示空舞台。 */
@@ -186,7 +171,7 @@ onBeforeUnmount(() => {
   <div class="viewer-stage" :class="{ 'viewer-stage--loading': loading }">
     <div ref="host" class="viewer-stage__host" />
     <div v-if="loading" class="viewer-stage__overlay">
-      <el-icon class="is-loading"><Loading /></el-icon>
+      <UiIcon class="is-loading"><Icon name="ep:loading" /></UiIcon>
       <span>正在解析…</span>
     </div>
     <div v-else-if="failing" class="viewer-stage__error">{{ failing }}</div>

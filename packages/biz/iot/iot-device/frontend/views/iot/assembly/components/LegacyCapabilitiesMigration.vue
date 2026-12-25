@@ -1,15 +1,11 @@
 <!--
   存量能力迁移：把「本体模型 + 本体协议 + 私有能力」转成组件。
-
   ## 为什么需要这一块
-
   新语义下物模型的**唯一**出处是组件（`ComponentDefinition` = 协议 + 物模型）。但库里还有
   存量装配写着 `configuration.modelId` / `protocol` / `privateModel` —— 入口去掉之后这些
   数据仍然被后端读取（`effective-model-service` 合并并集、`assembly-plan` 的空装配校验）。
   所以这里**不做静默丢弃**，只提供一条显式转换路径。
-
   ## 转换做了什么
-
   1. 物模型：本体模型原样复用（不重新发布，避免多一个版本）；私有能力合并成**一份新模型**
      发布进模型库（它原本没有 id，没法当组件的 `modelId`）。
   2. 组件：按「协议 + 模型」在组件库里新建一个；键与标题由服务端派生。
@@ -17,12 +13,11 @@
      寄存器地址仍在设备「接入」页，不随迁移复制进组件）。
   4. 点位：原先**不带前缀**的点位 / 动作 / 事件改挂到 `组件键.实例键.` 前缀下 ——
      前缀是完整标识的一部分，不搬的话这些绑定会变成谁都不认的孤儿。
-
   转换只进草稿，用户仍要在顶部点「保存配置」才落库。
 -->
 <template>
     <section v-if="config" class="migration">
-        <el-alert type="warning" :closable="false" show-icon :title="t('iotSetup.migrationTitle')">
+        <UiAlert type="warning" :closable="false" show-icon :title="t('iotSetup.migrationTitle')">
             <template #default>
                 <p class="summary">{{ t('iotSetup.migrationSummary', summary) }}</p>
                 <ul class="details">
@@ -32,17 +27,18 @@
                     <li v-if="config.connectionId">{{ t('iotSetup.migrationConnection') }}</li>
                 </ul>
             </template>
-        </el-alert>
+        </UiAlert>
         <div class="actions">
-            <el-button type="primary" plain :loading="converting" @click="convert">
+            <UiButton type="primary" plain :loading="converting" @click="convert">
                 {{ t('iotSetup.migrationConvert') }}
-            </el-button>
+            </UiButton>
         </div>
-        <el-alert v-if="error" :title="error" type="error" :closable="false" />
+        <UiAlert v-if="error" :title="error" type="error" :closable="false" />
     </section>
 </template>
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiAlert, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
@@ -58,7 +54,6 @@ import {
     migrationModelTitle,
     rekeyCoreBindings
 } from './capabilityMigration.ts'
-
 const props = defineProps<{ context: AssemblyContext }>()
 const { t } = useI18n()
 const config = computed(() => props.context.configuration.value)
@@ -66,7 +61,6 @@ const library = useService(IotComponentLibraryService)
 const libraryService = library as IotComponentLibraryService
 const converting = ref(false)
 const error = ref('')
-
 const coreModel = computed(() =>
     props.context.models.value.find((model) => model.id === config.value?.modelId)
 )
@@ -99,7 +93,6 @@ const summary = computed(() => ({
     privateCount: privateCount.value.total,
     points: pointCount.value
 }))
-
 /**
  * 执行转换。
  *
@@ -123,7 +116,7 @@ async function convert() {
         return
     }
     try {
-        await ElMessageBox.confirm(
+        await useMessageBox().confirm(
             t('iotSetup.migrationConfirm', summary.value),
             t('iotSetup.migrationConvert'),
             { type: 'warning' }
@@ -193,14 +186,13 @@ async function convert() {
         value.connectionId = null
         // 采集要停：点位键整体换过前缀，启用状态下保存会按旧配置校验。
         value.enabled = false
-        ElMessage.success(t('iotSetup.migrationDone'))
+        useMessage().success(t('iotSetup.migrationDone'))
     } catch (cause) {
         error.value = cause instanceof Error ? cause.message : String(cause)
     } finally {
         converting.value = false
     }
 }
-
 /** 私有片段 → 一份可发布的 Thing Model；键由标题派生，派生不出就报错而不是编一个。 */
 async function migrationModelId(): Promise<string> {
     const plan = migrationModelPlan({
@@ -214,7 +206,6 @@ async function migrationModelId(): Promise<string> {
     props.context.models.value = [...props.context.models.value, published]
     return published.id
 }
-
 /**
  * 新组件只带协议种类：`properties` 恒空。
  *
@@ -228,7 +219,6 @@ function migrationProtocol(protocol: ComponentProtocol): ComponentProtocol {
         properties: []
     }
 }
-
 /** 序列化后的私有片段文本：只用来说明「转换后这一列会被清空」，不参与保存。 */
 defineExpose({ privateText: () => serializeSections(privateSections.value) })
 </script>
@@ -237,13 +227,11 @@ defineExpose({ privateText: () => serializeSections(privateSections.value) })
     display: grid;
     gap: 10px;
 }
-
 .summary {
     margin: 0 0 6px;
     font-size: 13px;
     line-height: 1.7;
 }
-
 .details {
     margin: 0;
     padding-left: 18px;
@@ -251,7 +239,6 @@ defineExpose({ privateText: () => serializeSections(privateSections.value) })
     line-height: 1.8;
     color: var(--el-text-color-regular);
 }
-
 .actions {
     display: flex;
     align-items: center;

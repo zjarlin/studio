@@ -1,6 +1,6 @@
 <!-- 基于 ruoyi-vue3 的 Pagination 重构，核心是简化无用的属性，并使用 ts 重写 -->
 <template>
-  <ElPagination
+  <UiPagination
     v-show="totalCount > 0"
     :current-page="page"
     :page-size="limit"
@@ -16,8 +16,8 @@
 </template>
 
 <script setup lang="ts">
+import { UiPagination } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
-import { ElPagination } from 'element-plus'
 import { pageTotal } from '@zjarlin/ui-foundation/value/paging'
 
 defineOptions({ name: 'Pagination' })

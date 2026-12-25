@@ -41,7 +41,8 @@
   "files": [
     "*.js",
     "*.d.ts",
-    "README.md"
+    "README.md",
+    "!tests"
   ],
   "bin": {
     "std-plugin-pack": "pack.js",

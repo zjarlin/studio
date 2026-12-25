@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useMessage } from '@zjarlin/ui-ports/host/message'
+import { UiButton, UiDivider, UiSwitch } from '@zjarlin/ui-overlay'
 // 管理后台里的入口：说明 + 显示/隐藏开关 + 打开面板（十字准星在底部悬浮条上）。
 //
 // 面板是**页内**的底部居中悬浮条 + iframe，不开新窗口：线上排障时用户就在当前页面，
@@ -12,7 +14,6 @@
 //
 // `installed`：Vue 的 devtools 钩子只在 renderer 求值后 3 秒内接受迟到注入，而入口权限
 // 往往在登录之后才知道。登录当页没装钩子时给出「刷新一次」的明确动作，而不是让用户猜。
-import { ElMessage } from 'element-plus';
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
     isDevToolsBarVisible,
@@ -26,10 +27,8 @@ import {
     toggleDevToolsPanel
 } from './runtime.ts';
 import type { I18nLike } from './types.ts';
-
 const props = withDefaults(defineProps<{ installed?: boolean }>(), { installed: false })
 const emit = defineEmits<{ open: [] }>()
-
 /**
  * 取宿主安装的 vue-i18n 词条，缺词条时用组件自带中文兜底。
  *
@@ -39,21 +38,18 @@ const emit = defineEmits<{ open: [] }>()
 const i18n = getCurrentInstance()?.appContext.config.globalProperties.$i18n as
     | Partial<I18nLike>
     | undefined
-
 const t = (key: string, fallback: string): string => {
     if (typeof i18n?.t !== 'function') return fallback
     if (typeof i18n.te === 'function' && !i18n.te(key)) return fallback
     const text = i18n.t(key)
     return text && text !== key ? text : fallback
 }
-
 /** 面板开关状态：按钮文案与真实面板同源，避免「按钮说收起、面板其实没开」。 */
 const open = ref(isDevToolsPanelOpen())
 /** 底部悬浮入口是否显示：默认隐藏。 */
 const visible = ref(isDevToolsBarVisible())
 let unsubscribe: (() => void) | undefined
 let unsubscribeBar: (() => void) | undefined
-
 onMounted(() => {
     open.value = isDevToolsPanelOpen()
     visible.value = isDevToolsBarVisible()
@@ -64,16 +60,12 @@ onBeforeUnmount(() => {
     unsubscribe?.()
     unsubscribeBar?.()
 })
-
 const reload = () => {
     window.location.reload()
 }
-
 /** dev 下官方插件已经有同款底部浮条，这里只提示快捷键，不叠第二套。 */
 const serverDevTools = isServerDevToolsActive()
-
 const ready = (): boolean => props.installed || isDevToolsInstalled()
-
 /** 说明文案：优先级 开发态 → 已就绪 → 未就绪，三者互斥，不再在模板里套三元。 */
 const hint = computed(() => {
     if (serverDevTools) {
@@ -90,13 +82,11 @@ const hint = computed(() => {
     }
     return t('settings.devtoolsNotReady', '本页加载时还没有身份信息（或未启用），刷新页面后即可打开。')
 })
-
 const notReady = (): void => {
-    ElMessage.warning(
+    useMessage().warning(
         t('settings.devtoolsNotReady', '本页加载时还没有身份信息（或未启用），刷新页面后即可打开。')
     )
 }
-
 /** 显示 / 隐藏底部胶囊（连带遮住面板）。 */
 const setVisible = (value: boolean) => {
     if (serverDevTools) return
@@ -107,7 +97,6 @@ const setVisible = (value: boolean) => {
     }
     setDevToolsBarVisible(value)
 }
-
 /**
  * 「显示并打开面板」：入口隐藏时只调 openDevToolsPanel，
  * 因为运行期会顺手把入口露出来，避免出现「面板在、胶囊不在」的半截状态。
@@ -123,26 +112,24 @@ const toggle = () => {
     emit('open')
 }
 </script>
-
 <template>
-    <ElDivider />
+    <UiDivider />
     <h3>{{ t('settings.devtools', '开发者工具') }}</h3>
     <p class="devtools-hint">{{ hint }}</p>
     <template v-if="!serverDevTools && ready()">
         <div class="settings-row devtools-row">
             <span>{{ t('settings.devtoolsBar', '显示底部入口') }}</span>
-            <ElSwitch :model-value="visible" :aria-label="t('settings.devtoolsBar', '显示底部入口')"
+            <UiSwitch :model-value="visible" :aria-label="t('settings.devtoolsBar', '显示底部入口')"
                 @update:model-value="setVisible(Boolean($event))" />
         </div>
-        <ElButton v-if="visible" class="devtools-button" @click="toggle">
+        <UiButton v-if="visible" class="devtools-button" @click="toggle">
             {{ open ? t('settings.devtoolsClose', '收起底部面板') : t('settings.devtoolsOpen', '在页面底部打开') }}
-        </ElButton>
+        </UiButton>
     </template>
-    <ElButton v-else-if="!serverDevTools" class="devtools-button" @click="reload">
+    <UiButton v-else-if="!serverDevTools" class="devtools-button" @click="reload">
         {{ t('settings.devtoolsReload', '刷新页面后打开') }}
-    </ElButton>
+    </UiButton>
 </template>
-
 <style scoped>
 .devtools-hint {
     margin: 0 0 12px;
@@ -150,7 +137,6 @@ const toggle = () => {
     font-size: 13px;
     line-height: 1.6;
 }
-
 /* 自带布局：宿主壳的 `.settings-row` 在别的样式表里，本包被单独引用时也要对齐。 */
 .devtools-row {
     display: flex;
@@ -160,7 +146,6 @@ const toggle = () => {
     min-height: 42px;
     margin-bottom: 12px;
 }
-
 .devtools-button {
     width: 100%;
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import { UiCard, UiAvatar, UiTag, UiTabs, UiTabPane, UiAlert, UiForm, UiButton, UiFormItem, UiInput, UiRadioGroup, UiRadio } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { computed, reactive, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
 import type { Profile, ProfileChanges } from '../../../shared/index.ts';
-
 // 宿主注入请求与图片读取能力，公共页面不绑定具体认证 Store 或上传服务。
 const props = defineProps<{
   profile: Profile;
@@ -12,7 +12,6 @@ const props = defineProps<{
   saveProfile: (changes: ProfileChanges) => Promise<void>;
   changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
 }>();
-
 const activeTab = ref("basic");
 const saving = ref(false);
 const readingAvatar = ref(false);
@@ -47,7 +46,6 @@ watch(activeTab, () => {
   errorMessage.value = "";
   Object.assign(password, { old: "", next: "", confirm: "" });
 });
-
 const selectAvatar = async (event: Event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -68,12 +66,10 @@ const selectAvatar = async (event: Event) => {
     readingAvatar.value = false;
   }
 };
-
 const clearAvatar = () => {
   draft.avatar = "";
   avatarFile.value = null;
 };
-
 const saveBasic = async () => {
   errorMessage.value = "";
   if (!draft.nickname.trim()) {
@@ -95,7 +91,7 @@ const saveBasic = async () => {
       nickname: draft.nickname.trim(),
       avatarFile: avatarFile.value,
     });
-    ElMessage.success(props.t("account.saved"));
+    useMessage().success(props.t("account.saved"));
   } catch (error) {
     errorMessage.value =
       error instanceof Error ? error.message : props.t("account.saveFailed");
@@ -103,7 +99,6 @@ const saveBasic = async () => {
     saving.value = false;
   }
 };
-
 const savePassword = async () => {
   errorMessage.value = "";
   if (!password.old) {
@@ -126,7 +121,7 @@ const savePassword = async () => {
   try {
     await props.changePassword(password.old, password.next);
     Object.assign(password, { old: "", next: "", confirm: "" });
-    ElMessage.success(props.t("account.passwordSaved"));
+    useMessage().success(props.t("account.passwordSaved"));
   } catch (error) {
     errorMessage.value =
       error instanceof Error ? error.message : props.t("account.saveFailed");
@@ -134,7 +129,6 @@ const savePassword = async () => {
     saving.value = false;
   }
 };
-
 const details = computed(() => [
   ["account.username", props.profile.username],
   ["account.mobile", props.profile.mobile],
@@ -150,18 +144,17 @@ const details = computed(() => [
   ],
 ]);
 </script>
-
 <template>
   <section class="personal-center">
-    <el-card class="profile-summary" shadow="never">
+    <UiCard class="profile-summary" shadow="never">
       <div class="profile-identity">
-        <el-avatar :size="84" :src="profile.avatar || undefined">{{
+        <UiAvatar :size="84" :src="profile.avatar || undefined">{{
           initial
-        }}</el-avatar>
+        }}</UiAvatar>
         <h2>{{ profile.nickname || profile.username }}</h2>
-        <el-tag size="small" :type="demo ? 'warning' : 'primary'">{{
+        <UiTag size="small" :type="demo ? 'warning' : 'primary'">{{
           t(demo ? "account.demoMode" : "account.apiMode")
-        }}</el-tag>
+        }}</UiTag>
       </div>
       <dl class="profile-details">
         <div v-for="[key, value] in details" :key="key">
@@ -169,14 +162,13 @@ const details = computed(() => [
           <dd>{{ value || t("account.notSet") }}</dd>
         </div>
       </dl>
-    </el-card>
-
-    <el-card class="profile-editor" shadow="never">
-      <el-tabs v-model="activeTab">
-        <el-tab-pane :label="t('account.basicInfo')" name="basic" />
-        <el-tab-pane :label="t('account.changePassword')" name="password" />
-      </el-tabs>
-      <el-alert
+    </UiCard>
+    <UiCard class="profile-editor" shadow="never">
+      <UiTabs v-model="activeTab">
+        <UiTabPane :label="t('account.basicInfo')" name="basic" />
+        <UiTabPane :label="t('account.changePassword')" name="password" />
+      </UiTabs>
+      <UiAlert
         v-if="errorMessage"
         class="profile-alert"
         :title="errorMessage"
@@ -185,15 +177,14 @@ const details = computed(() => [
         show-icon
         role="alert"
       />
-
-      <el-form
+      <UiForm
         v-if="activeTab === 'basic'"
         label-position="top"
         class="profile-form"
         :disabled="saving"
         @submit.prevent="saveBasic"
       >
-        <el-alert
+        <UiAlert
           v-if="demo"
           class="profile-alert"
           :title="t('account.demoProfileNotice')"
@@ -202,11 +193,11 @@ const details = computed(() => [
           show-icon
         />
         <div class="avatar-editor">
-          <el-avatar
+          <UiAvatar
             :size="64"
             :src="draft.avatar || undefined"
             :alt="t('account.avatarAlt')"
-            >{{ initial }}</el-avatar
+            >{{ initial }}</UiAvatar
           >
           <div>
             <input
@@ -217,87 +208,86 @@ const details = computed(() => [
               :aria-label="t('account.chooseAvatar')"
               @change="selectAvatar"
             />
-            <el-button :loading="readingAvatar" @click="fileInput?.click()">{{
+            <UiButton :loading="readingAvatar" @click="fileInput?.click()">{{
               t("account.chooseAvatar")
-            }}</el-button>
-            <el-button
+            }}</UiButton>
+            <UiButton
               v-if="draft.avatar"
               text
               @click="clearAvatar"
-              >{{ t("account.removeAvatar") }}</el-button
+              >{{ t("account.removeAvatar") }}</UiButton
             >
             <p class="field-hint">{{ t("account.avatarHint") }}</p>
           </div>
         </div>
-        <el-form-item :label="t('account.nickname')" required>
-          <el-input
+        <UiFormItem :label="t('account.nickname')" required>
+          <UiInput
             v-model="draft.nickname"
             :aria-label="t('account.nickname')"
             maxlength="30"
             autocomplete="nickname"
           />
-        </el-form-item>
-        <el-form-item :label="t('account.email')">
-          <el-input
+        </UiFormItem>
+        <UiFormItem :label="t('account.email')">
+          <UiInput
             v-model="draft.email"
             :aria-label="t('account.email')"
             maxlength="50"
             type="email"
             autocomplete="email"
           />
-        </el-form-item>
-        <el-form-item :label="t('account.mobile')">
-          <el-input
+        </UiFormItem>
+        <UiFormItem :label="t('account.mobile')">
+          <UiInput
             v-model="draft.mobile"
             :aria-label="t('account.mobile')"
             maxlength="11"
             type="tel"
             autocomplete="tel"
           />
-        </el-form-item>
-        <el-form-item :label="t('account.sex')">
-          <el-radio-group v-model="draft.sex" :aria-label="t('account.sex')">
-            <el-radio :value="0">{{ t("account.sexUnknown") }}</el-radio>
-            <el-radio :value="1">{{ t("account.sexMale") }}</el-radio>
-            <el-radio :value="2">{{ t("account.sexFemale") }}</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-button
+        </UiFormItem>
+        <UiFormItem :label="t('account.sex')">
+          <UiRadioGroup v-model="draft.sex" :aria-label="t('account.sex')">
+            <UiRadio :value="0">{{ t("account.sexUnknown") }}</UiRadio>
+            <UiRadio :value="1">{{ t("account.sexMale") }}</UiRadio>
+            <UiRadio :value="2">{{ t("account.sexFemale") }}</UiRadio>
+          </UiRadioGroup>
+        </UiFormItem>
+        <UiButton
           native-type="submit"
           type="primary"
           :loading="saving"
           :disabled="readingAvatar"
-          >{{ t("account.save") }}</el-button
+          >{{ t("account.save") }}</UiButton
         >
-        <el-button @click="resetDraft">{{ t("account.cancel") }}</el-button>
-      </el-form>
-
+        <UiButton @click="resetDraft">{{ t("account.cancel") }}</UiButton>
+      </UiForm>
       <div v-else-if="demo" class="password-notice">
-        <el-alert
+        <UiAlert
           :title="t('account.demoPasswordNotice')"
           type="info"
           :closable="false"
           show-icon
         />
       </div>
-      <el-form
+      <UiForm
         v-else
         label-position="top"
         class="profile-form"
         :disabled="saving"
         @submit.prevent="savePassword"
       >
-        <el-form-item :label="t('account.oldPassword')" required>
-          <el-input
+        <UiFormItem :label="t('account.oldPassword')" required>
+          <UiInput
             v-model="password.old"
             :aria-label="t('account.oldPassword')"
             type="password"
             show-password
             autocomplete="current-password"
           />
-        </el-form-item>
-        <el-form-item :label="t('account.newPassword')" required>
-          <el-input
+        </UiFormItem>
+        <UiFormItem :label="t('account.newPassword')" required>
+          <UiInput
             v-model="password.next"
             :aria-label="t('account.newPassword')"
             type="password"
@@ -305,9 +295,9 @@ const details = computed(() => [
             autocomplete="new-password"
             maxlength="20"
           />
-        </el-form-item>
-        <el-form-item :label="t('account.confirmPassword')" required>
-          <el-input
+        </UiFormItem>
+        <UiFormItem :label="t('account.confirmPassword')" required>
+          <UiInput
             v-model="password.confirm"
             :aria-label="t('account.confirmPassword')"
             type="password"
@@ -315,15 +305,14 @@ const details = computed(() => [
             autocomplete="new-password"
             maxlength="20"
           />
-        </el-form-item>
-        <el-button native-type="submit" type="primary" :loading="saving">{{
+        </UiFormItem>
+        <UiButton native-type="submit" type="primary" :loading="saving">{{
           t("account.save")
-        }}</el-button>
-      </el-form>
-    </el-card>
+        }}</UiButton>
+      </UiForm>
+    </UiCard>
   </section>
 </template>
-
 <style scoped>
 .personal-center {
   display: grid;

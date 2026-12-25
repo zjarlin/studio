@@ -32,12 +32,13 @@
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
     "sortablejs": "catalog:peer",
     "vue": "catalog:peer",
     "vue-i18n": "catalog:peer",
     "vue-router": "catalog:peer",
-    "@zjarlin/ui-ports": "workspace:*",
     "zod": "catalog:backend"
   },
   "peerDependenciesMeta": {

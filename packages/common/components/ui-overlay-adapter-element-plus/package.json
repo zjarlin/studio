@@ -1,0 +1,27 @@
+{
+  "name": "@zjarlin/ui-overlay-adapter-element-plus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Element Plus 适配器：把 Element Plus 控件与消息服务接入无头 ui-overlay 契约。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/ui-icon": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
+  }
+}

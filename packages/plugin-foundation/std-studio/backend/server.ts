@@ -312,7 +312,8 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     // 未登录（或会话失效）回退匿名 admin，可完整使用 SCADA，也可随时补登录切换为真实身份。
     const base = session?.principal ?? (runtimeAnonymousAllowed ? anonymousPrincipal : undefined)
     if (!base) return json('请登录', 401)
-    const principal = session?.visitTenant ? {...base,tenant:session.visitTenant} : base
+    const sessionBase: typeof base = base
+    const principal = session?.visitTenant ? {...sessionBase,tenant:session.visitTenant} : sessionBase
     const admin = principal.role === 'admin'
     const operationLogRequested = path === '/api/operation-logs/sources' || path.startsWith('/api/operation-logs/')
     if (operationLogRequested) {
@@ -419,9 +420,9 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       } else {
         session.visitTenant = tenant
       }
-      const effective = session.visitTenant ? {...base,tenant:session.visitTenant} : base
+      const effective = session.visitTenant ? {...sessionBase,tenant:session.visitTenant} : sessionBase
       await record('operation',effective,200)
-      return json(await sessionPayload(effective,base.tenant))
+      return json(await sessionPayload(effective,sessionBase.tenant))
     }
     if (post && path === '/api/logout') {
       sessions.delete(sid)
@@ -445,7 +446,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       throw error
     }
     async function dispatch() {
-    if (req.method === 'GET' && path === '/api/session') return json(await sessionPayload(principal,base.tenant,!session))
+    if (req.method === 'GET' && path === '/api/session') return json(await sessionPayload(principal,sessionBase.tenant,!session))
     if (path === '/api/settings') {
       if (req.method === 'GET') {
         return json(await userSettings.load(principal.tenant,principal.user))
@@ -591,7 +592,9 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
         return new Response(encoded.body, {headers: immutableHeaders({
           'Content-Type': type,
           'Content-Security-Policy': name.endsWith('.js')
-            ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data:"
+            // 插件模块（本仓是 SCADA 的 LibreDWG DWG 解码器）在 Worker 内用 `Function(...)`
+            // 构造 wasm 绑定胶水；缺 `'unsafe-eval'` 会被 CSP 拦下，DWG 转换直接报错。
+            ? "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-src 'self' data:"
             : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
         }, encoded.encoding)})
       }

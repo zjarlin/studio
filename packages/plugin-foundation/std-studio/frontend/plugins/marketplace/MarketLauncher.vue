@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDialog } from '@zjarlin/ui-overlay'
 import { ref } from 'vue'
 import Market from './Market.vue'
 import ShellIcon from '../layout/ShellIcon.vue'
@@ -19,7 +20,7 @@ const open = ref(false)
   >
     <ShellIcon name="market" />
   </button>
-  <ElDialog
+  <UiDialog
     v-model="open"
     title="插件市场"
     width="min(1080px, 96vw)"
@@ -29,5 +30,5 @@ const open = ref(false)
     class="market-launcher-dialog"
   >
     <Market embedded />
-  </ElDialog>
+  </UiDialog>
 </template>

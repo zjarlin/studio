@@ -13,7 +13,7 @@
     <div
       class="category-toolbar flex flex-wrap items-center justify-between gap-3"
     >
-      <el-input
+      <UiInput
         v-model="keyword"
         class="flex-[1_1_100%] max-w-none"
         clearable
@@ -22,23 +22,23 @@
       <div
         class="category-toolbar__actions flex flex-[1_1_100%] items-center justify-end gap-2"
       >
-        <el-tooltip content="批量删除所选分类" placement="top">
-          <el-button
-            :icon="Delete"
+        <UiTooltip content="批量删除所选分类" placement="top">
+          <UiButton
+            :icon="'ep:delete'"
             :disabled="checkedIds.length === 0"
             :aria-label="`批量删除所选${source?.label ?? '分类'}`"
             @click="removeChecked"
           />
-        </el-tooltip>
-        <el-button type="primary" :icon="Plus" @click="openForm('create')"
-          >新增{{ source?.label ?? "分类" }}</el-button
+        </UiTooltip>
+        <UiButton type="primary" :icon="'ep:plus'" @click="openForm('create')"
+          >新增{{ source?.label ?? "分类" }}</UiButton
         >
       </div>
     </div>
   </ContentWrap>
 
   <ContentWrap>
-    <el-tree
+    <UiTree
       ref="treeRef"
       v-loading="loading"
       :data="rows"
@@ -79,40 +79,40 @@
             class="category-node__actions shrink-0 inline-flex items-center opacity-60 [transition:opacity_0.15s_ease] focus-within:opacity-100 [.el-tree-node\_\_content:hover_&]:opacity-100"
             @click.stop
           >
-            <el-tooltip :content="`编辑 ${data.name}`" placement="top">
-              <el-button
+            <UiTooltip :content="`编辑 ${data.name}`" placement="top">
+              <UiButton
                 class="!m-0 !h-6 !w-6 !min-w-6 !p-0"
-                :icon="Edit"
+                :icon="'ep:edit'"
                 text
                 :aria-label="`编辑${source?.label ?? '分类'} ${data.name}`"
                 @click.stop="openForm('update', data.id)"
               />
-            </el-tooltip>
-            <el-tooltip :content="`删除 ${data.name}`" placement="top">
-              <el-button
+            </UiTooltip>
+            <UiTooltip :content="`删除 ${data.name}`" placement="top">
+              <UiButton
                 class="!m-0 !h-6 !w-6 !min-w-6 !p-0"
-                :icon="Delete"
+                :icon="'ep:delete'"
                 text
                 type="danger"
                 :aria-label="`删除${source?.label ?? '分类'} ${data.name}`"
                 @click.stop="removeOne(data.id)"
               />
-            </el-tooltip>
+            </UiTooltip>
           </span>
         </div>
       </template>
-    </el-tree>
+    </UiTree>
   </ContentWrap>
 
   <CategoryForm ref="formRef" :kind="kind" @success="loadTree" />
 </template>
 
 <script setup lang="ts">
+import { UiInput, UiTooltip, UiButton, UiTree } from '@zjarlin/ui-overlay'
 import { ref, computed, watch, onMounted } from "vue";
-import { useMessage } from "@zjarlin/ui-ports/host";
+import { useMessage } from "@zjarlin/ui-ports/host/message";
 import { useI18n } from "@zjarlin/i18n/host";
 import { useService } from "@zjarlin/cordis-ext/frontend/vue";
-import { Delete, Edit, Plus } from "@element-plus/icons-vue";
 import { categorySource, filterCategoryNode } from "./category-source";
 import type { CategoryKind, CategoryNode, EntityId } from "./category-source";
 import CategoryForm from "./CategoryForm.vue";

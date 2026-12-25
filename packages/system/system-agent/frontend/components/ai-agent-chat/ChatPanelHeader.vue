@@ -13,21 +13,22 @@
       </div>
     </div>
     <div class="ai-agent-header__actions">
-      <el-tooltip v-if="showSettings" content="接口设置" placement="bottom">
-        <el-button link circle aria-label="接口设置" @click="emit('settings')">
+      <UiTooltip v-if="showSettings" content="接口设置" placement="bottom">
+        <UiButton link circle aria-label="接口设置" @click="emit('settings')">
           <span aria-hidden="true">⚙</span>
-        </el-button>
-      </el-tooltip>
-      <el-tooltip content="关闭" placement="bottom">
-        <el-button link circle aria-label="关闭助手" @click="emit('close')">
+        </UiButton>
+      </UiTooltip>
+      <UiTooltip content="关闭" placement="bottom">
+        <UiButton link circle aria-label="关闭助手" @click="emit('close')">
           <span aria-hidden="true">✕</span>
-        </el-button>
-      </el-tooltip>
+        </UiButton>
+      </UiTooltip>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
+import { UiTooltip, UiButton } from '@zjarlin/ui-overlay'
 defineProps<{
   assistantName: string
   assistantAvatar: string

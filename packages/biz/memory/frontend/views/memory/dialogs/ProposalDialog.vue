@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiEmpty, UiTag, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 整理提案（待核实来源）：模型想写进知识库的条目与关系，接受/拒绝一次提交。
  *
@@ -8,22 +10,16 @@
 import { ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
 import type { CompilationResultProposal } from '@zjarlin/memory-ui/shared'
-
 defineOptions({ name: 'MemoryProposalDialog' })
-
 const props = defineProps<{ modelValue: boolean; sourceId: string; canWrite: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; resolved: [] }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const proposal = ref<CompilationResultProposal | null>(null)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -35,11 +31,9 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (open) void load()
 }, { immediate: true })
-
 async function resolve(accept: boolean): Promise<void> {
   if (proposal.value === null) return
   try {
@@ -71,7 +65,6 @@ async function resolve(accept: boolean): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -81,8 +74,8 @@ async function resolve(accept: boolean): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex max-h-70vh flex-col gap-3 overflow-auto pr-1">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
-      <el-empty v-if="!loading && proposal === null" description="暂无提案" />
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
+      <UiEmpty v-if="!loading && proposal === null" description="暂无提案" />
       <template v-if="proposal">
         <article
           v-for="(entry, index) in proposal.entries"
@@ -91,8 +84,8 @@ async function resolve(accept: boolean): Promise<void> {
         >
           <div class="flex items-center gap-2">
             <span class="font-semibold">{{ entry.draft.title || '（未命名条目）' }}</span>
-            <el-tag size="small">{{ entry.draft.kind ?? 'NOTE' }}</el-tag>
-            <el-tag v-if="entry.existingId" size="small" type="warning">更新已有条目</el-tag>
+            <UiTag size="small">{{ entry.draft.kind ?? 'NOTE' }}</UiTag>
+            <UiTag v-if="entry.existingId" size="small" type="warning">更新已有条目</UiTag>
           </div>
           <pre class="whitespace-pre-wrap break-words text-13px">{{ entry.draft.content ?? '' }}</pre>
           <div v-if="entry.secretIds?.length" class="text-12px text-[var(--el-text-color-secondary)]">
@@ -109,9 +102,9 @@ async function resolve(accept: boolean): Promise<void> {
       </template>
     </div>
     <template #footer>
-      <el-button v-if="proposal && canWrite" type="danger" plain :disabled="busy" @click="resolve(false)">拒绝提案</el-button>
-      <el-button v-if="proposal && canWrite" type="primary" :loading="busy" @click="resolve(true)">接受提案</el-button>
-      <el-button @click="emit('update:modelValue', false)">关闭</el-button>
+      <UiButton v-if="proposal && canWrite" type="danger" plain :disabled="busy" @click="resolve(false)">拒绝提案</UiButton>
+      <UiButton v-if="proposal && canWrite" type="primary" :loading="busy" @click="resolve(true)">接受提案</UiButton>
+      <UiButton @click="emit('update:modelValue', false)">关闭</UiButton>
     </template>
   </Dialog>
 </template>

@@ -1,14 +1,14 @@
 <template>
   <div class="ssh-tunnel">
     <div class="ssh-tunnel__head">
-      <el-switch
+      <UiSwitch
         :model-value="enabled"
         active-text="经 SSH 隧道"
         @update:model-value="toggle"
       />
       <span class="ssh-tunnel__hint">设备在内网时，用一台能直连的 SSH 主机做端口转发</span>
     </div>
-    <el-alert
+    <UiAlert
       v-if="targetError"
       :title="targetError"
       type="warning"
@@ -16,70 +16,71 @@
       show-icon
     />
     <template v-else-if="enabled">
-      <el-row :gutter="20">
-        <el-col :xs="24" :sm="12" :lg="6">
-          <el-form-item label="SSH 主机">
-            <el-input v-model="settings.host" placeholder="gateway.example.com" @change="apply" />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="4">
-          <el-form-item label="端口">
-            <el-input v-model="settings.port" placeholder="22" @change="apply" />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="7">
-          <el-form-item label="用户名">
-            <el-input v-model="settings.user" placeholder="iot" @change="apply" />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="7">
-          <el-form-item label="密码">
-            <el-input
+      <UiRow :gutter="20">
+        <UiCol :xs="24" :sm="12" :lg="6">
+          <UiFormItem label="SSH 主机">
+            <UiInput v-model="settings.host" placeholder="gateway.example.com" @change="apply" />
+          </UiFormItem>
+        </UiCol>
+        <UiCol :xs="24" :sm="12" :lg="4">
+          <UiFormItem label="端口">
+            <UiInput v-model="settings.port" placeholder="22" @change="apply" />
+          </UiFormItem>
+        </UiCol>
+        <UiCol :xs="24" :sm="12" :lg="7">
+          <UiFormItem label="用户名">
+            <UiInput v-model="settings.user" placeholder="iot" @change="apply" />
+          </UiFormItem>
+        </UiCol>
+        <UiCol :xs="24" :sm="12" :lg="7">
+          <UiFormItem label="密码">
+            <UiInput
               v-model="settings.password"
               type="password"
               show-password
               placeholder="与私钥二选一"
               @change="apply"
             />
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-form-item label="私钥">
-        <el-input
+          </UiFormItem>
+        </UiCol>
+      </UiRow>
+      <UiFormItem label="私钥">
+        <UiInput
           v-model="settings.privateKey"
           :rows="3"
           type="textarea"
           placeholder="-----BEGIN OPENSSH PRIVATE KEY-----（与密码二选一）"
           @change="apply"
         />
-      </el-form-item>
-      <el-row :gutter="20">
-        <el-col :xs="24" :sm="12" :lg="12">
-          <el-form-item label="私钥口令">
-            <el-input
+      </UiFormItem>
+      <UiRow :gutter="20">
+        <UiCol :xs="24" :sm="12" :lg="12">
+          <UiFormItem label="私钥口令">
+            <UiInput
               v-model="settings.passphrase"
               type="password"
               show-password
               placeholder="私钥没有口令时留空"
               @change="apply"
             />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12" :lg="12">
-          <el-form-item label="主机指纹">
-            <el-input
+          </UiFormItem>
+        </UiCol>
+        <UiCol :xs="24" :sm="12" :lg="12">
+          <UiFormItem label="主机指纹">
+            <UiInput
               v-model="settings.fingerprint"
               placeholder="SHA256:…（留空则不校验）"
               @change="apply"
             />
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-alert v-if="formError" :title="formError" type="error" :closable="false" show-icon />
+          </UiFormItem>
+        </UiCol>
+      </UiRow>
+      <UiAlert v-if="formError" :title="formError" type="error" :closable="false" show-icon />
     </template>
   </div>
 </template>
 <script setup lang="ts">
+import { UiSwitch, UiAlert, UiRow, UiCol, UiFormItem, UiInput } from '@zjarlin/ui-overlay'
 import { computed, reactive, ref, watch } from 'vue'
 import {
   hasTunnel,

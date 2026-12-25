@@ -108,11 +108,14 @@ describe("驱动注册表：同名栈", () => {
 })
 
 describe("内置驱动清单", () => {
-  test("23 个协议名齐全，且与插件能力声明一致", () => {
+  test("26 个协议名齐全，且与插件能力声明一致", () => {
     const protocols = BUILTIN_DRIVERS.map((item) => item.protocol)
     expect([...protocols].sort()).toEqual([
       "ab-eth",
       "bacnet",
+      "can",
+      "can-tcp",
+      "can-udp",
       "cjt188",
       "cjt188-over-tcp",
       "dlt645",

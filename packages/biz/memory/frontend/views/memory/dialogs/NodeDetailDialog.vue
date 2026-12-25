@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiTag, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 知识条目详情：正文、元数据、关系、版本历史与回退。
  *
@@ -14,13 +16,10 @@ import {
   type MemoryNode,
   type WikiRevision,
 } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
 import { MarkdownView } from '../components/public'
 import { formatTime } from '../public'
 import { publicText } from '../public'
-
 defineOptions({ name: 'MemoryNodeDetailDialog' })
-
 const props = defineProps<{
   modelValue: boolean
   nodeId: string
@@ -32,20 +31,16 @@ const emit = defineEmits<{
   edit: [nodeId: string]
   deleted: []
 }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const record = ref<MemoryNode | null>(null)
 const edges = ref<MemoryEdge[]>([])
 const revisions = ref<WikiRevision[]>([])
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-
 const content = computed(() => record.value === null ? '' : publicText(record.value.content))
 const titleOf = (id: string): string => props.titles[id] ?? id
-
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -64,11 +59,9 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (open) void load()
 }, { immediate: true })
-
 async function rollback(version: number): Promise<void> {
   if (record.value === null) return
   try {
@@ -87,7 +80,6 @@ async function rollback(version: number): Promise<void> {
     busy.value = false
   }
 }
-
 async function remove(): Promise<void> {
   try {
     await message.confirm('确认删除此知识条目及其关系？', '删除条目', { type: 'warning' })
@@ -107,7 +99,6 @@ async function remove(): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -117,11 +108,11 @@ async function remove(): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex max-h-70vh flex-col gap-3 overflow-auto pr-1">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
       <template v-if="record">
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-16px font-semibold">{{ record.title }}</span>
-          <el-tag size="small">{{ NODE_KIND_LABELS[record.kind] }}</el-tag>
+          <UiTag size="small">{{ NODE_KIND_LABELS[record.kind] }}</UiTag>
           <span class="text-12px text-[var(--el-text-color-secondary)]">
             v{{ record.version }} · {{ formatTime(record.updatedAt) }}
           </span>
@@ -149,7 +140,7 @@ async function remove(): Promise<void> {
             <span>
               v{{ revision.version }} · {{ formatTime(revision.updatedAt) }} · {{ revision.authorType }}
             </span>
-            <el-button
+            <UiButton
               v-if="canWrite && revision.version !== record.version"
               link
               type="primary"
@@ -157,15 +148,15 @@ async function remove(): Promise<void> {
               @click="rollback(revision.version)"
             >
               回退到此版本
-            </el-button>
+            </UiButton>
           </div>
         </div>
       </template>
     </div>
     <template #footer>
-      <el-button v-if="record && canWrite" type="danger" plain :disabled="busy" @click="remove">删除条目</el-button>
-      <el-button v-if="record && canWrite" @click="emit('edit', record.id)">编辑条目</el-button>
-      <el-button @click="emit('update:modelValue', false)">关闭</el-button>
+      <UiButton v-if="record && canWrite" type="danger" plain :disabled="busy" @click="remove">删除条目</UiButton>
+      <UiButton v-if="record && canWrite" @click="emit('edit', record.id)">编辑条目</UiButton>
+      <UiButton @click="emit('update:modelValue', false)">关闭</UiButton>
     </template>
   </Dialog>
 </template>

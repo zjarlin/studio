@@ -21,10 +21,11 @@
     "@zjarlin/cordis-ext": "workspace:*"
   },
   "peerDependencies": {
-    "vue": "catalog:peer",
-    "vue-i18n": "catalog:peer",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
     "element-plus": "catalog:peer",
-    "@zjarlin/http": "workspace:*"
+    "vue": "catalog:peer",
+    "vue-i18n": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/http": {

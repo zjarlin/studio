@@ -33,6 +33,9 @@ export const PLC_PROTOCOLS = [
   "mtsics",
   "ab-eth",
   "fanuc",
+  "can-tcp",
+  "can-udp",
+  "can",
 ] as const
 
 export type PlcProtocolName = (typeof PLC_PROTOCOLS)[number]

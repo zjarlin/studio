@@ -1,6 +1,6 @@
 <template>
   <Dialog v-model="dialogVisible" title="用户导入" width="400">
-    <el-upload
+    <UiUpload
       ref="uploadRef"
       v-model:file-list="fileList"
       :auto-upload="false"
@@ -18,48 +18,43 @@
       <template #tip>
         <div class="el-upload__tip text-center">
           <div class="el-upload__tip">
-            <el-checkbox v-model="updateSupport" />
+            <UiCheckbox v-model="updateSupport" />
             是否更新已经存在的用户数据
           </div>
           <span>仅允许导入 xls、xlsx 格式文件。</span>
-          <el-link
+          <UiLink
             :underline="false"
             style="font-size: 12px; vertical-align: baseline"
             type="primary"
             @click="importTemplate"
           >
             下载模板
-          </el-link>
+          </UiLink>
         </div>
       </template>
-    </el-upload>
+    </UiUpload>
     <template #footer>
-      <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
+      <UiButton :disabled="formLoading" type="primary" @click="submitForm">确 定</UiButton>
+      <UiButton @click="dialogVisible = false">取 消</UiButton>
     </template>
   </Dialog>
 </template>
 <script lang="ts" setup>
-
-
+import { UiUpload, UiCheckbox, UiButton, UiLink } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { UserService } from '@zjarlin/system-user-ui/shared'
-import type { UploadRequestOptions } from 'element-plus'
 import download from '@zjarlin/ui-foundation/file/download'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const user = useService(UserService)
-
 defineOptions({ name: 'SystemUserImportForm' })
-
 const message = useMessage() // 消息弹窗
-
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中
 const uploadRef = ref()
 const fileList = ref([]) // 文件列表
 // 是否更新已经存在的用户数据
 const updateSupport = ref(false)
-
 /** 打开弹窗 */
 const open = () => {
   dialogVisible.value = true
@@ -68,14 +63,12 @@ const open = () => {
   resetForm()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
-
 /** 上传地址、鉴权和响应格式统一由宿主请求客户端处理 */
 const uploadUsers = (options: UploadRequestOptions) => {
   const data = new FormData()
   data.append('file', options.file)
   return user.importUsers(data, updateSupport.value)
 }
-
 /** 提交表单 */
 const submitForm = async () => {
   if (fileList.value.length == 0) {
@@ -86,7 +79,6 @@ const submitForm = async () => {
   formLoading.value = true
   uploadRef.value!.submit()
 }
-
 /** 文件上传成功 */
 const emits = defineEmits(['success'])
 const submitFormSuccess = (response: any) => {
@@ -115,13 +107,11 @@ const submitFormSuccess = (response: any) => {
   // 发送操作成功的事件
   emits('success')
 }
-
 /** 上传错误提示 */
 const submitFormError = (error: Error): void => {
   message.error(error.message || '上传失败，请您重新上传！')
   formLoading.value = false
 }
-
 /** 重置表单 */
 const resetForm = async (): Promise<void> => {
   // 重置上传状态和文件
@@ -129,12 +119,10 @@ const resetForm = async (): Promise<void> => {
   await nextTick()
   uploadRef.value?.clearFiles()
 }
-
 /** 文件数超出提示 */
 const handleExceed = (): void => {
   message.error('最多只能上传一个文件！')
 }
-
 /** 下载模板操作 */
 const importTemplate = async () => {
   const res = await user.importUserTemplate()

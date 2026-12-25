@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
-import { Upload } from '@element-plus/icons-vue'
+import { UiButton } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { resolveAssetUrl } from '@zjarlin/config-center/host'
 import { LogoFileError, logoFileAccept, readLogoFile } from '@zjarlin/ui-foundation/file/logoFile'
 import { t } from '@zjarlin/i18n/host'
+import { onBeforeUnmount, ref } from 'vue'
 
 const value = defineModel<string>({ default: '' })
 defineProps<{ label: string }>()
@@ -66,12 +67,12 @@ const removeImage = () => {
                 :src="resolveAssetUrl(value)" :alt="label" />
             <input ref="input" type="file" :accept="logoFileAccept" :aria-label="label" hidden :disabled="loading"
                 @change="selectImage" />
-            <ElButton :icon="Upload" :loading="loading" @click="input?.click()">{{
+            <UiButton :icon="'ep:upload'" :loading="loading" @click="input?.click()">{{
                 t('login.chooseImage')
-                }}</ElButton>
-            <ElButton v-if="value || loading" text @click="removeImage">{{
+                }}</UiButton>
+            <UiButton v-if="value || loading" text @click="removeImage">{{
                 t('login.removeImage')
-                }}</ElButton>
+                }}</UiButton>
         </div>
         <p v-if="errorMessage" class="settings-error" role="alert">{{ errorMessage }}</p>
     </div>

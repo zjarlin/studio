@@ -9,34 +9,31 @@
     <MetaTable code="system_dept" tree tree-parent-key="parentId" :page-size="100" selection
       :column-patch="columnPatch">
       <template #toolbar="{ selected, reload }">
-        <el-button v-if="$hasPermi(['system:dept:delete'])" type="danger" plain
+        <UiButton v-if="$hasPermi(['system:dept:delete'])" type="danger" plain
           :disabled="(selected as Record<string, unknown>[]).length === 0" @click="handleDeleteBatch(selected, reload)">
           批量删除
-        </el-button>
+        </UiButton>
       </template>
     </MetaTable>
   </ContentWrap>
 </template>
-
 <script lang="ts" setup>
+import { UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import ContentWrap from '@zjarlin/ui-compose/content-wrap'
 import MetaTable from '@zjarlin/runtime-crud-ui/MetaTable.vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DeptService, UserService } from '@zjarlin/system-user-ui/shared'
 import { listToTree } from '@zjarlin/tree-kit/shared'
 import type { DeptVO, UserVO } from '@zjarlin/system-user-ui/shared'
-
 defineOptions({ name: 'SystemDept' })
-
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const dept = useService(DeptService)
 const user = useService(UserService)
 const message = useMessage()
 const { t } = useI18n()
-
 const users = ref<UserVO[]>([])
 const deptTree = ref<DeptVO[]>([])
-
 /**
  * 登记表达不了的列口径：
  * - `parentId` 在登记里是 input（库列是 long），表单要画成部门树；
@@ -74,7 +71,6 @@ const columnPatch = computed(() => {
   }
   return patch
 })
-
 onMounted(async () => {
   const [userList, deptList] = await Promise.all([
     user.getSimpleUserList(),
@@ -83,7 +79,6 @@ onMounted(async () => {
   users.value = userList
   deptTree.value = listToTree(deptList)
 })
-
 async function handleDeleteBatch(selected: Record<string, unknown>[], reload: () => Promise<void>) {
   const ids = selected
     .map((row) => row['id'])

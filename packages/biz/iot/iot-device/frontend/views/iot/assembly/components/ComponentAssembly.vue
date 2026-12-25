@@ -41,12 +41,12 @@
             :model-value="config"
             @update:model-value="applyTemplate"
         />
-        <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
+        <UiAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
         <ProductTemplatePicker v-if="context.kind === 'device'" :context="context" />
         <section v-if="context.kind === 'device'" class="copy-bar">
-            <el-button :icon="CopyDocument" plain @click="copyVisible = true">{{
+            <UiButton :icon="'ep:copy-document'" plain @click="copyVisible = true">{{
                 t('iotAssembly.copyButton')
-            }}</el-button>
+            }}</UiButton>
             <span class="copy-hint">{{ t('iotAssembly.copyIntro') }}</span>
         </section>
         <ComponentCatalogTable
@@ -85,8 +85,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { CopyDocument } from '@element-plus/icons-vue'
-import { ElMessageBox } from 'element-plus'
+import { UiMessageBox, UiAlert, UiButton } from '@zjarlin/ui-overlay'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type {
@@ -260,7 +259,7 @@ async function confirmDoomed(doomed: ComponentInstance[]): Promise<boolean> {
     if (!bound && !doomed.some(hasBindings)) return true
     const title = doomed[0].title
     try {
-        await ElMessageBox.confirm(
+        await UiMessageBox.confirm(
             bound
                 ? t('iotSetup.removeFromAssemblyConfirmBound', {
                       title,

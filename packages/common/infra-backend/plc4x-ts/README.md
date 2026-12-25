@@ -72,7 +72,7 @@ await ctx.plc.close(line.id)
    比一条 400 难查一个数量级。读存量数据时才用宽容入口 `createFromConnectionString()`
    （把未实现的键收进 `ignored` 并打 warn 日志）。
 3. **日志与回显只用 `connection.uri`**（已打码），或自己调 `redactPlcUri()`。凭据按 PLC4X 惯例放在
-   query（`?username=…&password=…`），只有声明了 `supportsAuth` 的驱动接受；当前 23 个现场总线协议
+   query（`?username=…&password=…`），只有声明了 `supportsAuth` 的驱动接受；当前 26 个现场总线协议
    全部 `false`，写了会得到「不接受认证参数」的明确报错。
    被接受的凭据会随 `PlcSessionContext.auth` 进握手，**不**留在 `uri` 里；
    扁平入口的 `auth: { username, password, token }` 与 URI query 完全同义（同一条校验、同一份打码）。
@@ -249,7 +249,7 @@ interface PlcSample<T> {
 
 ## 协议与传输
 
-下表由 `backend/drivers/*.ts` 的实际注册项导出（23 个），不是设计稿。
+下表由 `backend/drivers/*.ts` 的实际注册项导出（26 个），不是设计稿。
 「单帧上限」是驱动 `capabilities.maxBytesPerRequest`，连接层按它切段。
 
 | protocol                | 传输 | 默认端口 | 默认字节序 | 单帧上限            | 连接参数（URI query）                    | 说明                                |
@@ -277,6 +277,9 @@ interface PlcSample<T> {
 | `dlt645-over-tcp`       | TCP  | 502      | ABCD       | 200 B               | 同 `dlt645`                              | DL/T 645 串口服务器透传             |
 | `cjt188`                | 串口 | —        | ABCD       | 100 B               | `meter-address`、`meter-type`、`wakeup-bytes` | CJ/T 188 只读：DI + 表号             |
 | `cjt188-over-tcp`       | TCP  | 37121    | ABCD       | 100 B               | 同 `cjt188`                              | CJ/T 188 采集终端透传               |
+| `can-tcp`               | TCP  | 502      | ABCD       | 8 B                 | `can-id`                                 | CAN 2.0A/B 原始帧透传：`0x123` / `0x123.x2.5` / `0x123#0102` |
+| `can-udp`               | UDP  | 502      | ABCD       | 8 B                 | 同 `can-tcp`                             | 同线上帧，走 UDP                    |
+| `can`                   | 串口 | —        | ABCD       | 8 B                 | 同 `can-tcp`                             | 同线上帧，走串口                    |
 
 所有驱动另外都接受连接级通用参数 `zero-based`（地址零基，默认 `true`）与 `byte-order`
 （默认字节序，别名 `format` / `default-payload-byte-order`，接受 `ABCD` / `BADC` / `CDAB` / `DCBA`
@@ -294,7 +297,7 @@ interface PlcSample<T> {
 
 ### 协议族：界面上的「族 → 系列」两级
 
-23 个协议里有多组只差一个传输后缀（`modbus-rtu` / `modbus-rtu-over-tcp`、
+26 个协议里有多组只差一个传输后缀（`modbus-rtu` / `modbus-rtu-over-tcp`、
 `modbus-ascii` / `modbus-ascii-over-tcp`、`melsec-mc-tcp` / `melsec-mc-ascii-tcp` …）。
 平铺成一张下拉时，选错档位的症状不是报错，而是「连不上 / 握手协商失败 / 读到错位数据」，
 所以界面按**协议族 → 系列**两级选择。族表住在本包的 `shared/protocol-families.ts`：
@@ -765,7 +768,7 @@ studio/packages/common/infra-backend/plc4x-ts/
 │   ├── serialport.d.ts     # 可选 peer 依赖的最小类型声明（没装 serialport 也能编译）
 │   ├── debug/index.ts      # TraceTransport / hexDump / probeTcp（现场排障）
 │   └── drivers/
-│       ├── index.ts        # BUILTIN_DRIVERS（23 个）
+│       ├── index.ts        # BUILTIN_DRIVERS（26 个）
 │       ├── modbus/         # address.ts / framing.ts / session.ts / index.ts
 │       ├── siemens.ts      # S7comm（含 200 Smart）
 │       ├── melsec.ts       # MC 3E（二进制 / ASCII × TCP / UDP）

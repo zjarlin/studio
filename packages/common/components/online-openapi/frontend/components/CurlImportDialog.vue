@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDialog, UiButton, UiAlert, UiTag } from '@zjarlin/ui-overlay'
 import { computed, ref, watch } from 'vue'
 import { CurlError, curlDraft, parseCurl } from '../curl.mjs'
 
@@ -125,7 +126,7 @@ function commit() {
 </script>
 
 <template>
-  <ElDialog
+  <UiDialog
     :model-value="modelValue"
     title="粘贴 curl 新建接口"
     width="min(820px, 96vw)"
@@ -149,11 +150,11 @@ function commit() {
         本地先按 curl 参数还原方法与地址；需要可读名称、说明或纠正复制残留时再点「AI 整理」。
         保存仍然走「新建接口」，解析结果只回填表单。
       </p>
-      <ElAlert v-if="localError" type="error" :closable="false" :title="localError" />
-      <ElAlert v-else-if="aiError" type="warning" :closable="false" :title="'AI 整理失败：' + aiError" />
+      <UiAlert v-if="localError" type="error" :closable="false" :title="localError" />
+      <UiAlert v-else-if="aiError" type="warning" :closable="false" :title="'AI 整理失败：' + aiError" />
       <div v-if="draft" class="curl-import__preview">
         <div class="curl-import__row">
-          <ElTag size="small" effect="plain">{{ draft.method }}</ElTag>
+          <UiTag size="small" effect="plain">{{ draft.method }}</UiTag>
           <code>{{ draft.url }}</code>
         </div>
         <p v-if="draft.description">{{ draft.description }}</p>
@@ -166,13 +167,13 @@ function commit() {
       </div>
     </div>
     <template #footer>
-      <ElButton @click="emit('update:modelValue', false)">取消</ElButton>
-      <ElButton v-if="refine" :disabled="busy || !text.trim()" @click="refineWithAi">
+      <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
+      <UiButton v-if="refine" :disabled="busy || !text.trim()" @click="refineWithAi">
         {{ busy ? 'AI 整理中…' : 'AI 整理' }}
-      </ElButton>
-      <ElButton type="primary" :disabled="busy || !draft" @click="commit">填入表单</ElButton>
+      </UiButton>
+      <UiButton type="primary" :disabled="busy || !draft" @click="commit">填入表单</UiButton>
     </template>
-  </ElDialog>
+  </UiDialog>
 </template>
 
 <style scoped>

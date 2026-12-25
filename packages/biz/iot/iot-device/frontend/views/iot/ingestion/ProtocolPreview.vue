@@ -1,34 +1,35 @@
 <template>
-    <el-collapse>
-        <el-collapse-item :title="t('iotIngestion.preview')" name="preview">
-            <el-form label-position="top" class="preview-form">
-                <el-form-item :label="t('iotIngestion.channel')"><el-input v-model="channel" /></el-form-item>
-                <el-form-item :label="t('iotIngestion.encoding')"><el-segmented v-model="encoding"
-                        :options="['TEXT', 'HEX', 'BASE64']" /></el-form-item>
-                <el-form-item :label="t('iotIngestion.payload')" class="wide">
-                    <el-input v-model="payload" type="textarea" :rows="4" />
-                    <el-button v-if="sample !== undefined" text size="small" @click="fillSample">{{
-                        t('iotIngestion.fillSample') }}</el-button>
-                </el-form-item>
-                <el-button :loading="busy" :disabled="!canDecode" @click="preview('decode')">{{
+    <UiCollapse>
+        <UiCollapseItem :title="t('iotIngestion.preview')" name="preview">
+            <UiForm label-position="top" class="preview-form">
+                <UiFormItem :label="t('iotIngestion.channel')"><UiInput v-model="channel" /></UiFormItem>
+                <UiFormItem :label="t('iotIngestion.encoding')"><UiSegmented v-model="encoding"
+                        :options="['TEXT', 'HEX', 'BASE64']" /></UiFormItem>
+                <UiFormItem :label="t('iotIngestion.payload')" class="wide">
+                    <UiInput v-model="payload" type="textarea" :rows="4" />
+                    <UiButton v-if="sample !== undefined" text size="small" @click="fillSample">{{
+                        t('iotIngestion.fillSample') }}</UiButton>
+                </UiFormItem>
+                <UiButton :loading="busy" :disabled="!canDecode" @click="preview('decode')">{{
                     t('iotIngestion.decode')
-                }}</el-button>
+                }}</UiButton>
                 <p v-if="!canDecode" class="wide decode-hint">{{ t('iotIngestion.decodeNeedsMapping') }}</p>
-                <el-divider class="wide" />
-                <el-form-item :label="t('iotIngestion.identifier')"><el-input v-model="identifier" /></el-form-item>
-                <el-form-item :label="t('iotIngestion.parameters')"><el-input v-model="parameters" type="textarea"
-                        :rows="3" /></el-form-item>
-                <el-button :loading="busy" @click="preview('encode')">{{
+                <UiDivider class="wide" />
+                <UiFormItem :label="t('iotIngestion.identifier')"><UiInput v-model="identifier" /></UiFormItem>
+                <UiFormItem :label="t('iotIngestion.parameters')"><UiInput v-model="parameters" type="textarea"
+                        :rows="3" /></UiFormItem>
+                <UiButton :loading="busy" @click="preview('encode')">{{
                     t('iotIngestion.encode')
-                }}</el-button>
-                <el-alert v-if="error" :title="error" type="error" :closable="false" class="wide" />
+                }}</UiButton>
+                <UiAlert v-if="error" :title="error" type="error" :closable="false" class="wide" />
                 <pre v-else-if="result" class="wide preview-result"
                     :aria-label="t('iotIngestion.result')">{{ result }}</pre>
-            </el-form>
-        </el-collapse-item>
-    </el-collapse>
+            </UiForm>
+        </UiCollapseItem>
+    </UiCollapse>
 </template>
 <script setup lang="ts">
+import { UiForm, UiFormItem, UiInput, UiButton, UiDivider, UiAlert, UiCollapse, UiCollapseItem, UiSegmented } from '@zjarlin/ui-overlay'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiEmpty } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { findPageByPath, service, type Registry } from '../../kernel/registry'
@@ -18,7 +19,7 @@ const allowed = computed(() => {
   <section v-if="page && allowed" :key="page.id" :id="page.id ? 'page' : 'market'">
     <Contribution :entry="page" />
   </section>
-  <ElEmpty v-else-if="page" description="当前角色没有该视图的权限"><RouterLink to="/">返回首页</RouterLink></ElEmpty>
-  <ElEmpty v-else-if="!registry.pages.size" description="暂无可用页面" />
-  <ElEmpty v-else description="页面未注册或插件已停用"><RouterLink to="/">返回首页</RouterLink></ElEmpty>
+  <UiEmpty v-else-if="page" description="当前角色没有该视图的权限"><RouterLink to="/">返回首页</RouterLink></UiEmpty>
+  <UiEmpty v-else-if="!registry.pages.size" description="暂无可用页面" />
+  <UiEmpty v-else description="页面未注册或插件已停用"><RouterLink to="/">返回首页</RouterLink></UiEmpty>
 </template>

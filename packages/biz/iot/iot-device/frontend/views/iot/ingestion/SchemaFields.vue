@@ -1,13 +1,13 @@
 <template>
     <div v-if="!group && groups.length > 1" class="schema-groups">
         <section v-for="item in groups" :key="item" class="schema-group">
-            <el-collapse v-if="item === 'command' || item === 'advanced'">
-                <el-collapse-item :title="groupTitle(item)" :name="item">
+            <UiCollapse v-if="item === 'command' || item === 'advanced'">
+                <UiCollapseItem :title="groupTitle(item)" :name="item">
                     <SchemaFields :sample="sample" :schema="schema" :group="item" :model-value="modelValue"
                         :show-errors="showErrors" @update:model-value="emit('update:modelValue', $event)"
                         @validity="groupValid[item] = $event" @draft="emit('draft')" />
-                </el-collapse-item>
-            </el-collapse>
+                </UiCollapseItem>
+            </UiCollapse>
             <template v-else>
                 <div class="schema-group-title">{{ groupTitle(item) }}</div>
                 <SchemaFields :sample="sample" :schema="schema" :group="item" :model-value="modelValue"
@@ -20,11 +20,11 @@
         <div v-for="(field, key) in visibleEntries" :key="key" class="schema-field" :class="{
             'schema-field--group': ['object', 'array'].includes(field.type || '')
         }">
-            <el-form-item :label="label(String(key), field)" :required="schema.required?.includes(String(key))"
+            <UiFormItem :label="label(String(key), field)" :required="schema.required?.includes(String(key))"
                 :error="error(String(key))">
                 <template #label>
                     <span>{{ label(String(key), field) }}</span>
-                    <el-tooltip v-if="field.description" :content="field.description" :visible="helpKey === String(key)"
+                    <UiTooltip v-if="field.description" :content="field.description" :visible="helpKey === String(key)"
                         :show-after="150" :hide-after="0" placement="top" :popper-style="{ maxWidth: '320px' }">
                         <button type="button" class="schema-help"
                             :aria-label="t('iotIngestion.help', { label: label(String(key), field) })"
@@ -33,17 +33,18 @@
                             @keydown.esc="helpKey = ''">
                             ?
                         </button>
-                    </el-tooltip>
+                    </UiTooltip>
                 </template>
                 <SchemaInput :sample="sample" :schema="field" :required="schema.required?.includes(String(key))"
                     :field-key="String(key)" :model-value="modelValue[key]" :label="label(String(key), field)"
                     :show-errors="showErrors" @update:model-value="set(String(key), $event)"
                     @validity="invalid[String(key)] = !$event" @draft="emit('draft')" />
-            </el-form-item>
+            </UiFormItem>
         </div>
     </div>
 </template>
 <script setup lang="ts">
+import { UiFormItem, UiTooltip, UiCollapse, UiCollapseItem } from '@zjarlin/ui-overlay'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { schemaIssues, type SchemaValue } from './schema.ts'

@@ -34,19 +34,20 @@
     "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/runtime-crud-ui": "workspace:*",
+    "@zjarlin/scada-asset": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/system-dict-ui": "workspace:*",
     "@zjarlin/system-message-ui": "workspace:*",
     "@zjarlin/system-sms-ui": "workspace:*",
-    "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-form-kit": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
     "monaco-editor": "catalog:peer",
     "vue": "catalog:peer",
-    "vue-router": "catalog:peer",
-    "@zjarlin/scada-asset": "workspace:*"
+    "vue-router": "catalog:peer"
   },
   "scripts": {
     "test": "bun test tests",

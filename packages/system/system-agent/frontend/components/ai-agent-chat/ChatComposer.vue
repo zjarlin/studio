@@ -9,7 +9,7 @@
     />
 
     <div class="ai-agent-composer__card">
-      <el-input
+      <UiInput
         :model-value="prompt"
         type="textarea"
         :autosize="{ minRows: 2, maxRows: 6 }"
@@ -30,10 +30,10 @@
             class="ai-agent-composer__file-input"
             @change="handleFiles"
           />
-          <el-tooltip content="添加附件" placement="top">
-            <el-button link size="small" @click="fileInputRef?.click()">附件</el-button>
-          </el-tooltip>
-          <el-input
+          <UiTooltip content="添加附件" placement="top">
+            <UiButton link size="small" @click="fileInputRef?.click()">附件</UiButton>
+          </UiTooltip>
+          <UiInput
             v-if="modelEditable"
             :model-value="selectedModel"
             size="small"
@@ -41,7 +41,7 @@
             class="ai-agent-composer__model"
             @update:model-value="(value: string) => emit('selectModel', value)"
           />
-          <el-select
+          <UiSelect
             v-else
             :model-value="selectedModel"
             :loading="modelLoading"
@@ -51,28 +51,28 @@
             class="ai-agent-composer__model"
             @update:model-value="(value: string) => emit('selectModel', value)"
           >
-            <el-option
+            <UiOption
               v-for="model in modelOptions"
               :key="model.name"
               :label="model.name"
               :value="model.name"
             />
-          </el-select>
-          <el-select
+          </UiSelect>
+          <UiSelect
             :model-value="selectedThinkingIntensity"
             size="small"
             class="ai-agent-composer__thinking"
             title="思考强度"
             @update:model-value="(value: string) => emit('update:thinkingIntensity', value)"
           >
-            <el-option
+            <UiOption
               v-for="option in thinkingIntensityOptions"
               :key="option.value"
               :label="option.label"
               :value="option.value"
             />
-          </el-select>
-          <el-button
+          </UiSelect>
+          <UiButton
             v-if="showKnowledge"
             size="small"
             :type="knowledgeMode ? 'primary' : 'default'"
@@ -81,7 +81,7 @@
             @click="emit('toggleKnowledge')"
           >
             知识库
-          </el-button>
+          </UiButton>
         </div>
         <div class="ai-agent-composer__toolbar-right">
           <span v-if="configHint" class="ai-agent-composer__hint">{{ configHint }}</span>
@@ -89,7 +89,7 @@
           <span v-if="contextWindowLabel" class="ai-agent-composer__context" :title="contextWindowTitle">
             {{ contextWindowLabel }}
           </span>
-          <el-button
+          <UiButton
             v-if="streaming"
             size="small"
             type="danger"
@@ -98,8 +98,8 @@
             @click="emit('stop')"
           >
             停止
-          </el-button>
-          <el-button
+          </UiButton>
+          <UiButton
             v-else
             size="small"
             type="primary"
@@ -108,7 +108,7 @@
             @click="emit('send')"
           >
             发送
-          </el-button>
+          </UiButton>
         </div>
       </div>
     </div>
@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+import { UiInput, UiTooltip, UiButton, UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { ref } from 'vue'
 import ChatComposerQueue from './ChatComposerQueue.vue'
 import type { ChatAttachment, ModelOption, QueuedPrompt, ThinkingOption } from './types'

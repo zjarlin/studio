@@ -1,27 +1,27 @@
 <template>
     <div class="option-field">
-        <el-tooltip :content="description" placement="top">
+        <UiTooltip :content="description" placement="top">
             <label :for="id">{{ label }}<span v-if="option.required" class="required"> *</span></label>
-        </el-tooltip>
+        </UiTooltip>
         <!-- 布尔：开关。未填写时显示契约里的 `defaultValue`，不能一律显示「关」——
              连上没填 `zero-based`，实际生效的是 default 的 true，开关却画成关，
              看起来像「地址按手册一基解析」，与驱动行为相反。 -->
-        <el-switch v-if="option.type === 'BOOLEAN'" :id="id" :model-value="boolValue"
+        <UiSwitch v-if="option.type === 'BOOLEAN'" :id="id" :model-value="boolValue"
             @update:model-value="emit('change', String($event))" />
         <!-- 有 `enums` 的有限取值集合走下拉：数字框会放过建链后被拒的值。
              未选时占位提示写默认值：空下拉 + 「请选择」会让人以为必须在这里选一次，
              而其实留空就是用驱动的默认字节序。 -->
-        <el-select v-else-if="choices" :id="id" :model-value="raw" clearable :placeholder="choicePlaceholder"
+        <UiSelect v-else-if="choices" :id="id" :model-value="raw" clearable :placeholder="choicePlaceholder"
             @update:model-value="emit('change', $event ?? undefined)">
-            <el-option v-for="choice in choices" :key="choice" :label="choiceLabel(choice)" :value="choice" />
-        </el-select>
+            <UiOption v-for="choice in choices" :key="choice" :label="choiceLabel(choice)" :value="choice" />
+        </UiSelect>
         <!-- 数值：进制由契约的 `base` 决定（三菱的 PC 号是十六进制），
              按十进制显示 0xff 会让用户看到的值与驱动收到的值不是一个数。
              十六进制提示必须**长在这个分支里**（用 `<template v-else-if>` 包住），
              不能作为平级的 `<small v-if>`：那会把 v-if / v-else 链从中间断开，
              于是数值参数同时渲染出数字框与下面的文本框（机架号、槽位号各出现两个控件）。 -->
         <template v-else-if="isNumericOption(option)">
-            <el-input-number :id="id" :model-value="number" :min="option.min" :max="option.max"
+            <UiInputNumber :id="id" :model-value="number" :min="option.min" :max="option.max"
                 :precision="0" :controls="false" :placeholder="placeholder"
                 @update:model-value="emit('change', optionText(option, $event))" />
             <!-- 十六进制参数（三菱 PC 号 / 模块 I/O 号 / 监视定时器）：数字框只能填十进制，
@@ -30,16 +30,18 @@
                 {{ `0x${number.toString(16)}` }}
             </small>
         </template>
-        <el-input v-else :id="id" :model-value="raw ?? ''" :type="option.secret ? 'password' : 'text'"
+        <UiInput v-else :id="id" :model-value="raw ?? ''" :type="option.secret ? 'password' : 'text'"
             :show-password="option.secret" :placeholder="option.defaultValue" clearable
             @update:model-value="emit('change', $event === '' ? undefined : $event)" />
-        <el-upload v-if="certificateKind" class="option-upload" :show-file-list="false" accept=".pem,.crt,.cer"
+        <UiUpload v-if="certificateKind" class="option-upload" :show-file-list="false" accept=".pem,.crt,.cer"
             :disabled="uploading" :http-request="upload">
-            <el-button size="small" :loading="uploading">{{ t('iotAssembly.uploadCertificate') }}</el-button>
-        </el-upload>
+            <UiButton size="small" :loading="uploading">{{ t('iotAssembly.uploadCertificate') }}</UiButton>
+        </UiUpload>
     </div>
 </template>
 <script setup lang="ts">
+import { UiTooltip, UiSwitch, UiSelect, UiOption, UiInputNumber, UiInput, UiUpload, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 一条连接参数的控件。
  *
@@ -49,8 +51,7 @@
  */
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { dataFormatLabelOf } from '@zjarlin/plc4x-ts/shared'
-import { ElMessage } from 'element-plus'
-import type { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
+import type { UploadRequestOptions } from '@zjarlin/ui-overlay'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -59,7 +60,6 @@ import {
     type DriverOption
 } from '../../../../../shared/assembly.ts'
 import { isNumericOption, optionNumber, optionPlaceholder, optionText } from './parameterFields.ts'
-
 const props = defineProps<{
     option: DriverOption
     /** 当前值（连接串里的原文）；缺省表示「用默认值」。 */
@@ -72,7 +72,6 @@ const id = useId()
 const { t, tm } = useI18n()
 // 证书上传要落到后端实例的文件系统：页面只声明「哪个槽位 + 这个文件」。
 const assembly = useService(IotAssemblyService)
-
 // 标题来源三级回落：i18n 词条 → 库声明的中文标题 → 原始键名。
 const labels = computed(
     () => (tm('iotAssembly.connectionOptionLabels') ?? {}) as unknown as Record<string, string>
@@ -117,7 +116,6 @@ const choicePlaceholder = computed(() => {
   const value = optionPlaceholder(props.option)
   return value === undefined ? undefined : choiceLabel(value)
 })
-
 // 原生 OPC UA 的两个证书参数既可以手填 cert://引用或服务端绝对路径，也可以由专用端点上传后回填。
 const certificateKinds: Record<string, string> = {
     'client-keystore': 'keystore',
@@ -138,10 +136,10 @@ async function upload(options: UploadRequestOptions) {
         const location = response?.data?.reference ?? response?.reference ?? response?.data?.path ?? response?.path
         if (!location) throw new Error('missing certificate reference')
         emit('change', location)
-        ElMessage.success(t('iotAssembly.uploadCertificateSuccess'))
+        useMessage().success(t('iotAssembly.uploadCertificateSuccess'))
     } catch {
         // 后端的具体原因已由 HTTP 拦截器统一提示，这里只补一句动作失败的反馈。
-        ElMessage.error(t('iotAssembly.uploadCertificateFailure'))
+        useMessage().error(t('iotAssembly.uploadCertificateFailure'))
     } finally {
         uploading.value = false
     }
@@ -153,27 +151,22 @@ async function upload(options: UploadRequestOptions) {
     gap: 4px;
     min-width: 0;
 }
-
 .option-field label {
     overflow-wrap: anywhere;
     line-height: 1.5;
 }
-
 .option-upload {
     margin-top: 2px;
 }
-
 .hex-hint {
     color: var(--el-text-color-secondary);
     font-family: var(--el-font-family-mono, ui-monospace, monospace);
     font-size: 12px;
 }
-
 .el-input-number,
 .el-select {
     width: 100%;
 }
-
 .required {
     color: var(--el-color-danger);
 }

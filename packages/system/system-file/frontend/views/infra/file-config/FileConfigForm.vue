@@ -1,90 +1,87 @@
 <template>
     <Dialog v-model="dialogVisible" :title="dialogTitle">
-        <el-form ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-width="130px">
-            <el-form-item label="配置名" prop="name">
-                <el-input v-model="formData.name" placeholder="请输入配置名" />
-            </el-form-item>
-            <el-form-item label="备注" prop="remark">
-                <el-input v-model="formData.remark" placeholder="请输入备注" />
-            </el-form-item>
-            <el-form-item label="存储器" prop="storage">
-                <el-select v-model="formData.storage" :disabled="formData.id !== undefined" placeholder="请选择存储器">
-                    <el-option v-for="dict in getDictOptions(DICT_TYPE.INFRA_FILE_STORAGE)" :key="dict.value"
+        <UiForm ref="formRef" v-loading="formLoading" :model="formData" :rules="formRules" label-width="130px">
+            <UiFormItem label="配置名" prop="name">
+                <UiInput v-model="formData.name" placeholder="请输入配置名" />
+            </UiFormItem>
+            <UiFormItem label="备注" prop="remark">
+                <UiInput v-model="formData.remark" placeholder="请输入备注" />
+            </UiFormItem>
+            <UiFormItem label="存储器" prop="storage">
+                <UiSelect v-model="formData.storage" :disabled="formData.id !== undefined" placeholder="请选择存储器">
+                    <UiOption v-for="dict in getDictOptions(DICT_TYPE.INFRA_FILE_STORAGE)" :key="dict.value"
                         :label="dict.label" :value="parseInt(String(dict.value), 10)" />
-                </el-select>
-            </el-form-item>
+                </UiSelect>
+            </UiFormItem>
             <!-- 数据库 -->
             <!-- 本地 / FTP / SFTP -->
-            <el-form-item v-if="formData.storage === 10 || isFtpStorage" label="基础路径" prop="config.basePath">
-                <el-input v-model="formData.config.basePath" placeholder="请输入基础路径" />
-            </el-form-item>
-            <el-form-item v-if="isFtpStorage" label="主机地址" prop="config.host">
-                <el-input v-model="formData.config.host" placeholder="请输入主机地址" />
-            </el-form-item>
-            <el-form-item v-if="isFtpStorage" label="主机端口" prop="config.port">
-                <el-input-number v-model="formData.config.port" :min="0" placeholder="请输入主机端口" />
-            </el-form-item>
-            <el-form-item v-if="isFtpStorage" label="用户名" prop="config.username">
-                <el-input v-model="formData.config.username" placeholder="请输入密码" />
-            </el-form-item>
-            <el-form-item v-if="isFtpStorage" label="密码" prop="config.password">
-                <el-input v-model="formData.config.password" placeholder="请输入密码" />
-            </el-form-item>
-            <el-form-item v-if="formData.storage === 11" label="连接模式" prop="config.mode">
-                <el-radio-group v-model="formData.config.mode">
-                    <el-radio key="Active" value="Active">主动模式</el-radio>
-                    <el-radio key="Passive" value="Passive">被动模式</el-radio>
-                </el-radio-group>
-            </el-form-item>
+            <UiFormItem v-if="formData.storage === 10 || isFtpStorage" label="基础路径" prop="config.basePath">
+                <UiInput v-model="formData.config.basePath" placeholder="请输入基础路径" />
+            </UiFormItem>
+            <UiFormItem v-if="isFtpStorage" label="主机地址" prop="config.host">
+                <UiInput v-model="formData.config.host" placeholder="请输入主机地址" />
+            </UiFormItem>
+            <UiFormItem v-if="isFtpStorage" label="主机端口" prop="config.port">
+                <UiInputNumber v-model="formData.config.port" :min="0" placeholder="请输入主机端口" />
+            </UiFormItem>
+            <UiFormItem v-if="isFtpStorage" label="用户名" prop="config.username">
+                <UiInput v-model="formData.config.username" placeholder="请输入密码" />
+            </UiFormItem>
+            <UiFormItem v-if="isFtpStorage" label="密码" prop="config.password">
+                <UiInput v-model="formData.config.password" placeholder="请输入密码" />
+            </UiFormItem>
+            <UiFormItem v-if="formData.storage === 11" label="连接模式" prop="config.mode">
+                <UiRadioGroup v-model="formData.config.mode">
+                    <UiRadio key="Active" value="Active">主动模式</UiRadio>
+                    <UiRadio key="Passive" value="Passive">被动模式</UiRadio>
+                </UiRadioGroup>
+            </UiFormItem>
             <!-- S3 -->
-            <el-form-item v-if="formData.storage === 20" label="节点地址" prop="config.endpoint">
-                <el-input v-model="formData.config.endpoint" placeholder="请输入节点地址" />
-            </el-form-item>
-            <el-form-item v-if="formData.storage === 20" label="存储 bucket" prop="config.bucket">
-                <el-input v-model="formData.config.bucket" placeholder="请输入 bucket" />
-            </el-form-item>
-            <el-form-item v-if="formData.storage === 20" label="accessKey" prop="config.accessKey">
-                <el-input v-model="formData.config.accessKey" placeholder="请输入 accessKey" />
-            </el-form-item>
-            <el-form-item v-if="formData.storage === 20" label="accessSecret" prop="config.accessSecret">
-                <el-input v-model="formData.config.accessSecret" placeholder="请输入 accessSecret" />
-            </el-form-item>
-            <el-form-item v-if="formData.storage === 20" label="是否 Path Style" prop="config.enablePathStyleAccess">
-                <el-radio-group v-model="formData.config.enablePathStyleAccess">
-                    <el-radio key="true" :value="true">启用</el-radio>
-                    <el-radio key="false" :value="false">禁用</el-radio>
-                </el-radio-group>
-            </el-form-item>
+            <UiFormItem v-if="formData.storage === 20" label="节点地址" prop="config.endpoint">
+                <UiInput v-model="formData.config.endpoint" placeholder="请输入节点地址" />
+            </UiFormItem>
+            <UiFormItem v-if="formData.storage === 20" label="存储 bucket" prop="config.bucket">
+                <UiInput v-model="formData.config.bucket" placeholder="请输入 bucket" />
+            </UiFormItem>
+            <UiFormItem v-if="formData.storage === 20" label="accessKey" prop="config.accessKey">
+                <UiInput v-model="formData.config.accessKey" placeholder="请输入 accessKey" />
+            </UiFormItem>
+            <UiFormItem v-if="formData.storage === 20" label="accessSecret" prop="config.accessSecret">
+                <UiInput v-model="formData.config.accessSecret" placeholder="请输入 accessSecret" />
+            </UiFormItem>
+            <UiFormItem v-if="formData.storage === 20" label="是否 Path Style" prop="config.enablePathStyleAccess">
+                <UiRadioGroup v-model="formData.config.enablePathStyleAccess">
+                    <UiRadio key="true" :value="true">启用</UiRadio>
+                    <UiRadio key="false" :value="false">禁用</UiRadio>
+                </UiRadioGroup>
+            </UiFormItem>
             <!-- 通用 -->
-            <el-form-item v-if="formData.storage === 20" label="自定义域名">
+            <UiFormItem v-if="formData.storage === 20" label="自定义域名">
                 <!-- 无需参数校验，所以去掉 prop -->
-                <el-input v-model="formData.config.domain" placeholder="请输入自定义域名" />
-            </el-form-item>
-            <el-form-item v-else-if="formData.storage" label="自定义域名" prop="config.domain">
-                <el-input v-model="formData.config.domain" placeholder="请输入自定义域名" />
-            </el-form-item>
-        </el-form>
+                <UiInput v-model="formData.config.domain" placeholder="请输入自定义域名" />
+            </UiFormItem>
+            <UiFormItem v-else-if="formData.storage" label="自定义域名" prop="config.domain">
+                <UiInput v-model="formData.config.domain" placeholder="请输入自定义域名" />
+            </UiFormItem>
+        </UiForm>
         <template #footer>
-            <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-            <el-button @click="dialogVisible = false">取 消</el-button>
+            <UiButton :disabled="formLoading" type="primary" @click="submitForm">确 定</UiButton>
+            <UiButton @click="dialogVisible = false">取 消</UiButton>
         </template>
     </Dialog>
 </template>
 <script lang="ts" setup>
+import { UiForm, UiFormItem, UiInput, UiSelect, UiOption, UiInputNumber, UiRadioGroup, UiRadio, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import type { EntityId } from '@zjarlin/grm-db-core'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { FileConfigService, type FileConfigInput } from '@zjarlin/system-file-ui/shared'
-
 import { DICT_TYPE, getDictOptions } from '@zjarlin/system-dict-ui/dict'
-import { FormRules } from 'element-plus'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const fileConfig = useService(FileConfigService)
-
 defineOptions({ name: 'InfraFileConfigForm' })
-
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
-
 const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
@@ -118,7 +115,6 @@ const formRules = reactive<FormRules>({
     } as FormRules
 })
 const formRef = ref() // 表单 Ref
-
 /** 打开弹窗 */
 const open = async (type: string, id?: EntityId) => {
     dialogVisible.value = true
@@ -136,7 +132,6 @@ const open = async (type: string, id?: EntityId) => {
     }
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
-
 /** 提交表单 */
 const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
 const submitForm = async () => {
@@ -162,7 +157,6 @@ const submitForm = async () => {
         formLoading.value = false
     }
 }
-
 /** 重置表单 */
 const resetForm = () => {
     formData.value = {

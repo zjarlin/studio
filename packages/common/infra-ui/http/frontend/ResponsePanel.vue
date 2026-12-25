@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiTag } from '@zjarlin/ui-overlay'
 import type { RequestResult } from "./model.mjs";
 
 defineProps<{ result: RequestResult; t: (key: string) => string }>();
@@ -11,13 +12,13 @@ defineProps<{ result: RequestResult; t: (key: string) => string }>();
       <span v-if="result.durationMs !== null" class="response-panel__duration">
         {{ result.durationMs }} ms
       </span>
-      <el-tag
+      <UiTag
         v-if="result.status"
         :type="result.error ? 'danger' : 'success'"
         size="small"
       >
         {{ result.status }}
-      </el-tag>
+      </UiTag>
     </header>
     <pre
       v-if="result.error"

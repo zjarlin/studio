@@ -1,6 +1,6 @@
 <!-- 属性网格「枚举」列：从同行字典多选取值；未绑定字典时仍可自由输入，兼容既有逗号分隔写法。 -->
 <template>
-  <el-select
+  <UiSelect
     v-model="values"
     class="enum-cell"
     size="small"
@@ -13,16 +13,17 @@
     :placeholder="options.length ? '从字典选择取值' : '选择或输入枚举值'"
     @change="onChange"
   >
-    <el-option
+    <UiOption
       v-for="option in options"
       :key="option.value"
       :label="option.label"
       :value="option.value"
     />
-  </el-select>
+  </UiSelect>
 </template>
 
 <script setup lang="ts">
+import { UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { computed, ref } from 'vue'
 import type { ICellRendererParams } from 'ag-grid-community'
 import { useDictStore } from '@zjarlin/system-dict-ui/dict'

@@ -10,10 +10,20 @@
     "./map": "./frontend/map/Map.vue",
     "./map/Map.vue": "./frontend/map/Map.vue"
   },
-  "files": ["package.json", "README.md", "frontend", "!tests", "!**/tsconfig.json"],
-  "scripts": { "typecheck": "vue-tsc --noEmit -p tsconfig.json" },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
   "peerDependencies": {
     "@amap/amap-jsapi-loader": "catalog:peer",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
     "vue": "catalog:peer"
   }

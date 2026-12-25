@@ -4,65 +4,66 @@
             <strong>{{ t('iotAssembly.registerMapping') }}</strong>
             <div class="controls">
                 <label>{{ t('iotAssembly.addressDialect') }}</label>
-                <el-select :model-value="dialect" @update:model-value="switchDialect"
+                <UiSelect :model-value="dialect" @update:model-value="switchDialect"
                     :aria-label="t('iotAssembly.addressDialect')" class="dialect">
-                    <el-option v-for="value in ['pdu0', 'pdu1', 'modicon']" :key="value" :value="value"
+                    <UiOption v-for="value in ['pdu0', 'pdu1', 'modicon']" :key="value" :value="value"
                         :label="t(`iotAssembly.dialects.${value}`)" />
-                </el-select>
-                <el-checkbox v-model="advanced">{{ t('iotAssembly.conversionColumns') }}</el-checkbox>
+                </UiSelect>
+                <UiCheckbox v-model="advanced">{{ t('iotAssembly.conversionColumns') }}</UiCheckbox>
             </div>
         </header>
         <p v-if="!properties.length" class="hint">
             {{ t('iotAssembly.modelFieldsEmpty') }}
         </p>
-        <el-alert v-if="unmapped.length" type="warning" :closable="false" :title="t('iotAssembly.unmappedPoints')" />
-        <el-table v-if="unmapped.length" :data="unmapped"><el-table-column prop="key"
+        <UiAlert v-if="unmapped.length" type="warning" :closable="false" :title="t('iotAssembly.unmappedPoints')" />
+        <UiTable v-if="unmapped.length" :data="unmapped"><UiTableColumn prop="key"
                 :label="t('iotAssembly.property')" />
-            <el-table-column :label="t('iotAssembly.operation')"><template #default="{ row }">
-                    <el-select :model-value="row.key" :aria-label="t('iotAssembly.remapProperty')"
-                        @update:model-value="remap(row, $event)"><el-option
+            <UiTableColumn :label="t('iotAssembly.operation')"><template #default="{ row }">
+                    <UiSelect :model-value="row.key" :aria-label="t('iotAssembly.remapProperty')"
+                        @update:model-value="remap(row, $event)"><UiOption
                             v-for="property in properties.filter((p) => !state.binding(p.key))" :key="property.key"
-                            :value="property.key" :label="property.title" /></el-select> </template></el-table-column>
-            <el-table-column :label="t('iotAssembly.removeBinding')" width="120">
-                <template #default="{ row }"><el-button link type="danger" @click="removeUnmapped(row)">{{
+                            :value="property.key" :label="property.title" /></UiSelect> </template></UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.removeBinding')" width="120">
+                <template #default="{ row }"><UiButton link type="danger" @click="removeUnmapped(row)">{{
                     t('iotAssembly.removeBinding')
-                        }}</el-button></template>
-            </el-table-column>
-        </el-table>
-        <el-table :data="state.rows.value" row-key="property.key" border class="mapping-table">
-            <el-table-column :label="t('iotAssembly.property')" min-width="200" fixed>
+                        }}</UiButton></template>
+            </UiTableColumn>
+        </UiTable>
+        <UiTable :data="state.rows.value" row-key="property.key" border class="mapping-table">
+            <UiTableColumn :label="t('iotAssembly.property')" min-width="200" fixed>
                 <template #default="{ row }"><strong>{{ row.property.title }}</strong><small>{{ row.property.key
                         }}</small>
                     <span v-if="row.error" class="error" role="alert">{{ row.error }}</span>
                     <span v-else-if="row.address && !state.binding(row.property.key)" class="pending">
                         {{ t('iotAssembly.addressUncommitted') }}
                     </span></template>
-            </el-table-column>
-            <el-table-column v-if="!fixedConnectionId" :label="t('iotAssembly.connection')" min-width="175">
-                <template #default="{ row }"><el-select :model-value="row.connectionId || undefined" clearable
+            </UiTableColumn>
+            <UiTableColumn v-if="!fixedConnectionId" :label="t('iotAssembly.connection')" min-width="175">
+                <template #default="{ row }"><UiSelect :model-value="row.connectionId || undefined" clearable
                         :aria-label="label(row, 'connection')" @update:model-value="state.bind(row, $event || '')">
-                        <el-option v-for="link in connections" :key="link.id" :value="link.id!" :label="link.name" />
-                    </el-select></template>
-            </el-table-column>
+                        <UiOption v-for="link in connections" :key="link.id" :value="link.id!" :label="link.name" />
+                    </UiSelect></template>
+            </UiTableColumn>
             <ModbusAddressColumns :connections="connections" :drivers="drivers" :dialect="dialect"
                 :get-binding="state.binding" @change-area="state.changeArea" @commit="state.commit"
                 @start-draft="state.startDraft" />
             <PropertyConversionColumns v-if="advanced" :get-binding="state.binding" />
-            <el-table-column v-if="advanced" :label="t('iotAssembly.connectionAddress')" min-width="260">
+            <UiTableColumn v-if="advanced" :label="t('iotAssembly.connectionAddress')" min-width="260">
                 <template #default="{ row }"><code>{{
                     state.binding(row.property.key)?.readAddress ||
                     state.binding(row.property.key)?.writeAddress
                 }}</code></template>
-            </el-table-column>
-            <el-table-column :label="t('iotAssembly.remark')" min-width="180">
-                <template #default="{ row }"><el-input v-if="state.binding(row.property.key)" :model-value="remark(row)"
+            </UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.remark')" min-width="180">
+                <template #default="{ row }"><UiInput v-if="state.binding(row.property.key)" :model-value="remark(row)"
                         :aria-label="label(row, 'remark')" @update:model-value="setRemark(row, $event)" /></template>
-            </el-table-column>
-        </el-table>
+            </UiTableColumn>
+        </UiTable>
     </section>
 </template>
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiSelect, UiOption, UiCheckbox, UiAlert, UiTable, UiTableColumn, UiButton, UiInput } from '@zjarlin/ui-overlay'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed, ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type {
@@ -113,7 +114,7 @@ function setRemark(row: MappingDraft, value: string) {
 }
 function switchDialect(value: ModbusDialect) {
     if (state.rows.value.some((row) => row.addressError)) {
-        ElMessage.error(t('iotAssembly.mappingInvalid'))
+        useMessage().error(t('iotAssembly.mappingInvalid'))
         return
     }
     dialect.value = value
@@ -122,7 +123,7 @@ function validate() {
     // 保存链路先走这里；未落绑定的地址草稿先提交，否则 PUT 的 properties 会是空数组。
     state.flushDrafts()
     if (state.validate()) return true
-    ElMessage.error(t('iotAssembly.mappingInvalid'))
+    useMessage().error(t('iotAssembly.mappingInvalid'))
     return false
 }
 function remap(point: PropertyConfiguration, key: string) {
@@ -131,7 +132,7 @@ function remap(point: PropertyConfiguration, key: string) {
 }
 async function removeUnmapped(point: PropertyConfiguration) {
     try {
-        await ElMessageBox.confirm(
+        await useMessageBox().confirm(
             t('iotAssembly.removeBindingConfirm', { key: point.key }),
             t('iotAssembly.removeBinding')
         )
@@ -149,7 +150,6 @@ defineExpose({ validate, dirty: state.dirty })
     gap: 16px;
     min-width: 0;
 }
-
 header,
 .controls {
     display: flex;
@@ -158,39 +158,32 @@ header,
     gap: 12px;
     flex-wrap: wrap;
 }
-
 .dialect {
     width: 190px;
 }
-
 .mapping-table :deep(.el-input-number),
 .mapping-table :deep(.el-select) {
     width: 100%;
 }
-
 small {
     display: block;
     color: var(--el-text-color-secondary);
     font-size: 12px;
 }
-
 .error {
   display: block;
   color: var(--el-color-danger);
   font-size: 12px;
 }
-
 .pending {
   display: block;
   color: var(--el-color-warning);
   font-size: 12px;
 }
-
 .hint {
     margin: 0;
     color: var(--el-text-color-secondary);
 }
-
 code {
     overflow-wrap: anywhere;
 }

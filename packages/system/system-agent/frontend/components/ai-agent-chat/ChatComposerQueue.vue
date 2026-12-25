@@ -3,7 +3,7 @@
     <div v-for="(item, index) in promptQueue" :key="item.runId" class="ai-agent-queue__item">
       <span class="ai-agent-queue__index">{{ index + 1 }}</span>
       <span class="ai-agent-queue__text">{{ item.displayText }}</span>
-      <el-button link type="danger" size="small" @click="emit('removeQueued', item.runId)">移除</el-button>
+      <UiButton link type="danger" size="small" @click="emit('removeQueued', item.runId)">移除</UiButton>
     </div>
   </div>
 
@@ -15,7 +15,7 @@
       <span v-if="attachment.status === 'uploading'" class="ai-agent-queue__attachment-state">
         {{ attachment.progress || 0 }}%
       </span>
-      <el-button
+      <UiButton
         v-else-if="attachment.status === 'failed'"
         link
         type="danger"
@@ -23,13 +23,14 @@
         @click="emit('retryAttachment', attachment.localId)"
       >
         重试
-      </el-button>
-      <el-button link size="small" @click="emit('removeAttachment', attachment.localId)">移除</el-button>
+      </UiButton>
+      <UiButton link size="small" @click="emit('removeAttachment', attachment.localId)">移除</UiButton>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { UiButton } from '@zjarlin/ui-overlay'
 import { formatFileSize } from './protocol.mjs'
 import type { ChatAttachment, QueuedPrompt } from './types'
 

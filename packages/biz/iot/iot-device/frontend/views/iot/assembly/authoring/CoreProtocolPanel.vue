@@ -1,6 +1,5 @@
 <!--
   本体协议：本体（如钢化炉 PLC）自己的协议；独立子设备做成组件，在装配页勾选。
-
   存量装配里还可能留着这一段（`configuration.protocol` + 无前缀点位）。新语义下
   能力只来自组件，这里不再提供「按属性填地址」的表：寄存器地址、倍率与偏移是设备侧
   plc4x 上下文的绑定，统一在「接入」页按实例完成。保留协议选择是为了让存量本体
@@ -24,7 +23,7 @@
     </section>
 </template>
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed } from 'vue'
 import { sectionsOf } from '../../../../../shared/private-model.ts'
 import type { ComponentProtocol } from '../shared/types.ts'
@@ -59,12 +58,12 @@ async function selectProtocol(id: string) {
     const next = drivers.value.find((item) => item.driverId === id)
     if (!current || !next || current.protocol?.driverId === id) return
     if (current.connectionId) {
-        ElMessage.warning('本体已绑定现场连接，请先在「接入」页解除绑定再更换协议')
+        useMessage().warning('本体已绑定现场连接，请先在「接入」页解除绑定再更换协议')
         return
     }
     if (current.protocol) {
         try {
-            await ElMessageBox.confirm(
+            await useMessageBox().confirm(
                 '更换协议会清空本体的点位绑定，组件点位不受影响。是否继续？',
                 '更换协议',
                 { type: 'warning' }
@@ -88,14 +87,12 @@ async function selectProtocol(id: string) {
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
 }
-
 .heading {
     display: flex;
     align-items: baseline;
     gap: 12px;
     flex-wrap: wrap;
 }
-
 .hint {
     margin: 0;
     font-size: 12px;

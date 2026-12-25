@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { Platform } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon } from '@zjarlin/ui-overlay'
 
 defineProps<{ logo?: string }>()
 </script>
 
 <template>
   <img v-if="logo" class="app-mark app-mark--image" :src="logo" alt="" />
-  <ElIcon v-else class="app-mark app-mark--icon"><Platform /></ElIcon>
+  <UiIcon v-else class="app-mark app-mark--icon"><Icon name="ep:platform" /></UiIcon>
 </template>
 
 <style scoped>

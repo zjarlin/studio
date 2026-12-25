@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDrawer, UiButton, UiTabs, UiTabPane, UiForm, UiFormItem, UiInput, UiDivider, UiColorPicker, UiSwitch } from '@zjarlin/ui-overlay'
 import { appConfig, resetSettings, settings, settingsSaveState } from '@zjarlin/config-center/host'
 import { devtoolsVisible } from '@zjarlin/devtools/visibility'
 import { useAll } from '@zjarlin/cordis-ext/frontend/vue'
@@ -70,33 +71,33 @@ const layoutLabels = computed(() => ({
 </script>
 
 <template>
-    <ElDrawer v-model="visible" :title="t('settings.title')" size="440px" class="settings-drawer">
-        <ElTabs v-model="section" class="settings-tabs">
-            <ElTabPane :label="t('settings.appearance')" name="appearance">
+    <UiDrawer v-model="visible" :title="t('settings.title')" size="440px" class="settings-drawer">
+        <UiTabs v-model="section" class="settings-tabs">
+            <UiTabPane :label="t('settings.appearance')" name="appearance">
                 <template v-if="section === 'appearance'">
-                    <ElForm label-position="top" class="settings-form">
+                    <UiForm label-position="top" class="settings-form">
                         <h3>{{ t('settings.brand') }}</h3>
-                        <ElFormItem :label="t('settings.appTitle')">
-                            <ElInput v-model="settings.title" :placeholder="appConfig.title" maxlength="40" />
-                        </ElFormItem>
-                        <ElFormItem>
+                        <UiFormItem :label="t('settings.appTitle')">
+                            <UiInput v-model="settings.title" :placeholder="appConfig.title" maxlength="40" />
+                        </UiFormItem>
+                        <UiFormItem>
                             <template #label>
                                 <Tooltip :title="t('settings.logo')" :message="t('settings.logoHint')" />
                             </template>
                             <LogoPicker @loading="logoLoading = $event" />
-                        </ElFormItem>
-                        <ElDivider />
+                        </UiFormItem>
+                        <UiDivider />
                         <h3>{{ t('settings.theme') }}</h3>
                         <div class="settings-row">
                             <span>{{ t('settings.themeColor') }}</span>
-                            <ElColorPicker :model-value="settings.themeColor" :predefine="colors"
+                            <UiColorPicker :model-value="settings.themeColor" :predefine="colors"
                                 :aria-label="t('settings.themeColor')" @update:model-value="updateThemeColor" />
                         </div>
                         <div class="settings-row">
                             <span>{{ t('settings.dark') }}</span>
-                            <ElSwitch v-model="settings.dark" :aria-label="t('settings.dark')" />
+                            <UiSwitch v-model="settings.dark" :aria-label="t('settings.dark')" />
                         </div>
-                        <ElDivider />
+                        <UiDivider />
                         <LayoutSettingsFields
                             v-model:menu-mode="settings.menuMode"
                             v-model:show-logo="settings.showLogo"
@@ -113,21 +114,21 @@ const layoutLabels = computed(() => ({
                         </LayoutSettingsFields>
                         <div class="settings-row">
                             <span>{{ t('settings.footer') }}</span>
-                            <ElSwitch v-model="settings.showFooter" :aria-label="t('settings.footer')" />
+                            <UiSwitch v-model="settings.showFooter" :aria-label="t('settings.footer')" />
                         </div>
-                        <ElFormItem v-if="settings.showFooter" :label="t('settings.footerText')">
-                            <ElInput v-model="settings.footer" maxlength="100" />
-                        </ElFormItem>
+                        <UiFormItem v-if="settings.showFooter" :label="t('settings.footerText')">
+                            <UiInput v-model="settings.footer" maxlength="100" />
+                        </UiFormItem>
                         <!-- 线上排查入口：默认只对超级管理员可见，逻辑在 studio/packages/common/infra-ui/devtools。 -->
                         <DevToolsSection v-if="devtoolsVisible()" />
-                    </ElForm>
+                    </UiForm>
                 </template>
-            </ElTabPane>
-            <ElTabPane v-for="tab in settingsTabs" :key="tab.id" :label="tab.title" :name="tab.id" lazy>
+            </UiTabPane>
+            <UiTabPane v-for="tab in settingsTabs" :key="tab.id" :label="tab.title" :name="tab.id" lazy>
                 <component :is="tab.component" v-if="visible && section === tab.id"
                     v-bind="tab.public ? { loginPage } : {}" @loading="tabLoading = $event" />
-            </ElTabPane>
-        </ElTabs>
+            </UiTabPane>
+        </UiTabs>
         <template #footer>
             <div class="flex flex-wrap items-center justify-end gap-3">
                 <p v-if="!managesOwnSave" class="settings-hint" :class="{
@@ -137,14 +138,14 @@ const layoutLabels = computed(() => ({
                     {{ t(saveMessageKey) }}
                 </p>
                 <div class="flex items-center">
-                    <ElButton v-if="!managesOwnSave" :disabled="logoLoading || tabLoading" @click="resetSettings">
+                    <UiButton v-if="!managesOwnSave" :disabled="logoLoading || tabLoading" @click="resetSettings">
                         {{ t('settings.reset') }}
-                    </ElButton>
-                    <ElButton type="primary" @click="visible = false">{{ t('settings.done') }}</ElButton>
+                    </UiButton>
+                    <UiButton type="primary" @click="visible = false">{{ t('settings.done') }}</UiButton>
                 </div>
             </div>
         </template>
-    </ElDrawer>
+    </UiDrawer>
 </template>
 
 <style scoped>

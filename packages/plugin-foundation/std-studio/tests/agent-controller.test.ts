@@ -99,6 +99,11 @@ test('页面提示词按租户读写，只有管理员或匿名超管可保存',
     expect(await read('b')).toEqual({ pageKey: '/alarm', prompt: '', modelCode: '' })
     expect((await f.prompts.save('a', '/alarm', '新提示词', 'model-x', 'admin')).modelCode).toBe('model-x')
     expect((await f.prompts.get('a', '/alarm')).prompt).toBe('新提示词')
+    // 只改提示词、不传 modelCode 时沿用已选模型；显式空串才清空。
+    await put({ pageKey: '/alarm', prompt: '再次修改' }, anonymous)
+    expect(await read('a')).toEqual({ pageKey: '/alarm', prompt: '再次修改', modelCode: 'model-x' })
+    await put({ pageKey: '/alarm', prompt: '再次修改', modelCode: '' }, anonymous)
+    expect(await read('a')).toEqual({ pageKey: '/alarm', prompt: '再次修改', modelCode: '' })
   } finally {
     await f.close()
   }

@@ -6,34 +6,33 @@
             name: '场景联动',
         }">
         <ContentWrap>
-            <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
-                <el-form-item label="规则名称" prop="keyword">
-                    <el-input v-model="queryParams.keyword" class="!w-240px" clearable placeholder="请输入规则名称或编码"
+            <UiForm ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
+                <UiFormItem label="规则名称" prop="keyword">
+                    <UiInput v-model="queryParams.keyword" class="!w-240px" clearable placeholder="请输入规则名称或编码"
                         @keyup.enter="handleQuery" />
-                </el-form-item>
-                <el-form-item label="规则状态" prop="status">
-                    <el-select v-model="queryParams.status" class="!w-180px" clearable placeholder="请选择状态">
-                        <el-option v-for="item in statusOptions" :key="item.value" :label="item.label"
+                </UiFormItem>
+                <UiFormItem label="规则状态" prop="status">
+                    <UiSelect v-model="queryParams.status" class="!w-180px" clearable placeholder="请选择状态">
+                        <UiOption v-for="item in statusOptions" :key="item.value" :label="item.label"
                             :value="item.value" />
-                    </el-select>
-                </el-form-item>
-                <el-form-item>
-                    <el-button type="primary" @click="handleQuery">
+                    </UiSelect>
+                </UiFormItem>
+                <UiFormItem>
+                    <UiButton type="primary" @click="handleQuery">
                         <Icon class="mr-5px" icon="ep:search" />查询
-                    </el-button>
-                    <el-button @click="resetQuery">
+                    </UiButton>
+                    <UiButton @click="resetQuery">
                         <Icon class="mr-5px" icon="ep:refresh" />重置
-                    </el-button>
-                    <el-button type="primary" @click="openForm('create')">
+                    </UiButton>
+                    <UiButton type="primary" @click="openForm('create')">
                         <Icon class="mr-5px" icon="ep:plus" />新增规则
-                    </el-button>
-                </el-form-item>
-            </el-form>
+                    </UiButton>
+                </UiFormItem>
+            </UiForm>
         </ContentWrap>
-
         <ContentWrap>
-            <el-table v-loading="loading" :data="list" row-key="id" stripe>
-                <el-table-column label="规则" min-width="260">
+            <UiTable v-loading="loading" :data="list" row-key="id" stripe>
+                <UiTableColumn label="规则" min-width="260">
                     <template #default="{ row }">
                         <div class="font-500">{{ row.name }}</div>
                         <div class="mt-4px text-12px text-gray-500">{{ row.ruleCode }}</div>
@@ -41,81 +40,77 @@
                             {{ row.description }}
                         </div>
                     </template>
-                </el-table-column>
-                <el-table-column label="状态" width="110">
+                </UiTableColumn>
+                <UiTableColumn label="状态" width="110">
                     <template #default="{ row }">
-                        <el-tag :type="statusMeta(row.status).type" effect="plain">{{
+                        <UiTag :type="statusMeta(row.status).type" effect="plain">{{
                             statusMeta(row.status).label
-                        }}</el-tag>
+                        }}</UiTag>
                     </template>
-                </el-table-column>
-                <el-table-column label="触发条件" min-width="300">
+                </UiTableColumn>
+                <UiTableColumn label="触发条件" min-width="300">
                     <template #default="{ row }">
                         <div class="font-500">{{ conditionSummary(row.dsl) }}</div>
                         <div class="mt-4px text-12px text-gray-500">{{ actionSummary(row.dsl) }}</div>
                     </template>
-                </el-table-column>
-                <el-table-column label="版本" width="90">
+                </UiTableColumn>
+                <UiTableColumn label="版本" width="90">
                     <template #default="{ row }">
                         <div>草稿 v{{ row.version }}</div>
                         <div v-if="row.publishedVersion" class="text-12px text-gray-500">
                             发布 v{{ row.publishedVersion }}
                         </div>
                     </template>
-                </el-table-column>
-                <el-table-column label="更新时间" prop="updateTime" width="180">
+                </UiTableColumn>
+                <UiTableColumn label="更新时间" prop="updateTime" width="180">
                     <template #default="{ row }">{{
                         formatTime(row.updateTime, 'yyyy-MM-dd HH:mm:ss')
                     }}</template>
-                </el-table-column>
-                <el-table-column fixed="right" label="操作" width="370">
+                </UiTableColumn>
+                <UiTableColumn fixed="right" label="操作" width="370">
                     <template #default="{ row }">
-                        <el-button link type="primary" @click="openForm('update', row.id)">编辑</el-button>
-
-                        <el-button v-if="row.status === 'PUBLISHED'" link type="warning"
+                        <UiButton link type="primary" @click="openForm('update', row.id)">编辑</UiButton>
+                        <UiButton v-if="row.status === 'PUBLISHED'" link type="warning"
                             @click="handleToggle(row, false)">
                             停用
-                        </el-button>
-                        <el-button v-if="row.status === 'DISABLED'" link type="success"
+                        </UiButton>
+                        <UiButton v-if="row.status === 'DISABLED'" link type="success"
                             @click="handleToggle(row, true)">
                             启用
-                        </el-button>
-                        <el-button v-if="row.publishedVersion" link type="primary"
+                        </UiButton>
+                        <UiButton v-if="row.publishedVersion" link type="primary"
                             :disabled="!row.dsl?.triggerModes?.includes('MANUAL')" :loading="runningRuleId === row.id"
                             title="按已发布版本立即执行一次；需勾选手动模式" @click="handleRun(row)">
                             立即执行
-                        </el-button>
-
-                        <el-button link type="info" @click="openEvidence(row)">运行证据</el-button>
-                        <el-button link type="danger" @click="handleDelete(row.id)">删除</el-button>
+                        </UiButton>
+                        <UiButton link type="info" @click="openEvidence(row)">运行证据</UiButton>
+                        <UiButton link type="danger" @click="handleDelete(row.id)">删除</UiButton>
                     </template>
-                </el-table-column>
-            </el-table>
+                </UiTableColumn>
+            </UiTable>
             <Pagination v-model:limit="queryParams.pageSize" v-model:page="queryParams.pageNo" :total="total"
                 @pagination="getList" />
         </ContentWrap>
-
         <RuleEngineForm ref="formRef" @success="getList" />
-
         <Drawer v-model="evidenceVisible" title="规则运行证据" size="72%">
-            <el-table v-loading="evidenceLoading" :data="executions" row-key="id">
-                <el-table-column label="评估时间" width="180">
+            <UiTable v-loading="evidenceLoading" :data="executions" row-key="id">
+                <UiTableColumn label="评估时间" width="180">
                     <template #default="{ row }">{{
                         formatTime(row.evaluatedAt, 'yyyy-MM-dd HH:mm:ss')
                     }}</template>
-                </el-table-column>
-                <el-table-column prop="rootObjectName" label="业务对象" min-width="180" />
-                <el-table-column label="结果" width="90">
+                </UiTableColumn>
+                <UiTableColumn prop="rootObjectName" label="业务对象" min-width="180" />
+                <UiTableColumn label="结果" width="90">
                     <template #default="{ row }">
-                        <el-tag :type="row.matched ? 'success' : 'info'">{{
+                        <UiTag :type="row.matched ? 'success' : 'info'">{{
                             row.matched ? '命中' : '未命中'
-                        }}</el-tag>
+                        }}</UiTag>
                     </template>
-                </el-table-column>
-                <el-table-column label="判断依据" min-width="300">
+                </UiTableColumn>
+                <UiTableColumn label="判断依据" min-width="300">
                     <template #default="{ row }">{{ row.evidence?.[0]?.reason ?? '-' }}</template>
-                </el-table-column>
-                <el-table-column label="动作" min-width="220">
+                </UiTableColumn>
+                <UiTableColumn label="动作" min-width="220">
                     <template #default="{ row }">
                         <div v-for="action in row.actionResults" :key="action.actionId" class="mb-3px">
                             <div>{{ action.action }} · {{ action.state }}</div>
@@ -123,16 +118,17 @@
                         </div>
                         <span v-if="!row.actionResults.length" class="text-gray-500">无</span>
                     </template>
-                </el-table-column>
-                <el-table-column label="耗时" width="100">
+                </UiTableColumn>
+                <UiTableColumn label="耗时" width="100">
                     <template #default="{ row }">{{ row.durationMillis }} ms</template>
-                </el-table-column>
-            </el-table>
+                </UiTableColumn>
+            </UiTable>
         </Drawer>
     </AlertWorkflow>
 </template>
-
 <script setup lang="ts">
+import { UiForm, UiFormItem, UiInput, UiSelect, UiOption, UiButton, UiTable, UiTableColumn, UiTag } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
     RuleEngineService,
@@ -145,12 +141,9 @@ import {
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import RuleEngineForm from './RuleEngineForm.vue'
 import type { Expression } from './types.ts'
-
 import { AlertWorkflow } from '@zjarlin/iot-alert-ui/alert-center'
 import { ref, reactive, onMounted } from 'vue'
-
 defineOptions({ name: 'IoTGeneralRuleEngine' })
-
 const engineService = useService(RuleEngineService)
 const message = useMessage()
 const loading = ref(false)
@@ -171,14 +164,12 @@ const queryParams = reactive({
     keyword: undefined as string | undefined,
     status: undefined as RuleLifecycleState | undefined
 })
-
 const statusOptions = [
     { label: '草稿', value: 'DRAFT' },
     { label: '已校验', value: 'VALIDATED' },
     { label: '已发布', value: 'PUBLISHED' },
     { label: '已停用', value: 'DISABLED' }
 ]
-
 const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTagType } =>
     (
         ({
@@ -192,7 +183,6 @@ const statusMeta = (status: RuleLifecycleState): { label: string; type: StatusTa
         label: status,
         type: 'info'
     }
-
 const missingField = (expr: Expression): boolean =>
     expr.type === 'GROUP' ? Boolean(expr.children?.some(missingField)) : !expr.left?.trim()
 const needsField = (dsl: RuleDraft['dsl']) =>
@@ -204,9 +194,7 @@ const conditionSummary = (dsl: RuleDraft['dsl']) => {
     }
     return `${dsl.when.source} · ${dsl.when.predicate.children?.length ?? 1} 个条件`
 }
-
 const actionSummary = (dsl: RuleDraft['dsl']) => dsl.then.map((item) => item.action).join(' → ')
-
 const getList = async () => {
     loading.value = true
     try {
@@ -217,26 +205,21 @@ const getList = async () => {
         loading.value = false
     }
 }
-
 const handleQuery = () => {
     queryParams.pageNo = 1
     getList()
 }
-
 const resetQuery = () => {
     queryFormRef.value?.resetFields()
     handleQuery()
 }
-
 const openForm = (type: 'create' | 'update', id?: string) => formRef.value?.open(type, id)
-
 const handleToggle = async (row: RuleDraft, enable: boolean) => {
     if (enable) await engineService.enable(row.id)
     else await engineService.disable(row.id)
     message.success(enable ? '规则已启用' : '规则已停用')
     await getList()
 }
-
 const handleRun = async (row: RuleDraft) => {
     runningRuleId.value = row.id
     try {
@@ -261,7 +244,6 @@ const handleRun = async (row: RuleDraft) => {
         runningRuleId.value = undefined
     }
 }
-
 const openEvidence = async (row: RuleDraft) => {
     evidenceVisible.value = true
     evidenceLoading.value = true
@@ -271,7 +253,6 @@ const openEvidence = async (row: RuleDraft) => {
         evidenceLoading.value = false
     }
 }
-
 const handleDelete = async (id: string) => {
     try {
         await message.delConfirm()
@@ -280,6 +261,5 @@ const handleDelete = async (id: string) => {
         await getList()
     } catch { }
 }
-
 onMounted(getList)
 </script>

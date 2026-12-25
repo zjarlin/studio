@@ -1,6 +1,6 @@
 <!-- 已固化为源码：由 Studio 生成后转为人工维护；生成链已于 2026-11-13 退役，本文件属于手写维护代码。 -->
 <template>
-  <el-dialog
+  <UiDialog
     v-model="dialogVisible"
     class="detail-workspace-dialog"
     destroy-on-close
@@ -42,13 +42,13 @@
       >
         装配面板未启用，实时数据 / 采集历史 / 接入 / 动作 / 事件不可用。
       </p>
-      <el-tabs
+      <UiTabs
         v-model="activeTab"
         class="detail-workspace__tabs"
         :before-leave="leavePanel"
         @tab-change="loadActiveTab"
       >
-        <el-tab-pane label="基本信息" name="basic">
+        <UiTabPane label="基本信息" name="basic">
           <div class="detail-workspace__pane-scroll">
             <IotDeviceForm
               ref="formRef"
@@ -58,8 +58,8 @@
               @success="handleFormSuccess"
             />
           </div>
-        </el-tab-pane>
-        <el-tab-pane
+        </UiTabPane>
+        <UiTabPane
           v-if="observationsPanel"
           label="实时数据"
           name="observations"
@@ -75,10 +75,10 @@
               @refresh="refreshPanel"
             />
           </template>
-        </el-tab-pane>
+        </UiTabPane>
         <!-- 采集历史紧跟实时数据：两者是同一份数据的两个时间尺度（此刻 / 过去），
              中间隔着配置页签会让人以为它们是两件不相干的事。 -->
-        <el-tab-pane
+        <UiTabPane
           v-if="historyPanel"
           label="采集历史"
           name="history"
@@ -94,11 +94,11 @@
               @refresh="refreshPanel"
             />
           </template>
-        </el-tab-pane>
+        </UiTabPane>
         <!-- 计算点位紧跟采集历史：它产出的是同一种样本（实时值 + 历史曲线 + 可进告警），
              只是来源从「现场地址」换成「已有测点的公式」。放在配置类页签之后会让人
              以为它只是又一份配置。 -->
-        <el-tab-pane
+        <UiTabPane
           v-if="computedPanel"
           label="计算点位"
           name="computed"
@@ -114,8 +114,8 @@
               @refresh="refreshPanel"
             />
           </template>
-        </el-tab-pane>
-        <el-tab-pane
+        </UiTabPane>
+        <UiTabPane
           v-if="componentsPanel"
           label="组件"
           name="components"
@@ -131,10 +131,10 @@
               @refresh="refreshPanel"
             />
           </template>
-        </el-tab-pane>
+        </UiTabPane>
         <!-- 连接与点位按实例合并为「接入」：一个实例只有一条连接，点位就挂在这条连接下，
              拆成两个页签等于让人来回跳着确认自己配的是同一台表。 -->
-        <el-tab-pane
+        <UiTabPane
           v-if="accessPanel"
           label="接入"
           name="access"
@@ -150,8 +150,8 @@
               @refresh="refreshPanel"
             />
           </template>
-        </el-tab-pane>
-        <el-tab-pane
+        </UiTabPane>
+        <UiTabPane
           v-if="actionsPanel"
           label="动作"
           name="actions"
@@ -167,8 +167,8 @@
               @refresh="refreshPanel"
             />
           </template>
-        </el-tab-pane>
-        <el-tab-pane
+        </UiTabPane>
+        <UiTabPane
           v-if="eventsPanel"
           label="事件"
           name="events"
@@ -184,13 +184,14 @@
               @refresh="refreshPanel"
             />
           </template>
-        </el-tab-pane>
-      </el-tabs>
+        </UiTabPane>
+      </UiTabs>
     </div>
-  </el-dialog>
+  </UiDialog>
 </template>
 
 <script setup lang="ts">
+import { UiDialog, UiTabs, UiTabPane } from '@zjarlin/ui-overlay'
 import { ref, computed, nextTick } from "vue";
 import { useService } from "@zjarlin/cordis-ext/frontend/vue";
 // 弹窗按 flex 分配高度、只让 .el-tab-pane 滚动的全局规则：

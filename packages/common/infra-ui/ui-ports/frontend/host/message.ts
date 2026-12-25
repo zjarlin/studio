@@ -1,5 +1,5 @@
-import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { onResolverChange, getServiceOptional } from '@zjarlin/cordis-ext/resolver'
+import { UiMessage, UiMessageBox, UiNotification } from '@zjarlin/ui-overlay'
 import { HOST_MESSAGE, type HostMessagePort } from '../../shared/message.ts'
 import { t } from '@zjarlin/i18n/messages'
 
@@ -19,39 +19,39 @@ const buttons = () => ({
 })
 
 const defaultPort: HostMessagePort = {
-  info: (content) => ElMessage.info(content),
-  error: (content) => ElMessage.error(content),
-  success: (content) => ElMessage.success(content),
-  warning: (content) => ElMessage.warning(content),
-  alert: (content, title = t('common.reminder')) => ElMessageBox.alert(content, title, buttons()),
+  info: (content) => UiMessage.info(content),
+  error: (content) => UiMessage.error(content),
+  success: (content) => UiMessage.success(content),
+  warning: (content) => UiMessage.warning(content),
+  alert: (content, title = t('common.reminder')) => UiMessageBox.alert(content, title, buttons()),
   alertError: (content, title = t('common.reminder')) =>
-    ElMessageBox.alert(content, title, { ...buttons(), type: 'error' }),
+    UiMessageBox.alert(content, title, { ...buttons(), type: 'error' }),
   alertSuccess: (content, title = t('common.reminder')) =>
-    ElMessageBox.alert(content, title, { ...buttons(), type: 'success' }),
+    UiMessageBox.alert(content, title, { ...buttons(), type: 'success' }),
   alertWarning: (content, title = t('common.reminder')) =>
-    ElMessageBox.alert(content, title, { ...buttons(), type: 'warning' }),
-  notify: (content) => ElNotification.info(content),
-  notifyError: (content) => ElNotification.error(content),
-  notifySuccess: (content) => ElNotification.success(content),
-  notifyWarning: (content) => ElNotification.warning(content),
+    UiMessageBox.alert(content, title, { ...buttons(), type: 'warning' }),
+  notify: (content) => UiNotification.info(content),
+  notifyError: (content) => UiNotification.error(content),
+  notifySuccess: (content) => UiNotification.success(content),
+  notifyWarning: (content) => UiNotification.warning(content),
   confirm: (content, title = t('common.confirmTitle'), options) =>
-    ElMessageBox.confirm(content, title, {
+    UiMessageBox.confirm(content, title, {
       ...buttons(),
       type: options?.type ?? 'warning',
       ...options
     }),
   delConfirm: (content = t('common.delMessage'), title) =>
-    ElMessageBox.confirm(content, title ?? t('common.confirmTitle'), {
+    UiMessageBox.confirm(content, title ?? t('common.confirmTitle'), {
       ...buttons(),
       type: 'warning'
     }),
   exportConfirm: (content = t('common.exportMessage'), title) =>
-    ElMessageBox.confirm(content, title ?? t('common.confirmTitle'), {
+    UiMessageBox.confirm(content, title ?? t('common.confirmTitle'), {
       ...buttons(),
       type: 'warning'
     }),
   prompt: (content, title = t('common.reminder')) =>
-    ElMessageBox.prompt(content, title, { ...buttons(), type: 'warning' })
+    UiMessageBox.prompt(content, title, { ...buttons(), type: 'warning' })
 }
 
 const fallbackPort: HostMessagePort = defaultPort
@@ -83,5 +83,6 @@ export const message: HostMessagePort = {
   prompt: (content, title) => port.prompt(content, title)
 }
 
-/** 兼容 `const message = useMessage()` 的写法。 */
 export const useMessage = (): HostMessagePort => message
+export const useMessageBox = () => UiMessageBox
+export const useNotification = () => UiNotification

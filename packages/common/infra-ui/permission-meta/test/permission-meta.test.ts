@@ -1,3 +1,4 @@
+import { UiForm, UiRow, UiTag, UiInput } from '@zjarlin/ui-overlay'
 // permission-meta 的回归测试：元树采集规则 + 运行期指令判定。
 //
 // 覆盖的都是「踩过坑」的点：黑名单标签显式标记、未标记组件不下钻、v-if/v-for 层级、
@@ -73,7 +74,7 @@ describe('permission-meta / 采集规则', () => {
   })
 
   it('未标记的组件是黑盒：整棵子树都不采集', () => {
-    const tree = build('<div v-meta><el-form><el-row><span v-meta /></el-row></el-form></div>')
+    const tree = build('<div v-meta><UiForm><UiRow><span v-meta /></UiRow></UiForm></div>')
     expect(ids(tree)).toEqual(['page:src/X.vue:0'])
     expect(shape(tree.roots)).toEqual(['div()'])
   })
@@ -107,7 +108,7 @@ describe('permission-meta / 采集规则', () => {
   })
 
   it('解析不到本地来源的组件退回页面就地区块 id', () => {
-    expect(build('<el-tag v-meta />').roots.map((n) => n.metaId)).toEqual(['page:src/X.vue:0'])
+    expect(build('<UiTag v-meta />').roots.map((n) => n.metaId)).toEqual(['page:src/X.vue:0'])
   })
 
   it('元节点字段与顺序固定', () => {
@@ -144,7 +145,7 @@ describe('permission-meta / 黑盒组件不外泄', () => {
   it('记录本模板用到的本地 .vue，含未标 v-meta 的组件标签', () => {
     // unwrapped 用 BizFilter（未标 v-meta）也要被认出来，否则 BizFilter.vue 的内部标记会外泄。
     const files = collectComponentFiles(
-      astOf('<div><BizAddBtn v-meta /><BizFilter /><el-input /><component :is="x" /></div>'),
+      astOf('<div><BizAddBtn v-meta /><BizFilter /><UiInput /><component :is="x" /></div>'),
       (tag) => components[tag as keyof typeof components] ?? null,
     )
     expect(files).toEqual(['src/components/BizAddBtn.vue', 'src/components/BizFilter.vue'])

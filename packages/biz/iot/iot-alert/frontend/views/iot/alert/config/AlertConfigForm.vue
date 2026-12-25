@@ -1,39 +1,39 @@
 <template>
   <Dialog v-model="visible" :title="title" width="760px">
-    <el-form ref="formRef" v-loading="loading" :model="formData" :rules="rules" label-width="110px">
-      <el-form-item label="配置名称" prop="name">
-        <el-input
+    <UiForm ref="formRef" v-loading="loading" :model="formData" :rules="rules" label-width="110px">
+      <UiFormItem label="配置名称" prop="name">
+        <UiInput
           v-model="formData.name"
           maxlength="100"
           placeholder="请输入配置名称"
           show-word-limit
         />
-      </el-form-item>
-      <el-row :gutter="16">
-        <el-col :span="12">
-          <el-form-item label="告警级别" prop="level">
-            <el-select v-model="formData.level" class="w-100%" placeholder="请选择告警级别">
-              <el-option
+      </UiFormItem>
+      <UiRow :gutter="16">
+        <UiCol :span="12">
+          <UiFormItem label="告警级别" prop="level">
+            <UiSelect v-model="formData.level" class="w-100%" placeholder="请选择告警级别">
+              <UiOption
                 v-for="dict in getIntDictOptions(DICT_TYPE.IOT_ALERT_LEVEL)"
                 :key="dict.value"
                 :label="dict.label"
                 :value="dict.value"
               />
-            </el-select>
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="状态" prop="status">
+            </UiSelect>
+          </UiFormItem>
+        </UiCol>
+        <UiCol :span="12">
+          <UiFormItem label="状态" prop="status">
             <!-- 与 common_status 字典一致：1=开启/启用，0=关闭/停用 -->
-            <el-radio-group v-model="formData.status">
-              <el-radio-button :value="1">启用</el-radio-button>
-              <el-radio-button :value="0">停用</el-radio-button>
-            </el-radio-group>
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-form-item label="关联规则" prop="sceneRuleIds">
-        <el-select
+            <UiRadioGroup v-model="formData.status">
+              <UiRadioButton :value="1">启用</UiRadioButton>
+              <UiRadioButton :value="0">停用</UiRadioButton>
+            </UiRadioGroup>
+          </UiFormItem>
+        </UiCol>
+      </UiRow>
+      <UiFormItem label="关联规则" prop="sceneRuleIds">
+        <UiSelect
           v-model="formData.sceneRuleIds"
           :loading="ruleLoading"
           :remote-method="searchRules"
@@ -44,30 +44,30 @@
           reserve-keyword
           placeholder="请选择场景联动规则（规则引擎）"
         >
-          <el-option
+          <UiOption
             v-for="rule in allRuleOptions"
             :key="rule.id"
             :label="formatRuleLabel(rule)"
             :value="rule.id"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="接收人" prop="pushRecipientIds">
-        <el-select
+        </UiSelect>
+      </UiFormItem>
+      <UiFormItem label="接收人" prop="pushRecipientIds">
+        <UiSelect
           v-model="formData.pushRecipientIds"
           class="w-100%"
           filterable
           multiple
           placeholder="请选择接收人（在告警接收人中维护）"
         >
-          <el-option
+          <UiOption
             v-for="recipient in recipients"
             :key="recipient.id"
             :label="formatRecipientLabel(recipient)"
             :value="recipient.id"
           />
-        </el-select>
-      </el-form-item>
+        </UiSelect>
+      </UiFormItem>
       <AlertReceiveTypes
         v-model:receive-types="formData.receiveTypes"
         v-model:sms-template-code="formData.smsTemplateCode"
@@ -77,27 +77,25 @@
         :mail-templates="mailTemplates"
         :notify-templates="notifyTemplates"
       />
-      <el-form-item label="配置描述" prop="description">
-        <el-input
+      <UiFormItem label="配置描述" prop="description">
+        <UiInput
           v-model="formData.description"
           maxlength="500"
           placeholder="请输入配置描述"
           show-word-limit
           type="textarea"
         />
-      </el-form-item>
-    </el-form>
-
+      </UiFormItem>
+    </UiForm>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button :loading="loading" type="primary" @click="submit">确定</el-button>
+      <UiButton @click="visible = false">取消</UiButton>
+      <UiButton :loading="loading" type="primary" @click="submit">确定</UiButton>
     </template>
   </Dialog>
 </template>
-
 <script setup lang="ts">
-
-
+import { UiForm, UiFormItem, UiInput, UiRow, UiCol, UiSelect, UiOption, UiRadioGroup, UiRadioButton, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
   AlertConfigService,
@@ -117,9 +115,7 @@ import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import { NotifyTemplateService, type NotifyTemplateVO } from '@zjarlin/system-message-ui/shared'
 import { SmsTemplateService, type SmsTemplateVO } from '@zjarlin/system-sms-ui/shared'
 import { RuntimeCrudService } from '@zjarlin/runtime-crud-ui/shared'
-import type { FormRules } from 'element-plus'
 import AlertReceiveTypes from './AlertReceiveTypes.vue'
-
 const notifyTemplate = useService(NotifyTemplateService)
 const smsTemplate = useService(SmsTemplateService)
 const configService = useService(AlertConfigService)
@@ -127,7 +123,6 @@ const runtimeCrud = useService(RuntimeCrudService)
 const recipientService = useService(PushRecipientService)
 const ruleOptionService = useService(RuleOptionService)
 const sceneRuleService = useService(SceneRuleService)
-
 const emit = defineEmits<{ success: [] }>()
 const message = useMessage()
 const visible = ref(false)
@@ -176,12 +171,10 @@ const rules: FormRules = {
     { required: true, type: 'array', min: 1, message: '请选择接收人', trigger: 'change' }
   ]
 }
-
 const formatRecipientLabel = (r: PushRecipient): string => {
   const contact = [r.mobile, r.email].filter(Boolean).join(' / ')
   return contact ? `${r.name}（${contact}）` : r.name
 }
-
 // 「场景联动」菜单已指向规则引擎页，关联规则必须取同一份规则数据。
 const searchRules = async (keyword?: string) => {
   ruleLoading.value = true
@@ -191,7 +184,6 @@ const searchRules = async (keyword?: string) => {
     ruleLoading.value = false
   }
 }
-
 // 历史配置里的规则编号来自旧场景联动表，回显名称时补一份旧表数据源。
 const loadLegacyRuleNames = async () => {
   // 兜底必须是 `SceneRule[]`：`.catch(() => [])` 会推断出 `never[]`，把 `rules` 收窄成 `never[]`，
@@ -201,7 +193,6 @@ const loadLegacyRuleNames = async () => {
     rules.filter((rule) => Boolean(rule.id)).map((rule) => [String(rule.id), rule.name])
   )
 }
-
 // 下拉只以规则引擎规则为准；已关联但不在首屏列表里的规则按编号补查，
 // 查不到的历史编号再用旧场景联动表补名称，最后才显示编号。
 const allRuleOptions = computed<RuleOption[]>(() => {
@@ -215,7 +206,6 @@ const allRuleOptions = computed<RuleOption[]>(() => {
   }
   return [...merged.values()]
 })
-
 const loadSelectedRuleNames = async (ids: EntityId[]) => {
   const known = new Set([...ruleOptions.value, ...resolvedRules.value].map((rule) => String(rule.id)))
   const missing = ids.map(String).filter((id) => !known.has(id))
@@ -225,7 +215,6 @@ const loadSelectedRuleNames = async (ids: EntityId[]) => {
     ...Object.values(await ruleOptionService.resolve(missing))
   ]
 }
-
 const loadMailTemplates = async (): Promise<TemplateOption[]> => {
   const page = await runtimeCrud.page(MAIL_TEMPLATE_RESOURCE, {
     pageNo: 1,
@@ -239,7 +228,6 @@ const loadMailTemplates = async (): Promise<TemplateOption[]> => {
     return [{ code, name: name.length === 0 ? undefined : name }]
   })
 }
-
 const loadTemplateOptions = async () => {
   const query = { pageNo: 1, pageSize: -1, status: 1 }
   const [sms, mail, notify] = await Promise.allSettled([
@@ -251,7 +239,6 @@ const loadTemplateOptions = async () => {
   mailTemplates.value = mail.status === 'fulfilled' ? mail.value : []
   notifyTemplates.value = notify.status === 'fulfilled' ? (notify.value?.list ?? []) : []
 }
-
 const open = async (formType: 'create' | 'update', id?: EntityId) => {
   visible.value = true
   type.value = formType
@@ -288,7 +275,6 @@ const open = async (formType: 'create' | 'update', id?: EntityId) => {
     loading.value = false
   }
 }
-
 const toPayload = (): AlertConfig => ({
   id: formData.value.id,
   name: formData.value.name,
@@ -309,7 +295,6 @@ const toPayload = (): AlertConfig => ({
   sceneRuleIds: [...new Set(formData.value.sceneRuleIds.map(String))],
   pushRecipients: formData.value.pushRecipientIds.map((id) => ({ id }))
 })
-
 const submit = async () => {
   if (!(await formRef.value?.validate())) return
   loading.value = true
@@ -328,6 +313,5 @@ const submit = async () => {
     loading.value = false
   }
 }
-
 defineExpose({ open })
 </script>

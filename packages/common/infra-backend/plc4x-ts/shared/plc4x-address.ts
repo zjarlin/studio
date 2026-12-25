@@ -40,6 +40,7 @@ import { parseBacnetAddressParts } from "./bacnet.ts"
 import { mtsicsAddressSpecOf } from "./mtsics.ts"
 import { parseAbTagText } from "./ab.ts"
 import { parseFanucAddressParts } from "./fanuc.ts"
+import { parseCanAddressParts } from "./can.ts"
 import { modbusAreaNameOf, modbusAreaSpecOf, modbusDriverAreaOf } from "./modbus.ts"
 
 /** 地址方向。同一个点位读/写地址可以不同，换算规则也因此有差异（输入区不可写）。 */
@@ -640,7 +641,52 @@ export function convertPlc4xAddress(
   if (canonical === "mtsics") return convertMtsics(text, direction)
   if (canonical === "ab-eth") return convertAb(text)
   if (canonical === "fanuc") return convertFanuc(text, direction)
+  if (canonical === "can-tcp" || canonical === "can-udp" || canonical === "can") {
+    return convertCan(text, direction)
+  }
   throw invalid(text, `协议 ${protocol} 的地址换算尚未实现：${text}`)
+}
+
+/**
+ * CAN 原始帧：`<帧号>[.x<字节>[.<位>]][#<数据>][:TYPE]`。
+ *
+ * 平台写法与驱动地址同形（没有「一基/零基」这种手册编号），所以这里只做两件事：
+ * 校验帧号形状、把可选类型后缀分离成 `dataType`。类型缺省按 `UINT16`（16 位网关
+ * 数据域最常见的两字节量）；`bytes` 点位给整帧 8 字节用。
+ */
+function convertCan(text: string, direction: PlcAddressDirection): ConvertedPlcPoint {
+  if (direction === "write" && text.includes("#")) {
+    throw invalid(text, `CAN 写地址不能带 # 数据域：${text}`)
+  }
+  const colon = text.lastIndexOf(":")
+  let addressText = text
+  let typeText: string | undefined
+  if (colon > 0) {
+    const tail = text.slice(colon + 1).trim()
+    if (knownTypeName(tail)) {
+      addressText = text.slice(0, colon).trim()
+      typeText = tail
+    }
+  }
+  let parts
+  try {
+    parts = parseCanAddressParts(addressText)
+  } catch (error) {
+    throw invalid(text, `CAN 地址不合法：${error instanceof Error ? error.message : String(error)}`)
+  }
+  if (parts.byte !== undefined && parts.bit !== undefined) {
+    // `.x<i>.<b>` 是帧内取位，只能按 bool 解释。
+    if (typeText !== undefined && plcDataType(typeText, text) !== "bool") {
+      throw invalid(text, `CAN 取位地址只能是 BOOL：${text}`)
+    }
+    return { address: parts.canonical, dataType: "bool", length: 1 }
+  }
+  const dataType = typeText === undefined ? (parts.data === undefined ? "uint16" : "bytes") : plcDataType(typeText, text)
+  if (parts.data !== undefined && dataType !== "bytes") {
+    throw invalid(text, `CAN 带 # 数据域的地址只能按 BYTES 解码：${text}`)
+  }
+  const length = parts.data !== undefined ? 1 : 1
+  return { address: parts.canonical, dataType, length }
 }
 
 /**

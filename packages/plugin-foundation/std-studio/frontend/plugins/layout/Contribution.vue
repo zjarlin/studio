@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiAlert } from '@zjarlin/ui-overlay'
 import { ref, watch } from 'vue'
 import type { Entry } from '../../kernel/registry'
 const props = defineProps<{ entry: Entry }>()
@@ -27,5 +28,5 @@ watch(
 <template>
   <component v-if="entry.component" :is="entry.component" />
   <div v-else ref="target" :data-slot="entry.slot" />
-  <ElAlert v-if="error" :title="error" type="error" />
+  <UiAlert v-if="error" :title="error" type="error" />
 </template>

@@ -2,7 +2,7 @@
     <section v-loading="context.busy.value || saving" class="assembly-workspace">
         <header v-if="section !== 'history' && section !== 'computed'" class="assembly-toolbar">
             <div class="status">
-                <el-tag
+                <UiTag
                     :type="config?.enabled ? 'success' : 'info'"
                     effect="light"
                     round
@@ -15,41 +15,41 @@
                               ? t('iotAssembly.statusProductTemplate')
                               : t('iotAssembly.statusDraft')
                     }}
-                </el-tag>
+                </UiTag>
                 <span v-if="dirty" class="unsaved">
-                    <el-icon class="unsaved-icon"><EditPen /></el-icon>
+                    <UiIcon class="unsaved-icon"><Icon name="ep:edit-pen" /></UiIcon>
                     {{ t('iotAssembly.unsavedChanges') }}
                 </span>
             </div>
             <div class="assembly-actions">
-                <el-button v-if="section !== 'observations'" :icon="Refresh" @click="reload">
+                <UiButton v-if="section !== 'observations'" :icon="'ep:refresh'" @click="reload">
                     {{ t('iotAssembly.reloadPanel') }}
-                </el-button>
-                <el-button
+                </UiButton>
+                <UiButton
                     v-if="section !== 'observations'"
                     type="primary"
-                    :icon="Check"
+                    :icon="'ep:check'"
                     :loading="saving"
                     @click="save(false)"
                 >
                     {{ t('iotAssembly.saveConfiguration') }}
-                </el-button>
+                </UiButton>
                 <template v-if="context.kind === 'device'">
-                    <el-button
+                    <UiButton
                         v-if="!config?.enabled"
                         type="success"
-                        :icon="VideoPlay"
+                        :icon="'ep:video-play'"
                         :disabled="dirty || saving"
                         @click="save(true)"
-                        >{{ t('iotAssembly.enableCollection') }}</el-button
+                        >{{ t('iotAssembly.enableCollection') }}</UiButton
                     >
-                    <el-button v-else type="danger" plain :icon="VideoPause" @click="stop">
+                    <UiButton v-else type="danger" plain :icon="'ep:video-pause'" @click="stop">
                         {{ t('iotAssembly.stopCollection') }}
-                    </el-button>
+                    </UiButton>
                 </template>
             </div>
         </header>
-        <el-alert
+        <UiAlert
             v-if="saveError"
             :title="saveError"
             type="error"
@@ -65,8 +65,8 @@
 </template>
 <script setup lang="ts">
 import type { WorkspaceOwner } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
-import { Check, EditPen, Refresh, VideoPause, VideoPlay } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiMessage, UiMessageBox, UiTag, UiIcon, UiButton, UiAlert } from '@zjarlin/ui-overlay'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AssemblyAccess from './access/AssemblyAccess.vue'
@@ -119,7 +119,7 @@ async function save(enable: boolean) {
         // 同一入口先校验，再保存装配与接入；旧接口尚不提供跨聚合事务。
         await context.save(enable || !!config.value?.enabled)
         if ((await panelRef.value?.save?.()) === false) return
-        ElMessage.success(t('iotAssembly.saved'))
+        UiMessage.success(t('iotAssembly.saved'))
     } catch (cause) {
         saveError.value = cause instanceof Error ? cause.message : String(cause)
     } finally {
@@ -128,13 +128,13 @@ async function save(enable: boolean) {
 }
 async function stop() {
     await context.stop()
-    ElMessage.success(t('iotAssembly.stopped'))
+    UiMessage.success(t('iotAssembly.stopped'))
 }
 async function reload() {
     if ((await panelRef.value?.beforeLeave?.()) === false) return
     if (dirty.value) {
         try {
-            await ElMessageBox.confirm(
+            await UiMessageBox.confirm(
                 t('iotAssembly.reloadConfirm'),
                 t('iotAssembly.reloadPanel'),
                 {
@@ -152,7 +152,7 @@ async function beforeLeave() {
     if ((await panelRef.value?.beforeLeave?.()) === false) return false
     if (!dirty.value) return true
     try {
-        await ElMessageBox.confirm(t('iotAssembly.leaveConfirm'), t('iotAssembly.leaveTitle'), {
+        await UiMessageBox.confirm(t('iotAssembly.leaveConfirm'), t('iotAssembly.leaveTitle'), {
             confirmButtonText: t('iotAssembly.leaveDiscard'),
             cancelButtonText: t('iotAssembly.leaveKeep'),
             type: 'warning'

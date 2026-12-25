@@ -1,71 +1,72 @@
 <template>
   <template v-if="model.kind === 'modbus'">
-    <el-form-item label="存储区"><el-select v-model="model.area" @change="changeArea"><el-option v-for="area in modbusAreas" :key="area.value" :value="area.value" :label="area.label" :disabled="writable && !area.writable" /></el-select></el-form-item>
-    <el-form-item label="地址基准"><el-segmented v-model="addressBase" :options="[{ label: '协议偏移（0 起）', value: 0 }, { label: '寄存器编号（1 起）', value: 1 }]" /></el-form-item>
+    <UiFormItem label="存储区"><UiSelect v-model="model.area" @change="changeArea"><UiOption v-for="area in modbusAreas" :key="area.value" :value="area.value" :label="area.label" :disabled="writable && !area.writable" /></UiSelect></UiFormItem>
+    <UiFormItem label="地址基准"><UiSegmented v-model="addressBase" :options="[{ label: '协议偏移（0 起）', value: 0 }, { label: '寄存器编号（1 起）', value: 1 }]" /></UiFormItem>
     <!-- 上界来自库（`MODBUS_ADDRESS_LIMITS.maxOffset`）：地址空间是一整字，
          65534 与 65535 是写死在两个 `.vue` 里的旧副本，库放宽/收窄时它们不会跟。 -->
-    <el-form-item :label="addressBase === 0 ? '协议偏移（0 起）' : '寄存器编号（1 起）'"><el-input-number
+    <UiFormItem :label="addressBase === 0 ? '协议偏移（0 起）' : '寄存器编号（1 起）'"><UiInputNumber
           :model-value="model.offset + addressBase" :min="addressBase" :max="MODBUS_ADDRESS_LIMITS.maxOffset - 1 + addressBase"
-          :precision="0" :controls="false" @update:model-value="setOffset" /></el-form-item>
-    <el-form-item label="寄存器取位">
-      <el-switch v-model="model.bitPacked" :disabled="!registerArea" />
+          :precision="0" :controls="false" @update:model-value="setOffset" /></UiFormItem>
+    <UiFormItem label="寄存器取位">
+      <UiSwitch v-model="model.bitPacked" :disabled="!registerArea" />
       <span class="bit-hint">{{ registerArea ? '一个寄存器打包多路数字量（DI 网关）' : '仅保持/输入寄存器支持取位' }}</span>
-    </el-form-item>
-    <el-form-item v-if="model.bitPacked" label="位号"><el-input-number v-model="model.bit" :min="0" :max="MAX_BIT" :precision="0" :controls="false" /></el-form-item>
+    </UiFormItem>
+    <UiFormItem v-if="model.bitPacked" label="位号"><UiInputNumber v-model="model.bit" :min="0" :max="MAX_BIT" :precision="0" :controls="false" /></UiFormItem>
     <template v-else>
-      <el-form-item label="数据类型"><el-select v-model="model.dataType"><el-option v-for="type in modbusTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
-      <el-form-item v-if="isTextType(model.dataType)" label="字符串长度"><el-input-number v-model="model.stringLength" :min="1" :max="250" :precision="0" :controls="false" /></el-form-item>
+      <UiFormItem label="数据类型"><UiSelect v-model="model.dataType"><UiOption v-for="type in modbusTypes" :key="type" :value="type" :label="type" /></UiSelect></UiFormItem>
+      <UiFormItem v-if="isTextType(model.dataType)" label="字符串长度"><UiInputNumber v-model="model.stringLength" :min="1" :max="250" :precision="0" :controls="false" /></UiFormItem>
     </template>
-    <el-form-item label="从站地址"><el-input-number v-model="model.unitId" :min="station.min" :max="station.max" :precision="0" :controls="false" :placeholder="`继承连接：${unitId}`" /></el-form-item>
+    <UiFormItem label="从站地址"><UiInputNumber v-model="model.unitId" :min="station.min" :max="station.max" :precision="0" :controls="false" :placeholder="`继承连接：${unitId}`" /></UiFormItem>
     <!-- 占位提示与下拉选项**同源**（`byteOrderText`）：占位写原始记法 `BIG_ENDIAN`、
          选项写「大端」，读起来像两个不同的字段；而现场唯一会说出口的是后者。 -->
-    <el-form-item label="字节序"><el-select v-model="model.byteOrder" clearable :placeholder="`继承连接：${byteOrderText(byteOrder)}`"><el-option v-for="order in byteOrders" :key="order" :value="order" :label="byteOrderText(order)" /></el-select></el-form-item>
+    <UiFormItem label="字节序"><UiSelect v-model="model.byteOrder" clearable :placeholder="`继承连接：${byteOrderText(byteOrder)}`"><UiOption v-for="order in byteOrders" :key="order" :value="order" :label="byteOrderText(order)" /></UiSelect></UiFormItem>
     <!-- 展示与下拉同源：词条 → 库中文标题 → 原始记法，三级回落，不再自己拼字符串。 -->
-    <el-descriptions :column="1" size="small" class="context"><el-descriptions-item label="实际从站">{{ model.unitId ?? unitId }}</el-descriptions-item><el-descriptions-item label="实际字节序">{{ byteOrderText(model.byteOrder || byteOrder) }}</el-descriptions-item></el-descriptions>
+    <UiDescriptions :column="1" size="small" class="context"><UiDescriptionsItem label="实际从站">{{ model.unitId ?? unitId }}</UiDescriptionsItem><UiDescriptionsItem label="实际字节序">{{ byteOrderText(model.byteOrder || byteOrder) }}</UiDescriptionsItem></UiDescriptions>
   </template>
   <template v-else-if="model.kind === 's7'">
-    <el-form-item label="存储区"><el-select v-model="model.area"><el-option v-for="area in s7Areas" :key="area.value" :value="area.value" :label="area.label" /></el-select></el-form-item>
-    <el-form-item v-if="model.area === 'DB'" label="DB 编号"><el-input-number v-model="model.block" :min="S7_ADDRESS_LIMITS.minBlock" :max="S7_ADDRESS_LIMITS.maxBlock" :precision="0" :controls="false" /></el-form-item>
-    <el-form-item label="字节偏移"><el-input-number v-model="model.offset" :min="0" :max="S7_ADDRESS_LIMITS.maxOffset" :precision="0" :controls="false" /></el-form-item>
-    <el-form-item label="数据类型"><el-select v-model="model.dataType"><el-option v-for="type in numericTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
-    <el-form-item v-if="model.dataType === 'BOOL'" label="位偏移"><el-input-number v-model="model.bit" :min="0" :max="7" :precision="0" :controls="false" /></el-form-item>
+    <UiFormItem label="存储区"><UiSelect v-model="model.area"><UiOption v-for="area in s7Areas" :key="area.value" :value="area.value" :label="area.label" /></UiSelect></UiFormItem>
+    <UiFormItem v-if="model.area === 'DB'" label="DB 编号"><UiInputNumber v-model="model.block" :min="S7_ADDRESS_LIMITS.minBlock" :max="S7_ADDRESS_LIMITS.maxBlock" :precision="0" :controls="false" /></UiFormItem>
+    <UiFormItem label="字节偏移"><UiInputNumber v-model="model.offset" :min="0" :max="S7_ADDRESS_LIMITS.maxOffset" :precision="0" :controls="false" /></UiFormItem>
+    <UiFormItem label="数据类型"><UiSelect v-model="model.dataType"><UiOption v-for="type in numericTypes" :key="type" :value="type" :label="type" /></UiSelect></UiFormItem>
+    <UiFormItem v-if="model.dataType === 'BOOL'" label="位偏移"><UiInputNumber v-model="model.bit" :min="0" :max="7" :precision="0" :controls="false" /></UiFormItem>
   </template>
   <template v-else-if="model.kind === 'plc-device'">
-    <el-form-item label="设备/区域"><el-select v-model="model.area"><el-option v-for="area in plcDeviceAreas[model.family]" :key="area.value" :value="area.value" :label="area.label" /></el-select></el-form-item>
-    <el-form-item :label="PLC_AREA_LIMITS[model.family].label">
-      <el-input-number v-model="model.offset" :min="PLC_AREA_LIMITS[model.family].min" :max="PLC_AREA_LIMITS[model.family].max" :precision="0" :controls="false" />
-    </el-form-item>
-    <el-form-item label="数据类型"><el-select v-model="model.dataType"><el-option v-for="type in plcTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
-    <el-form-item v-if="model.family === 'omron' && model.dataType === 'BOOL'" label="位号"><el-input-number v-model="model.bit" :min="0" :max="MAX_BIT" :precision="0" :controls="false" /></el-form-item>
+    <UiFormItem label="设备/区域"><UiSelect v-model="model.area"><UiOption v-for="area in plcDeviceAreas[model.family]" :key="area.value" :value="area.value" :label="area.label" /></UiSelect></UiFormItem>
+    <UiFormItem :label="PLC_AREA_LIMITS[model.family].label">
+      <UiInputNumber v-model="model.offset" :min="PLC_AREA_LIMITS[model.family].min" :max="PLC_AREA_LIMITS[model.family].max" :precision="0" :controls="false" />
+    </UiFormItem>
+    <UiFormItem label="数据类型"><UiSelect v-model="model.dataType"><UiOption v-for="type in plcTypes" :key="type" :value="type" :label="type" /></UiSelect></UiFormItem>
+    <UiFormItem v-if="model.family === 'omron' && model.dataType === 'BOOL'" label="位号"><UiInputNumber v-model="model.bit" :min="0" :max="MAX_BIT" :precision="0" :controls="false" /></UiFormItem>
     <!-- 站号区间与连接表单同源：驱动声明里 `role: "station"` 的那一项。 -->
     <!-- 「继承连接」的提示值要读**这条连接**的值，不是写死的 0：用户在上面把三菱站号
          改成 5 再回到点位，提示里说「继承 0」会让他以为点位实际打给 0 号站。 -->
-    <el-form-item v-if="model.family === 'melsec'" label="站号"><el-input-number v-model="model.station"
+    <UiFormItem v-if="model.family === 'melsec'" label="站号"><UiInputNumber v-model="model.station"
         :min="station.min" :max="station.max" :controls="false"
-        :placeholder="inherited('station', '0')" /></el-form-item>
+        :placeholder="inherited('station', '0')" /></UiFormItem>
   </template>
   <template v-else-if="model.kind === 'mqtt'">
-    <el-form-item label="主题"><el-input v-model="model.topic" placeholder="device/state" /></el-form-item>
-    <el-form-item label="JSON Pointer"><el-input v-model="model.pointer" placeholder="/temperature，留空表示整个报文" /></el-form-item>
-    <el-alert type="info" :closable="false" show-icon>
+    <UiFormItem label="主题"><UiInput v-model="model.topic" placeholder="device/state" /></UiFormItem>
+    <UiFormItem label="JSON Pointer"><UiInput v-model="model.pointer" placeholder="/temperature，留空表示整个报文" /></UiFormItem>
+    <UiAlert type="info" :closable="false" show-icon>
       <template #title>对象路径使用 RFC 6901，例如 <code>/values~1current</code> 对应字段 <code>values/current</code>。</template>
-    </el-alert>
+    </UiAlert>
   </template>
   <template v-else>
-    <el-form-item label="命名空间"><el-input-number v-model="model.namespace" :min="0" :max="65535" :precision="0" :controls="false" /></el-form-item>
-    <el-form-item label="标识类型"><el-select v-model="model.identifierType"><el-option v-for="item in identifiers" :key="item.value" :value="item.value" :label="item.label" /></el-select></el-form-item>
-    <el-form-item label="节点标识"><el-input v-model="model.identifier" /></el-form-item>
+    <UiFormItem label="命名空间"><UiInputNumber v-model="model.namespace" :min="0" :max="65535" :precision="0" :controls="false" /></UiFormItem>
+    <UiFormItem label="标识类型"><UiSelect v-model="model.identifierType"><UiOption v-for="item in identifiers" :key="item.value" :value="item.value" :label="item.label" /></UiSelect></UiFormItem>
+    <UiFormItem label="节点标识"><UiInput v-model="model.identifier" /></UiFormItem>
     <template v-if="connection.driverId !== 'opcua'">
-      <el-form-item label="属性"><el-input v-model="model.attribute" placeholder="Value（13）" clearable /></el-form-item>
-      <el-form-item label="数据类型"><el-select v-model="model.dataType" clearable placeholder="由服务端返回值确定"><el-option v-for="type in numericTypes" :key="type" :value="type" :label="type" /></el-select></el-form-item>
+      <UiFormItem label="属性"><UiInput v-model="model.attribute" placeholder="Value（13）" clearable /></UiFormItem>
+      <UiFormItem label="数据类型"><UiSelect v-model="model.dataType" clearable placeholder="由服务端返回值确定"><UiOption v-for="type in numericTypes" :key="type" :value="type" :label="type" /></UiSelect></UiFormItem>
     </template>
   </template>
   <template v-if="model.kind === 'modbus' || model.kind === 's7' || model.kind === 'plc-device'">
-    <el-form-item label="数组"><el-switch v-model="model.array" /></el-form-item>
-    <el-form-item v-if="model.array" label="元素数量"><el-input-number v-model="model.count" :min="1" :max="MODBUS_ADDRESS_LIMITS.maxOffset" :precision="0" :controls="false" /></el-form-item>
+    <UiFormItem label="数组"><UiSwitch v-model="model.array" /></UiFormItem>
+    <UiFormItem v-if="model.array" label="元素数量"><UiInputNumber v-model="model.count" :min="1" :max="MODBUS_ADDRESS_LIMITS.maxOffset" :precision="0" :controls="false" /></UiFormItem>
   </template>
 </template>
 <script setup lang="ts">
+import { UiFormItem, UiSelect, UiOption, UiInputNumber, UiSwitch, UiDescriptions, UiDescriptionsItem, UiInput, UiAlert, UiSegmented } from '@zjarlin/ui-overlay'
 import { computed, ref } from 'vue'
 import type { ConnectionConfiguration } from '../shared/types'
 import type { ProtocolAddress } from './protocolAddress'

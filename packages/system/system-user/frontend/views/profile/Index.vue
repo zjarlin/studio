@@ -1,29 +1,30 @@
 <template>
   <!-- TODO 收敛个人资料页布局与表单状态。 -->
   <div class="flex">
-    <el-card class="user w-1/3" shadow="hover">
+    <UiCard class="user w-1/3" shadow="hover">
       <template #header>
         <div class="card-header">
           <span>{{ t('profile.user.title') }}</span>
         </div>
       </template>
       <ProfileUser ref="profileUserRef" />
-    </el-card>
-    <el-card class="user ml-3 w-2/3" shadow="hover">
+    </UiCard>
+    <UiCard class="user ml-3 w-2/3" shadow="hover">
       <div>
-        <el-tabs v-model="activeName" class="profile-tabs" style="height: 400px" tab-position="top">
-          <el-tab-pane :label="t('profile.info.basicInfo')" name="basicInfo">
+        <UiTabs v-model="activeName" class="profile-tabs" style="height: 400px" tab-position="top">
+          <UiTabPane :label="t('profile.info.basicInfo')" name="basicInfo">
             <BasicInfo @success="handleBasicInfoSuccess" />
-          </el-tab-pane>
-          <el-tab-pane :label="t('profile.info.resetPwd')" name="resetPwd">
+          </UiTabPane>
+          <UiTabPane :label="t('profile.info.resetPwd')" name="resetPwd">
             <ResetPwd />
-          </el-tab-pane>
-        </el-tabs>
+          </UiTabPane>
+        </UiTabs>
       </div>
-    </el-card>
+    </UiCard>
   </div>
 </template>
 <script lang="ts" setup>
+import { UiCard, UiTabs, UiTabPane } from '@zjarlin/ui-overlay'
 import BasicInfo from './components/BasicInfo.vue'
 import ProfileUser from './components/ProfileUser.vue'
 import ResetPwd from './components/ResetPwd.vue'

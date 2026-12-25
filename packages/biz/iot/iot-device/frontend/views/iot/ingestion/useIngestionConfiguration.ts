@@ -1,6 +1,6 @@
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import type { WorkspaceOwner } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { isJsonObject } from '@zjarlin/json-kit/shared'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,7 +23,6 @@ import type {
     ThingDraft,
     ThingModel
 } from './types.ts'
-
 /**
  * 服务端绑定行 → 编辑侧草稿：`configuration` 从 `unknown` 收窄成对象。
  *
@@ -44,7 +43,6 @@ function draftOf<T extends { configuration: unknown }>(row: T): Omit<T, 'configu
         configuration: isJsonObject(row.configuration) ? { ...row.configuration } : {}
     }
 }
-
 /**
  * 读一眼**服务端行**上的 `configuration`（只读，不建新对象）。
  *
@@ -55,7 +53,6 @@ function draftOf<T extends { configuration: unknown }>(row: T): Omit<T, 'configu
  */
 const configOf = (value: unknown): DraftConfiguration =>
     isJsonObject(value) ? value : {}
-
 /** 从当前 owner 引用的 WoT 文档里取属性中文名，找不到时回退到标识。 */
 function propertyTitle(documents: ModelDocument[], fullKey: string): string {
     const plain = fullKey.includes('.') ? fullKey.slice(fullKey.lastIndexOf('.') + 1) : fullKey
@@ -69,7 +66,6 @@ function propertyTitle(documents: ModelDocument[], fullKey: string): string {
     }
     return plain
 }
-
 export function useIngestionConfiguration(owner: WorkspaceOwner) {
     const { t } = useI18n()
     // 页面只拿 token：绑定端点的前缀、批大小与传输形态都由 backend 实现决定。
@@ -331,7 +327,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
         if (item.capabilityKey === key) return
         if (Object.keys(item.configuration).length) {
             try {
-                await ElMessageBox.confirm(t('iotIngestion.changeProtocol'), t('iotIngestion.context'))
+                await useMessageBox().confirm(t('iotIngestion.changeProtocol'), t('iotIngestion.context'))
             } catch {
                 return
             }
@@ -371,7 +367,7 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
             }
             syncGenericMapping(thing)
         }
-        if (affected.length) ElMessage.warning(t('iotIngestion.protocolRemapped'))
+        if (affected.length) useMessage().warning(t('iotIngestion.protocolRemapped'))
     }
     function setInheritConnection(thing: ThingDraft, enabled: boolean) {
         const connection = connectionOf(thing)
@@ -443,11 +439,11 @@ export function useIngestionConfiguration(owner: WorkspaceOwner) {
     async function remove(item: ConnectionDraft | ThingDraft) {
         const isThing = 'thingModelId' in item
         if (!isThing && things.value.some((thing) => thing.localConnectionKey === item.key)) {
-            ElMessage.warning(t('iotIngestion.connectionInUse'))
+            useMessage().warning(t('iotIngestion.connectionInUse'))
             return
         }
         try {
-            await ElMessageBox.confirm(t('iotIngestion.removeConfirm'), t('iotIngestion.removeTitle'))
+            await useMessageBox().confirm(t('iotIngestion.removeConfirm'), t('iotIngestion.removeTitle'))
         } catch {
             return
         }

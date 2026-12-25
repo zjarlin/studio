@@ -1,6 +1,6 @@
 <template>
-  <el-form-item :label="label" class="rule-template-field">
-    <el-input
+  <UiFormItem :label="label" class="rule-template-field">
+    <UiInput
       :model-value="modelValue"
       type="textarea"
       :rows="2"
@@ -9,7 +9,7 @@
     />
     <div class="rule-template-variables flex flex-wrap items-center gap-[6px] mt-[6px]">
       <span class="rule-muted text-muted text-[12px] leading-[20px]">可用变量（点击插入）：</span>
-      <el-tag
+      <UiTag
         v-for="variable in baseVariables"
         :key="variable.code"
         size="small"
@@ -19,21 +19,21 @@
         @click="insert(variable.code)"
       >
         {{ '${' + variable.code + '}' }}
-      </el-tag>
-      <el-popover
+      </UiTag>
+      <UiPopover
         v-if="factVariables.length > 0"
         placement="bottom-start"
         :width="420"
         trigger="click"
       >
         <template #reference>
-          <el-tag size="small" type="success" class="rule-variable-tag cursor-pointer" title="与触发条件同口径的事实变量">
+          <UiTag size="small" type="success" class="rule-variable-tag cursor-pointer" title="与触发条件同口径的事实变量">
             + 事实变量（{{ factVariables.length }}）
-          </el-tag>
+          </UiTag>
         </template>
         <div class="rule-fact-picker">
           <div class="rule-fact-picker__hint text-muted text-[12px] leading-[20px] mb-[6px]">与触发条件下拉同口径，点击插入</div>
-          <el-input v-model="factFilter" size="small" clearable placeholder="搜索名称或事实码" />
+          <UiInput v-model="factFilter" size="small" clearable placeholder="搜索名称或事实码" />
           <div class="rule-fact-picker__list max-h-[280px] overflow-y-auto mt-[6px] border-t border-solid border-line-lighter">
             <button
               v-for="variable in filteredFactVariables"
@@ -49,13 +49,14 @@
             <div v-if="filteredFactVariables.length === 0" class="rule-muted text-muted text-[12px] leading-[20px]">无匹配事实</div>
           </div>
         </div>
-      </el-popover>
+      </UiPopover>
       <span v-if="variables.length === 0" class="rule-muted text-muted text-[12px] leading-[20px]">无</span>
     </div>
     <div v-for="warning in warnings" :key="warning" class="rule-template-warning text-warning text-[12px] leading-[20px] mt-[4px]">{{ warning }}</div>
-  </el-form-item>
+  </UiFormItem>
 </template>
 <script setup lang="ts">
+import { UiFormItem, UiInput, UiTag, UiPopover } from '@zjarlin/ui-overlay'
 import { computed, ref } from 'vue'
 import type { RuleTemplateVariableDefinition } from '../../../../../shared/index.ts'
 

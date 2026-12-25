@@ -1,3 +1,4 @@
+import { UiSelect } from '@zjarlin/ui-overlay'
 // 扁平词条表：整串键（`'settings.title'`）→ 译文。
 // 不 import 任何运行时代码：这张表会被 Node 侧单测与独立预览直接读。
 export const messages: Record<string, string> = {
@@ -49,7 +50,7 @@ export const messages: Record<string, string> = {
   'app.menu': '切换菜单',
   // 顶栏菜单搜索（`Ctrl/Cmd+K`）。三条都要：按钮的可读名称、弹窗里的占位、
   // 以及「一条都没匹配上」时的空态 —— Element Plus 的 `no-match-text` / `no-data-text`
-  // 在 `ElSelect` 里是两个不同的插槽，缺一条就会在某种状态下露出英文默认值。
+  // 在 `UiSelect` 里是两个不同的插槽，缺一条就会在某种状态下露出英文默认值。
   'app.menuSearch': '搜索菜单',
   'app.menuSearchPlaceholder': '搜索菜单名称、路径或上级目录',
   'app.menuSearchEmpty': '没有匹配的菜单',

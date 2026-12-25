@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useMessage } from '@zjarlin/ui-ports/host/message'
+import { UiButton, UiTag, UiAlert, UiInput, UiSelect, UiOption, UiEmpty } from '@zjarlin/ui-overlay'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { usePermission } from '@zjarlin/ui-ports/host'
@@ -15,9 +17,7 @@ import {
   summarizeRuntimeDrivers,
   type DriverRuntimeFilters
 } from './driver-runtime-view.ts'
-
 defineOptions({ name: 'IotDriverRuntime' })
-
 /**
  * 驱动运行时 —— 对齐网格。
  *
@@ -35,7 +35,6 @@ const service = useService(RuntimeDriverService)
 const message = useMessage()
 const { hasPermi } = usePermission()
 const canManage = hasPermi(['iot:driver:manage'])
-
 const loading = ref(false)
 const loadError = ref('')
 const rows = ref<RuntimeDriverVO[]>([])
@@ -45,27 +44,21 @@ const filters = reactive<Required<DriverRuntimeFilters>>({
   status: 'all',
   family: 'all'
 })
-
 const visibleRows = computed(() => sortRuntimeDrivers(filterRuntimeDrivers(rows.value, filters)))
 const summary = computed(() => summarizeRuntimeDrivers(rows.value))
 const families = computed(() => familyCountsOf(rows.value.map((row) => row.protocol)))
-
 const drawerRef = ref<{ open: (mode: 'create' | 'update', row?: RuntimeDriverVO) => Promise<void> }>()
 const busyId = ref('')
-
 function errorMessageOf(error: unknown): string {
   return error instanceof Error && error.message.trim() !== '' ? error.message : '请求失败，请稍后重试'
 }
-
 function isInvalid(row: RuntimeDriverVO): boolean {
   return row.validationError !== undefined && row.validationError !== ''
 }
-
 /** 再点一次当前族就回到全部：筛选条不需要单独的「清空族」按钮。 */
 function toggleFamily(key: DriverFamilyKey) {
   filters.family = filters.family === key ? 'all' : key
 }
-
 async function load() {
   loading.value = true
   loadError.value = ''
@@ -77,14 +70,12 @@ async function load() {
     loading.value = false
   }
 }
-
 function resetFilters() {
   filters.keyword = ''
   filters.origin = 'all'
   filters.status = 'all'
   filters.family = 'all'
 }
-
 async function toggleEnabled(row: RuntimeDriverVO) {
   if (busyId.value !== '' || row.origin !== 'runtime') {
     return
@@ -116,7 +107,6 @@ async function toggleEnabled(row: RuntimeDriverVO) {
     busyId.value = ''
   }
 }
-
 async function remove(row: RuntimeDriverVO) {
   if (busyId.value !== '' || !canDeleteDriver(row)) {
     return
@@ -138,12 +128,10 @@ async function remove(row: RuntimeDriverVO) {
     busyId.value = ''
   }
 }
-
 onMounted(() => {
   void load()
 })
 </script>
-
 <template>
   <ContentWrap v-meta="{ parentName: '物联网', name: '驱动运行时' }">
     <div class="mb-12px flex flex-wrap items-start justify-between gap-12px">
@@ -154,7 +142,7 @@ onMounted(() => {
           不表示设备当前在线。运行期源码在采集 worker 的主进程里执行，只启用你信任的源码。
         </div>
       </div>
-      <ElButton
+      <UiButton
         v-if="canManage"
         v-meta="{ permission: 'iot:driver:manage' }"
         type="primary"
@@ -162,19 +150,17 @@ onMounted(() => {
         @click="drawerRef?.open('create')"
       >
         <Icon class="mr-5px" icon="ep:plus" />新建运行期驱动
-      </ElButton>
+      </UiButton>
     </div>
-
     <div class="mb-12px flex flex-wrap items-center gap-12px text-12px">
-      <ElTag effect="plain">内置 {{ summary.builtin }}</ElTag>
-      <ElTag effect="plain">运行期 {{ summary.runtime }}</ElTag>
-      <ElTag type="success" effect="plain">已启用 {{ summary.enabled }}</ElTag>
-      <ElTag :type="summary.invalid > 0 ? 'danger' : 'info'" effect="plain">
+      <UiTag effect="plain">内置 {{ summary.builtin }}</UiTag>
+      <UiTag effect="plain">运行期 {{ summary.runtime }}</UiTag>
+      <UiTag type="success" effect="plain">已启用 {{ summary.enabled }}</UiTag>
+      <UiTag :type="summary.invalid > 0 ? 'danger' : 'info'" effect="plain">
         声明异常 {{ summary.invalid }}
-      </ElTag>
+      </UiTag>
     </div>
-
-    <ElAlert
+    <UiAlert
       v-if="!canManage"
       type="info"
       :closable="false"
@@ -182,8 +168,7 @@ onMounted(() => {
       class="mb-12px"
       title="当前账号只有只读权限。创建、校验、启停与删除需要 iot:driver:manage。"
     />
-
-    <ElAlert
+    <UiAlert
       v-if="loadError"
       type="error"
       :closable="false"
@@ -192,32 +177,30 @@ onMounted(() => {
       :title="loadError"
     >
       <template #default>
-        <ElButton link type="primary" @click="load">重新加载</ElButton>
+        <UiButton link type="primary" @click="load">重新加载</UiButton>
       </template>
-    </ElAlert>
-
+    </UiAlert>
     <div class="flex flex-wrap items-end gap-12px">
-      <ElInput
+      <UiInput
         v-model="filters.keyword"
         class="!w-260px"
         clearable
         placeholder="按协议或名称筛选"
       />
-      <ElSelect v-model="filters.origin" class="!w-150px" placeholder="来源">
-        <ElOption label="全部来源" value="all" />
-        <ElOption label="内置" value="builtin" />
-        <ElOption label="运行期" value="runtime" />
-      </ElSelect>
-      <ElSelect v-model="filters.status" class="!w-150px" placeholder="状态">
-        <ElOption label="全部状态" value="all" />
-        <ElOption label="已启用" value="enabled" />
-        <ElOption label="已停用" value="disabled" />
-        <ElOption label="声明异常" value="invalid" />
-      </ElSelect>
-      <ElButton @click="resetFilters">重置筛选</ElButton>
-      <ElButton :loading="loading" @click="load">刷新</ElButton>
+      <UiSelect v-model="filters.origin" class="!w-150px" placeholder="来源">
+        <UiOption label="全部来源" value="all" />
+        <UiOption label="内置" value="builtin" />
+        <UiOption label="运行期" value="runtime" />
+      </UiSelect>
+      <UiSelect v-model="filters.status" class="!w-150px" placeholder="状态">
+        <UiOption label="全部状态" value="all" />
+        <UiOption label="已启用" value="enabled" />
+        <UiOption label="已停用" value="disabled" />
+        <UiOption label="声明异常" value="invalid" />
+      </UiSelect>
+      <UiButton @click="resetFilters">重置筛选</UiButton>
+      <UiButton :loading="loading" @click="load">刷新</UiButton>
     </div>
-
     <div class="mt-10px flex flex-wrap items-center gap-6px" role="group" aria-label="按驱动族筛选">
       <button
         type="button"
@@ -246,10 +229,9 @@ onMounted(() => {
       </button>
     </div>
   </ContentWrap>
-
   <ContentWrap>
     <div v-loading="loading" class="min-h-180px">
-      <ElEmpty
+      <UiEmpty
         v-if="!loading && visibleRows.length === 0"
         description="没有匹配的驱动声明"
         :image-size="48"
@@ -262,7 +244,7 @@ onMounted(() => {
           :invalid="isInvalid(row)"
         >
             <template #actions>
-              <ElButton
+              <UiButton
                 v-if="canManage"
                 v-meta="{ permission: 'iot:driver:manage' }"
                 link
@@ -271,8 +253,8 @@ onMounted(() => {
                 @click="drawerRef?.open('update', row)"
               >
                 编辑
-              </ElButton>
-              <ElButton
+              </UiButton>
+              <UiButton
                 v-if="canManage && row.enabled"
                 v-meta="{ permission: 'iot:driver:manage' }"
                 link
@@ -282,8 +264,8 @@ onMounted(() => {
                 @click="toggleEnabled(row)"
               >
                 停用
-              </ElButton>
-              <ElButton
+              </UiButton>
+              <UiButton
                 v-else-if="canManage"
                 v-meta="{ permission: 'iot:driver:manage' }"
                 link
@@ -294,8 +276,8 @@ onMounted(() => {
                 @click="toggleEnabled(row)"
               >
                 启用
-              </ElButton>
-              <ElButton
+              </UiButton>
+              <UiButton
                 v-if="canManage"
                 v-meta="{ permission: 'iot:driver:manage' }"
                 link
@@ -306,16 +288,14 @@ onMounted(() => {
                 @click="remove(row)"
               >
                 删除
-              </ElButton>
+              </UiButton>
             </template>
         </DriverTile>
       </div>
     </div>
   </ContentWrap>
-
   <DriverSourceDrawer ref="drawerRef" :can-manage="canManage" @success="load" />
 </template>
-
 <style scoped>
 /**
  * 等高网格：一行几张卡片上沿对齐、下沿对齐。
@@ -331,7 +311,6 @@ onMounted(() => {
   align-items: stretch;
   gap: 12px;
 }
-
 .driver-family-chip {
   display: inline-flex;
   align-items: center;
@@ -346,18 +325,15 @@ onMounted(() => {
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
-
 .driver-family-chip:hover {
   border-color: var(--el-color-primary-light-5);
   color: var(--el-color-primary);
 }
-
 .driver-family-chip--active {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
 }
-
 .driver-family-chip__count {
   font-size: 11px;
   opacity: 0.7;

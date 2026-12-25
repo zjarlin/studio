@@ -19,18 +19,20 @@
       :loading="formLoading"
     >
       <template #deptIds>
-        <el-tree-select v-model="formData.deptIds" :data="deptTree" :props="defaultTreeProps"
+        <UiTreeSelect v-model="formData.deptIds" :data="deptTree" :props="defaultTreeProps"
           multiple check-strictly node-key="id" placeholder="请选择归属部门" />
       </template>
     </MetadataForm>
-    <el-skeleton v-else :rows="6" animated />
+    <UiSkeleton v-else :rows="6" animated />
     <template #footer>
-      <el-button type="primary" @click="submitForm">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
+      <UiButton type="primary" @click="submitForm">确 定</UiButton>
+      <UiButton @click="dialogVisible = false">取 消</UiButton>
     </template>
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { UiTreeSelect, UiSkeleton, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DeptService, UserService } from '@zjarlin/system-user-ui/shared'
 import MetadataForm from '@zjarlin/runtime-crud-ui/MetadataForm.vue'
@@ -46,18 +48,14 @@ const dept = useService(DeptService)
 const user = useService(UserService)
 const post = useService(PostService)
 const contractForm = useService(ContractFormService)
-
 defineOptions({ name: 'SystemUserForm' })
-
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
-
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref<InstanceType<typeof MetadataForm>>()
-
 const emptyForm = (): UserFormModel => ({
   id: undefined,
   nickname: '',
@@ -74,7 +72,6 @@ const emptyForm = (): UserFormModel => ({
   userType: 2
 })
 const formData = ref<UserFormModel>(emptyForm())
-
 /**
  * 「仅新增可见」的两列。
  *
@@ -82,7 +79,6 @@ const formData = ref<UserFormModel>(emptyForm())
  * 控制渲染，校验与初值仍参与；摘列才能让「编辑时不该提交这两个键」成为结构事实。
  */
 const hiddenColumns = computed(() => (formType.value === 'create' ? [] : ['username', 'password']))
-
 /** 岗位下拉的选项：来自岗位接口，契约表达不了。 */
 const posts = ref<PostVO[]>([])
 const columnPatch = computed((): ColumnPatch => {
@@ -95,7 +91,6 @@ const columnPatch = computed((): ColumnPatch => {
     },
   }
 })
-
 /** 契约投影只取一次。 */
 const option = ref<Record<string, unknown> | null>(null)
 const ensureOption = async () => {
@@ -103,9 +98,7 @@ const ensureOption = async () => {
   const contract = await contractForm.formOption('systemUser')
   option.value = contract.option as Record<string, unknown>
 }
-
 const deptTree = ref<Record<string, unknown>[]>([])
-
 /** 打开弹窗 */
 const open = async (type: 'create' | 'update', id?: number) => {
   dialogVisible.value = true
@@ -132,7 +125,6 @@ const open = async (type: 'create' | 'update', id?: number) => {
   formRef.value?.clearValidate()
 }
 defineExpose({ open })
-
 const loadOptions = async () => {
   const [tree, list] = await Promise.all([
     deptTree.value.length > 0
@@ -143,7 +135,6 @@ const loadOptions = async () => {
   deptTree.value = tree as unknown as Record<string, unknown>[]
   posts.value = list as PostVO[]
 }
-
 /**
  * `get` 响应 → 表单模型。
  *
@@ -164,7 +155,6 @@ const toFormModel = (record: UserVO): UserFormModel => ({
   status: record.status,
   userType: (record as unknown as { userType?: number }).userType,
 })
-
 /** 提交表单 */
 const emit = defineEmits(['success'])
 const submitForm = async () => {

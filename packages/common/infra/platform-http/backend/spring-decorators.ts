@@ -1,0 +1,231 @@
+/**
+ * Spring Web 风格装饰器：`@Controller` / `@RequestMapping` / `@GetMapping` 等，
+ * `@PathVariable` / `@RequestParam` / `@RequestBody` / `@RequestHeader`、`@ResponseStatus`。
+ *
+ * ```ts
+ * @Controller('/system/user')
+ * class UserController {
+ *   constructor(private readonly service: UserService) {}
+ *
+ *   @GetMapping('/page')
+ *   page(@RequestParam('pageNo') pageNo: number, @RequestParam('pageSize') pageSize: number) {
+ *     return this.service.page(pageNo, pageSize)
+ *   }
+ *
+ *   @PostMapping('/create')
+ *   create(@RequestBody() body: UserCreate) {
+ *     return this.service.create(body)
+ *   }
+ *
+ *   @GetMapping('/{id}')
+ *   get(@PathVariable('id') id: string) {
+ *     return this.service.get(id)
+ *   }
+ * }
+ * ```
+ *
+ * 约定与 Spring 对齐之处：**方法返回值直接就是响应体**（对象/数组写 JSON）。
+ * 需要改状态码时返回 `Response`，或在方法上加 `@ResponseStatus(201)`。
+ */
+
+import { registerController, registerMapping, type MappingHook } from './spring-mapping.ts'
+
+type DecoratorReturn = void | object
+
+function asMethodDecorator(
+  run: (prototype: object, propertyKey: string | symbol) => void,
+): (target: object, propertyKey: string | symbol, descriptor?: PropertyDescriptor) => DecoratorReturn {
+  return (target, propertyKey, descriptor) => {
+    if (descriptor !== undefined) run(target, propertyKey)
+    return undefined
+  }
+}
+
+/**
+ * `@Controller(prefix?)` 与 `@RestController(prefix?)`。
+ *
+ * 两者在这个运行时里是同一件事：Spring 的 `@RestController` 只是 `@Controller` +
+ * `@ResponseBody`，而本层所有处理器都直接返回响应体，没有视图渲染那一半。
+ */
+export function Controller(prefix = ''): (target: object) => DecoratorReturn {
+  return (target) => {
+    // 类装饰器拿到的 target 就是构造函数，原型上挂元数据。
+    registerController((target as { prototype: object }).prototype, { kind: 'controller', prefix })
+    return undefined
+  }
+}
+
+/** 与 {@link Controller} 等价；保留 Spring 的写法习惯。 */
+export function RestController(prefix = ''): (target: object) => DecoratorReturn {
+  return Controller(prefix)
+}
+
+/** 一条映射的配置：路径或 `{ path, body, query, params, headers, detail }`。 */
+export interface MappingOptions {
+  readonly path?: string | readonly string[]
+  /** 请求体模式（Zod / TypeBox / 任意 Standard Schema）。 */
+  readonly body?: unknown
+  readonly query?: unknown
+  readonly params?: unknown
+  readonly headers?: unknown
+  /** Elysia `detail`：`summary` / `description` / `tags` / `anonymous` 等。 */
+  readonly detail?: Record<string, unknown>
+  readonly [key: string]: unknown
+}
+
+type MappingArgument = string | readonly string[] | MappingOptions
+
+function splitMapping(argument: MappingArgument | undefined): { paths: readonly string[]; hook: MappingHook } {
+  if (argument === undefined) return { paths: [], hook: {} }
+  if (typeof argument === 'string') return { paths: [argument], hook: {} }
+  if (Array.isArray(argument)) return { paths: argument as readonly string[], hook: {} }
+  const options = argument as MappingOptions
+  const paths = options.path === undefined
+    ? []
+    : (typeof options.path === 'string' ? [options.path] : options.path)
+  const { path: _path, ...hook } = options
+  return { paths, hook: hook as MappingHook }
+}
+
+/**
+ * 路径装饰器的底层：`@RequestMapping` / `@GetMapping` 等都走它。
+ *
+ * `method` 为空串表示「不限方法」——Elysia 的 `all(path, handler, hook)`。
+ */
+function mapping(
+  method: string,
+  argument?: MappingArgument,
+): (target: object, propertyKey: string | symbol, descriptor?: PropertyDescriptor) => DecoratorReturn {
+  const { paths, hook } = splitMapping(argument)
+  return asMethodDecorator((prototype, propertyKey) => {
+    registerMapping(prototype, { kind: 'http', method, methodName: propertyKey, paths, hook })
+  })
+}
+
+/** `@RequestMapping('/path')` 或 `@RequestMapping({ path, ... })`。 */
+export function RequestMapping(argument?: MappingArgument) {
+  return mapping('', argument)
+}
+
+export function GetMapping(argument?: MappingArgument) {
+  return mapping('GET', argument)
+}
+
+export function PostMapping(argument?: MappingArgument) {
+  return mapping('POST', argument)
+}
+
+export function PutMapping(argument?: MappingArgument) {
+  return mapping('PUT', argument)
+}
+
+export function DeleteMapping(argument?: MappingArgument) {
+  return mapping('DELETE', argument)
+}
+
+export function PatchMapping(argument?: MappingArgument) {
+  return mapping('PATCH', argument)
+}
+
+/** 参数位置。 */
+export type ParameterKind =
+  | { readonly kind: 'pathVariable'; readonly name?: string }
+  | { readonly kind: 'requestParam'; readonly name?: string }
+  | { readonly kind: 'requestBody' }
+  | { readonly kind: 'requestHeader'; readonly name: string }
+  | { readonly kind: 'request' }
+  | { readonly kind: 'context' }
+
+export interface ParameterBinding {
+  /** 处理器第几个形参。 */
+  readonly index: number
+  readonly binding: ParameterKind
+}
+
+const PARAMETERS: unique symbol = Symbol.for('zjarlin.platform-http.spring.parameters')
+const RESPONSE_STATUS: unique symbol = Symbol.for('zjarlin.platform-http.spring.response-status')
+
+interface ParameterTable {
+  readonly items: ParameterBinding[]
+}
+
+function parameterTableOf(prototype: object, propertyKey: string | symbol): ParameterTable {
+  const container = prototype as Record<symbol, Map<string | symbol, ParameterTable> | undefined>
+  let table = container[PARAMETERS]
+  if (table === undefined) {
+    table = new Map()
+    Object.defineProperty(container, PARAMETERS, { value: table, enumerable: false, configurable: true })
+  }
+  let entry = table.get(propertyKey)
+  if (entry === undefined) {
+    entry = { items: [] }
+    table.set(propertyKey, entry)
+  }
+  return entry
+}
+
+function pushParameter(target: object, propertyKey: string | symbol, index: number, binding: ParameterKind): void {
+  parameterTableOf(target, propertyKey).items.push({ index, binding })
+}
+
+/** `@PathVariable('id')`：取 `/users/{id}`（或 `:id`）里的路径参数。 */
+export function PathVariable(name?: string): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'pathVariable', ...(name === undefined ? {} : { name }) })
+  }
+}
+
+/** `@RequestParam('pageNo')`：取查询参数。 */
+export function RequestParam(name?: string): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'requestParam', ...(name === undefined ? {} : { name }) })
+  }
+}
+
+/** `@RequestBody()`：把请求体按 `content-type` 解析后传入。 */
+export function RequestBody(): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'requestBody' })
+  }
+}
+
+/** `@RequestHeader('x-tenant-id')`：取请求头。 */
+export function RequestHeader(name: string): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'requestHeader', name })
+  }
+}
+
+/** `@Request()`：把 Elysia 的完整上下文交进来（逃生口，等价于手写 Elysia 处理器）。 */
+export function Request(): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'request' })
+  }
+}
+
+/** `@ResponseStatus(201)`：处理器返回普通值时改 HTTP 状态码。 */
+export function ResponseStatus(status: number): (target: object, propertyKey: string | symbol) => DecoratorReturn {
+  return asMethodDecorator((prototype, propertyKey) => {
+    const container = prototype as Record<symbol, Map<string | symbol, number> | undefined>
+    let table = container[RESPONSE_STATUS]
+    if (table === undefined) {
+      table = new Map()
+      Object.defineProperty(container, RESPONSE_STATUS, { value: table, enumerable: false, configurable: true })
+    }
+    table.set(propertyKey, status)
+  })
+}
+
+/** 读某方法上声明的参数绑定，按形参下标排好序。 */
+export function parameterBindingsOf(prototype: object, propertyKey: string | symbol): readonly ParameterBinding[] {
+  const container = prototype as Record<symbol, Map<string | symbol, ParameterTable> | undefined>
+  const entry = container[PARAMETERS]?.get(propertyKey)
+  if (entry === undefined) return []
+  return [...entry.items].sort((left, right) => left.index - right.index)
+}
+
+/** 读某方法上声明的响应状态码。 */
+export function responseStatusOf(prototype: object, propertyKey: string | symbol): number | undefined {
+  const container = prototype as Record<symbol, Map<string | symbol, number> | undefined>
+  return container[RESPONSE_STATUS]?.get(propertyKey)
+}

@@ -44,6 +44,7 @@
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
     "vue": "catalog:peer"

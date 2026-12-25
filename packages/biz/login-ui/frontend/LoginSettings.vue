@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, View } from '@element-plus/icons-vue'
+import { UiForm, UiButton, UiRadioGroup, UiRadioButton, UiDivider, UiColorPicker, UiFormItem, UiSlider, UiSwitch, UiInput } from '@zjarlin/ui-overlay'
 import { appConfig, resolveAssetUrl, settings } from '@zjarlin/config-center/host'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { normalizeLoginConfiguration } from '@zjarlin/config-center'
@@ -77,101 +77,101 @@ const exportLogin = async () => {
 
 <template>
     <div class="login-settings">
-        <ElForm label-position="top" class="settings-form">
+        <UiForm label-position="top" class="settings-form">
             <div class="settings-row">
                 <h3>{{ t('login.layout') }}</h3>
-                <ElButton v-if="previewAvailable" :icon="View" text type="primary" @click="emit('preview')">
+                <UiButton v-if="previewAvailable" :icon="'ep:view'" text type="primary" @click="emit('preview')">
                     {{ t('login.preview') }}
-                </ElButton>
+                </UiButton>
             </div>
             <div class="settings-row">
-                <ElRadioGroup v-model="settings.login.layout" :aria-label="t('login.layout')">
-                    <ElRadioButton value="split">{{ t('login.split') }}</ElRadioButton>
-                    <ElRadioButton value="centered">{{ t('login.centered') }}</ElRadioButton>
-                </ElRadioGroup>
+                <UiRadioGroup v-model="settings.login.layout" :aria-label="t('login.layout')">
+                    <UiRadioButton value="split">{{ t('login.split') }}</UiRadioButton>
+                    <UiRadioButton value="centered">{{ t('login.centered') }}</UiRadioButton>
+                </UiRadioGroup>
             </div>
             <div v-if="settings.login.layout === 'split'" class="settings-row">
                 <span>{{ t('login.panelPosition') }}</span>
-                <ElRadioGroup v-model="settings.login.panelPosition" :aria-label="t('login.panelPosition')">
-                    <ElRadioButton value="left">{{ t('login.left') }}</ElRadioButton>
-                    <ElRadioButton value="right">{{ t('login.right') }}</ElRadioButton>
-                </ElRadioGroup>
+                <UiRadioGroup v-model="settings.login.panelPosition" :aria-label="t('login.panelPosition')">
+                    <UiRadioButton value="left">{{ t('login.left') }}</UiRadioButton>
+                    <UiRadioButton value="right">{{ t('login.right') }}</UiRadioButton>
+                </UiRadioGroup>
             </div>
-            <ElDivider />
+            <UiDivider />
             <h3>{{ t('login.background') }}</h3>
             <div class="settings-row">
                 <span>{{ t('login.backgroundType') }}</span>
-                <ElRadioGroup v-model="settings.login.backgroundType" :aria-label="t('login.backgroundType')">
-                    <ElRadioButton value="gradient">{{ t('login.gradient') }}</ElRadioButton>
-                    <ElRadioButton value="solid">{{ t('login.solid') }}</ElRadioButton>
-                    <ElRadioButton value="image">{{ t('login.image') }}</ElRadioButton>
-                </ElRadioGroup>
+                <UiRadioGroup v-model="settings.login.backgroundType" :aria-label="t('login.backgroundType')">
+                    <UiRadioButton value="gradient">{{ t('login.gradient') }}</UiRadioButton>
+                    <UiRadioButton value="solid">{{ t('login.solid') }}</UiRadioButton>
+                    <UiRadioButton value="image">{{ t('login.image') }}</UiRadioButton>
+                </UiRadioGroup>
             </div>
             <div class="settings-row">
                 <span>{{ t('login.backgroundColor') }}</span>
-                <ElColorPicker :model-value="settings.login.backgroundColor" :predefine="colors"
+                <UiColorPicker :model-value="settings.login.backgroundColor" :predefine="colors"
                     :aria-label="t('login.backgroundColor')" @update:model-value="
                         settings.login.backgroundColor = $event || appConfig.login.backgroundColor
                         " />
             </div>
             <template v-if="settings.login.backgroundType === 'image'">
-                <ElFormItem class="mt-3">
+                <UiFormItem class="mt-3">
                     <template #label>
                         <Tooltip :title="t('login.backgroundImage')" :message="t('login.imageHint')" />
                     </template>
                     <ImagePicker v-model="settings.login.backgroundImage" :label="t('login.backgroundImage')"
                         @loading="imageLoading.background = $event" />
-                </ElFormItem>
-                <ElFormItem :label="t('login.backgroundOverlay')">
-                    <ElSlider v-model="settings.login.backgroundOverlay" :min="0" :max="1" :step="0.05"
+                </UiFormItem>
+                <UiFormItem :label="t('login.backgroundOverlay')">
+                    <UiSlider v-model="settings.login.backgroundOverlay" :min="0" :max="1" :step="0.05"
                         :format-tooltip="(value: number) => `${Math.round(value * 100)}%`"
                         :aria-label="t('login.backgroundOverlay')" />
-                </ElFormItem>
+                </UiFormItem>
             </template>
-            <ElDivider />
+            <UiDivider />
             <div class="settings-row">
                 <h3>{{ t('login.hero') }}</h3>
-                <ElSwitch v-model="settings.login.showHero" :aria-label="t('login.showHero')" />
+                <UiSwitch v-model="settings.login.showHero" :aria-label="t('login.showHero')" />
             </div>
             <template v-if="settings.login.showHero">
-                <ElFormItem :label="t('login.heroTitle')">
-                    <ElInput v-model="settings.login.heroTitle" maxlength="120" />
-                </ElFormItem>
-                <ElFormItem :label="t('login.heroDescription')">
-                    <ElInput v-model="settings.login.heroDescription" type="textarea" :rows="2" maxlength="400" />
-                </ElFormItem>
-                <ElFormItem>
+                <UiFormItem :label="t('login.heroTitle')">
+                    <UiInput v-model="settings.login.heroTitle" maxlength="120" />
+                </UiFormItem>
+                <UiFormItem :label="t('login.heroDescription')">
+                    <UiInput v-model="settings.login.heroDescription" type="textarea" :rows="2" maxlength="400" />
+                </UiFormItem>
+                <UiFormItem>
                     <template #label>
                         <Tooltip :title="t('login.heroImage')" :message="t('login.imageHint')" />
                     </template>
                     <ImagePicker v-model="settings.login.heroImage" :label="t('login.heroImage')"
                         @loading="imageLoading.hero = $event" />
-                </ElFormItem>
+                </UiFormItem>
             </template>
-            <ElDivider />
+            <UiDivider />
             <h3>{{ t('login.form') }}</h3>
-            <ElFormItem :label="t('login.formTitle')">
-                <ElInput v-model="settings.login.formTitle" maxlength="80" />
-            </ElFormItem>
-            <ElFormItem :label="t('login.formDescription')">
-                <ElInput v-model="settings.login.formDescription" type="textarea" :rows="2" maxlength="200" />
-            </ElFormItem>
-            <ElDivider />
+            <UiFormItem :label="t('login.formTitle')">
+                <UiInput v-model="settings.login.formTitle" maxlength="80" />
+            </UiFormItem>
+            <UiFormItem :label="t('login.formDescription')">
+                <UiInput v-model="settings.login.formDescription" type="textarea" :rows="2" maxlength="200" />
+            </UiFormItem>
+            <UiDivider />
             <h3>{{ t('login.components') }}</h3>
             <div v-for="entry in displayOptions" :key="entry" class="settings-row">
                 <span>{{ t(`login.${entry}`) }}</span>
-                <ElSwitch v-model="settings.login[entry]" :aria-label="t(`login.${entry}`)" />
+                <UiSwitch v-model="settings.login[entry]" :aria-label="t(`login.${entry}`)" />
             </div>
-            <ElFormItem v-if="settings.login.showFooter" :label="t('login.footer')">
-                <ElInput v-model="settings.login.footer" type="textarea" :rows="2" maxlength="200" />
-            </ElFormItem>
-        </ElForm>
-        <ElDivider />
+            <UiFormItem v-if="settings.login.showFooter" :label="t('login.footer')">
+                <UiInput v-model="settings.login.footer" type="textarea" :rows="2" maxlength="200" />
+            </UiFormItem>
+        </UiForm>
+        <UiDivider />
         <div class="login-settings-actions">
-            <ElButton :icon="Download" :loading="exporting" :disabled="loading" @click="exportLogin">{{
+            <UiButton :icon="'ep:download'" :loading="exporting" :disabled="loading" @click="exportLogin">{{
                 t('login.export')
-                }}</ElButton>
-            <ElButton :disabled="loading" @click="resetLogin">{{ t('login.reset') }}</ElButton>
+                }}</UiButton>
+            <UiButton :disabled="loading" @click="resetLogin">{{ t('login.reset') }}</UiButton>
         </div>
         <p v-if="exportError" class="settings-error" role="alert">{{ exportError }}</p>
     </div>

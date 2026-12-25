@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { UiSwitch, UiButton, UiAlert } from '@zjarlin/ui-overlay'
 import { computed, ref, useId, watch } from 'vue'
-import { Delete, Lock } from '@element-plus/icons-vue'
 import type { Item } from '../../kernel/loader'
 import { buildMarketGraph, type MarketGraphEdge } from './graph'
 import {
@@ -295,7 +295,7 @@ const graphAriaLabel = computed(
               :title="selectedItem.autoUpdate ? '上传新版本后自动切换' : '已固定当前版本'"
             >
               <span>自动更新</span>
-              <ElSwitch
+              <UiSwitch
                 size="small"
                 :model-value="selectedItem.autoUpdate"
                 :disabled="props.busy || props.safe"
@@ -314,27 +314,27 @@ const graphAriaLabel = computed(
               {{ errorOf(selectedItem) }}
             </p>
             <div class="mt-3 flex flex-wrap items-center gap-2">
-              <ElButton
+              <UiButton
                 size="small"
                 :type="selectedItem.enabled ? '' : 'primary'"
-                :icon="selectedItem.enabled && requiredDependents.length ? Lock : undefined"
+                :icon="selectedItem.enabled && requiredDependents.length ? 'ep:lock' : undefined"
                 :disabled="props.busy || (selectedItem.enabled && requiredDependents.length > 0) || (props.safe && !selectedItem.enabled)"
                 @click="emit('action', selectedItem, selectedItem.enabled ? 'disable' : 'install')"
               >
                 {{ selectedItem.enabled ? '停用' : selectedItem.installed ? '启用' : '安装' }}
-              </ElButton>
-              <ElButton
+              </UiButton>
+              <UiButton
                 v-if="selectedItem.installed"
                 size="small"
                 link
-                :icon="Delete"
+                :icon="'ep:delete'"
                 :title="'卸载' + selectedItem.name"
                 :aria-label="'卸载' + selectedItem.name"
                 :disabled="props.busy"
                 @click="emit('action', selectedItem, 'uninstall')"
               />
             </div>
-            <ElAlert
+            <UiAlert
               v-if="requiredDependents.length"
               class="mt-3"
               type="warning"

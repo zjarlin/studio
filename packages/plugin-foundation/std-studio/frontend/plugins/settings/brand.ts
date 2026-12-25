@@ -64,3 +64,8 @@ export function applyTheme(
   }
   link.href = settings.logo || DEFAULT_FAVICON
 }
+
+/** 把组件库皮肤写到文档根，CSS 与皮肤注册表都读这个属性。 */
+export function applyUiStyle(root: HTMLElement, uiStyle: string): void {
+  root.dataset.uiStyle = uiStyle || 'element-plus'
+}

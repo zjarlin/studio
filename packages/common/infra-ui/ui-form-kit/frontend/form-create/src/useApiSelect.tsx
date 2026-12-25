@@ -1,5 +1,5 @@
 import { defineComponent, onMounted, ref, useAttrs } from 'vue'
-import { ElCheckbox, ElCheckboxGroup, ElOption, ElRadio, ElRadioGroup, ElSelect } from 'element-plus'
+import { UiCheckbox, UiCheckboxGroup, UiOption, UiRadio, UiRadioGroup, UiSelect } from '@zjarlin/ui-overlay'
 // 请求实现从容器取 `HOST_REQUEST_CLIENT`，**不要** import `@zjarlin/http/client`：
 // 那个入口是「模块级单例 + 自己的 axios 实例」，与本包其余端口（`@zjarlin/ui-ports/host/*`）的
 // 解析路径不同源。两套入口的后果是「页面到底拿到哪个 client」有两个真相源：
@@ -199,7 +199,7 @@ export const useApiSelect = (option: ApiSelectProps) => {
         if (props.multiple) {
           // fix：多写此步是为了解决 multiple 属性问题
           return (
-            <ElSelect
+            <UiSelect
               style={{ width: '100%' }}
               multiple
               loading={loading.value}
@@ -208,13 +208,13 @@ export const useApiSelect = (option: ApiSelectProps) => {
               {...(props.remote && { remoteMethod: remoteMethod })}
             >
               {options.value.map((item, index) => (
-                <ElOption key={index} label={item.label} value={item.value} />
+                <UiOption key={index} label={item.label} value={item.value} />
               ))}
-            </ElSelect>
+            </UiSelect>
           )
         }
         return (
-          <ElSelect
+          <UiSelect
             style={{ width: '100%' }}
             loading={loading.value}
             {...attrs}
@@ -222,9 +222,9 @@ export const useApiSelect = (option: ApiSelectProps) => {
             {...(props.remote && { remoteMethod: remoteMethod })}
           >
             {options.value.map((item, index) => (
-              <ElOption key={index} label={item.label} value={item.value} />
+              <UiOption key={index} label={item.label} value={item.value} />
             ))}
-          </ElSelect>
+          </UiSelect>
         )
       }
       const buildCheckbox = () => {
@@ -235,11 +235,11 @@ export const useApiSelect = (option: ApiSelectProps) => {
           ]
         }
         return (
-          <ElCheckboxGroup style={{ width: '100%' }} {...attrs}>
+          <UiCheckboxGroup style={{ width: '100%' }} {...attrs}>
             {options.value.map((item, index) => (
-              <ElCheckbox key={index} label={item.label} value={item.value} />
+              <UiCheckbox key={index} label={item.label} value={item.value} />
             ))}
-          </ElCheckboxGroup>
+          </UiCheckboxGroup>
         )
       }
       const buildRadio = () => {
@@ -250,13 +250,13 @@ export const useApiSelect = (option: ApiSelectProps) => {
           ]
         }
         return (
-          <ElRadioGroup style={{ width: '100%' }} {...attrs}>
+          <UiRadioGroup style={{ width: '100%' }} {...attrs}>
             {options.value.map((item, index) => (
-              <ElRadio key={index} value={item.value}>
+              <UiRadio key={index} value={item.value}>
                 {item.label}
-              </ElRadio>
+              </UiRadio>
             ))}
-          </ElRadioGroup>
+          </UiRadioGroup>
         )
       }
       return () => (

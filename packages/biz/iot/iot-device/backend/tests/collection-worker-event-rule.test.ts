@@ -1,13 +1,12 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, test } from 'bun:test'
-import type { DeviceClientRuntime, DeviceEvent, DeviceEventSubscription } from '@zjarlin/device-client-ts/backend'
+import type { ClientRuntime, DeviceClientRuntime, DeviceEvent, DeviceEventSubscription } from '@zjarlin/device-client-ts/backend'
 import type { DeviceEventSubscriptionHandle } from '@zjarlin/device-client-ts/shared/contract'
 import type { AssemblyView, EventBinding } from '../../shared/assembly.ts'
 import { createRuleRuntime, type RuleRuntime } from '../../../iot-alert/backend/service/rule-runtime-factory.ts'
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import { RuntimeTelemetryStore } from '../runtime/telemetry-store.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
-import type { PlcRuntime } from '../runtime/plc-runtime.ts'
 import {
   clearObservedEventListeners,
   clearTelemetrySampleListeners,
@@ -437,7 +436,6 @@ describe('采集事件到规则告警', () => {
       const views = {
         view: async () => VIEW,
       } as unknown as AssemblyViewService
-      const plc = { close: async () => undefined } as unknown as PlcRuntime
       let listener: ((event: DeviceEvent) => void | Promise<void>) | undefined
       const devices = {
         supports: () => true,
@@ -459,7 +457,8 @@ describe('采集事件到规则告警', () => {
         },
         close: async () => undefined,
       } as unknown as DeviceClientRuntime
-      worker = new CollectionWorker(views, store, plc, devices, { tickIntervalMs: 0 })
+      const runtime = { devices } as unknown as ClientRuntime
+      worker = new CollectionWorker(views, store, runtime, { tickIntervalMs: 0 })
       await worker.tick()
       const subscribeDeadline = Date.now() + 1_000
       while (listener === undefined && Date.now() < subscribeDeadline) {
@@ -513,7 +512,6 @@ describe('采集事件到规则告警', () => {
       const views = {
         view: async () => CONDITION_VIEW,
       } as unknown as AssemblyViewService
-      const plc = { close: async () => undefined } as unknown as PlcRuntime
       const devices = {
         supports: () => true,
         supportsEvents: () => true,
@@ -530,7 +528,8 @@ describe('采集事件到规则告警', () => {
         },
         close: async () => undefined,
       } as unknown as DeviceClientRuntime
-      worker = new CollectionWorker(views, store, plc, devices, { tickIntervalMs: 0 })
+      const runtime = { devices } as unknown as ClientRuntime
+      worker = new CollectionWorker(views, store, runtime, { tickIntervalMs: 0 })
       // 轮询检查点缺省为空 ⇒ 轮询任务会正常读点位；条件任务自己的读取序列与它共用
       // `readMany`，因此这里只断言事件与告警的最终结果，不按读取次数断言。
       await worker.tick()

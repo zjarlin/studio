@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiAlert, UiForm, UiFormItem, UiInput, UiCheckbox, UiButton } from '@zjarlin/ui-overlay'
 import { CaptchaService } from '@zjarlin/captcha/shared'
 import { appConfig } from '@zjarlin/config-center/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
@@ -135,32 +136,32 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="account-login-form">
-        <el-alert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" show-icon role="alert" />
-        <el-alert v-if="storageMessage" :title="storageMessage" type="warning" :closable="false" show-icon />
-        <el-form label-position="top" size="large" :disabled="busy || !!challenge" @submit.prevent="submit">
-            <el-form-item :label="t('account.username')" required>
-                <el-input v-model="credentials.username" :aria-label="t('account.username')" autocomplete="username"
+        <UiAlert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" show-icon role="alert" />
+        <UiAlert v-if="storageMessage" :title="storageMessage" type="warning" :closable="false" show-icon />
+        <UiForm label-position="top" size="large" :disabled="busy || !!challenge" @submit.prevent="submit">
+            <UiFormItem :label="t('account.username')" required>
+                <UiInput v-model="credentials.username" :aria-label="t('account.username')" autocomplete="username"
                     autofocus />
-            </el-form-item>
-            <el-form-item :label="t('account.password')" required>
-                <el-input v-model="credentials.password" :aria-label="t('account.password')" type="password"
+            </UiFormItem>
+            <UiFormItem :label="t('account.password')" required>
+                <UiInput v-model="credentials.password" :aria-label="t('account.password')" type="password"
                     show-password autocomplete="current-password" />
-            </el-form-item>
-            <el-checkbox v-if="showTenant" v-model="multiTenant" size="default" class="multi-tenant-toggle">
+            </UiFormItem>
+            <UiCheckbox v-if="showTenant" v-model="multiTenant" size="default" class="multi-tenant-toggle">
                 {{ t('account.multiTenant') }}
-            </el-checkbox>
-            <el-form-item v-if="showTenant && multiTenant" :label="t('account.tenantId')" required>
-                <el-input v-model="credentials.tenantId" :aria-label="t('account.tenantId')"
+            </UiCheckbox>
+            <UiFormItem v-if="showTenant && multiTenant" :label="t('account.tenantId')" required>
+                <UiInput v-model="credentials.tenantId" :aria-label="t('account.tenantId')"
                     autocomplete="organization" />
-            </el-form-item>
-            <el-checkbox v-if="rememberAccount" v-model="remember" size="default" class="remember-account">
+            </UiFormItem>
+            <UiCheckbox v-if="rememberAccount" v-model="remember" size="default" class="remember-account">
                 {{ t('account.rememberAccount') }}
-            </el-checkbox>
-            <el-button class="login-submit" native-type="submit" type="primary" :disabled="!!challenge"
+            </UiCheckbox>
+            <UiButton class="login-submit" native-type="submit" type="primary" :disabled="!!challenge"
                 :loading="busy">
                 {{ t('account.login') }}
-            </el-button>
-        </el-form>
+            </UiButton>
+        </UiForm>
         <component :is="captcha.dialog" v-if="challenge === 'local' && captcha" @verified="performLogin()"
             @cancel="challenge = null" />
         <ServerCaptcha v-if="challenge === 'server'" @verified="performLogin" @cancel="challenge = null" />

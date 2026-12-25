@@ -6,29 +6,29 @@
             <div class="panel-grid">
                 <!-- 端点：主机 + 端口。传输能力由驱动声明决定（串口驱动不出现）。 -->
                 <template v-if="row.endpoint">
-                    <el-form-item :label="t('iotAssembly.host')">
-                        <el-input :model-value="endpoint?.host" :aria-label="t('iotAssembly.host')"
+                    <UiFormItem :label="t('iotAssembly.host')">
+                        <UiInput :model-value="endpoint?.host" :aria-label="t('iotAssembly.host')"
                             @update:model-value="setEndpoint($event, endpoint?.port)" />
-                    </el-form-item>
-                    <el-form-item :label="t('iotAssembly.port')">
+                    </UiFormItem>
+                    <UiFormItem :label="t('iotAssembly.port')">
                         <!-- 端口没有「点一下加一」的用法：加减按钮只会把输入区挤到一半宽，
                              而端口是固定 502 / 102 / 6000 这类值，直接键入最快。
                              与其它数值参数（`ParameterField`）一致关掉步进器。 -->
-                        <el-input-number :model-value="endpoint?.port" :min="1" :max="65535" :precision="0"
+                        <UiInputNumber :model-value="endpoint?.port" :min="1" :max="65535" :precision="0"
                             :controls="false" :aria-label="t('iotAssembly.port')"
                             @update:model-value="setEndpoint(endpoint?.host ?? '', $event)" />
-                    </el-form-item>
+                    </UiFormItem>
                 </template>
                 <!-- 串口链路：设备名 + 该串口的传输参数（波特率 / 数据位 / 停止位 / 校验位）。
                      它们回答的是同一个问题「这条线怎么接」，所以同在一格里；分成两个组件会让
                      「串口链路」这一行只剩一个框，旁边的框属于谁看不出来。
                      设备名的有无由 `isSerialConnection` 唯一判定，串口参数的取值域由契约给。 -->
                 <template v-if="row.serial">
-                    <el-form-item :label="t('iotAssembly.serialPort')">
-                        <el-input :model-value="serialPort(model)" placeholder="/dev/ttyUSB0 / COM3"
+                    <UiFormItem :label="t('iotAssembly.serialPort')">
+                        <UiInput :model-value="serialPort(model)" placeholder="/dev/ttyUSB0 / COM3"
                             :aria-label="t('iotAssembly.serialPort')"
                             @update:model-value="model = updateSerialPort(model, $event)" />
-                    </el-form-item>
+                    </UiFormItem>
                     <ParameterField v-for="option in serialOptions" :key="option.name" :option="option"
                         :driver-id="driver?.driverId" :raw="connectionOption(model, option.name) ?? undefined"
                         @change="set(option.name, $event)" />
@@ -41,6 +41,7 @@
     </div>
 </template>
 <script setup lang="ts">
+import { UiFormItem, UiInput, UiInputNumber } from '@zjarlin/ui-overlay'
 /**
  * 一种协议的连接表单：**该协议的上下文**（Modbus 的主机/端口/从站，
  * S7 的机架/槽位/PDU，三菱的帧头四项，FINS 的节点号），而不是一张通用参数表。

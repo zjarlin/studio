@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { UiButton, UiTag, UiAlert, UiSwitch, UiInput } from '@zjarlin/ui-overlay'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { ElAlert, ElButton, ElInput, ElSwitch, ElTag } from 'element-plus'
 import type { BrowserAction, BrowserControl } from './browser-control'
 
 const props = defineProps<{
@@ -253,19 +253,19 @@ onBeforeUnmount(() => {
       <header class="browser-control-header">
         <div class="browser-control-title">
           <strong>{{ text.title }}</strong>
-          <ElTag size="small" effect="plain">{{ statusText }}</ElTag>
+          <UiTag size="small" effect="plain">{{ statusText }}</UiTag>
           <span v-if="page.title || page.url" class="browser-control-page" :title="page.url">
             {{ page.title || page.url }}
           </span>
         </div>
         <div class="browser-control-actions">
-          <ElButton v-if="active" size="small" @click="stopSession(false)">{{ text.stop }}</ElButton>
-          <ElButton size="small" @click="closePanel">{{ text.collapse }}</ElButton>
+          <UiButton v-if="active" size="small" @click="stopSession(false)">{{ text.stop }}</UiButton>
+          <UiButton size="small" @click="closePanel">{{ text.collapse }}</UiButton>
         </div>
       </header>
 
       <div v-if="!active" class="browser-control-consent">
-        <ElAlert
+        <UiAlert
           type="warning"
           :closable="false"
           show-icon
@@ -273,10 +273,10 @@ onBeforeUnmount(() => {
           :description="text.consentDescription"
         />
         <div class="browser-control-consent-actions">
-          <ElButton @click="closePanel">{{ text.cancel }}</ElButton>
-          <ElButton type="primary" :loading="busy" data-testid="browser-control-start" @click="startSession">
+          <UiButton @click="closePanel">{{ text.cancel }}</UiButton>
+          <UiButton type="primary" :loading="busy" data-testid="browser-control-start" @click="startSession">
             {{ text.start }}
-          </ElButton>
+          </UiButton>
         </div>
       </div>
 
@@ -284,15 +284,15 @@ onBeforeUnmount(() => {
         <div class="browser-control-toolbar">
           <label class="browser-control-switch">
             <span>{{ text.allowAi }}</span>
-            <ElSwitch :model-value="agentEnabled" :loading="busy" :disabled="!aiSupported" @change="setAgent" />
+            <UiSwitch :model-value="agentEnabled" :loading="busy" :disabled="!aiSupported" @change="setAgent" />
           </label>
           <label class="browser-control-switch">
             <span>{{ text.autoApprove }}</span>
-            <ElSwitch v-model="autoApprove" :disabled="!agentEnabled" />
+            <UiSwitch v-model="autoApprove" :disabled="!agentEnabled" />
           </label>
           <form class="browser-control-address" @submit.prevent="openAddress">
-            <ElInput v-model="address" size="small" :aria-label="text.address" :placeholder="text.address" clearable />
-            <ElButton size="small" type="primary" native-type="submit" :loading="busy">{{ text.open }}</ElButton>
+            <UiInput v-model="address" size="small" :aria-label="text.address" :placeholder="text.address" clearable />
+            <UiButton size="small" type="primary" native-type="submit" :loading="busy">{{ text.open }}</UiButton>
           </form>
         </div>
         <p class="browser-control-hint">{{ text.manualHint }}</p>
@@ -323,8 +323,8 @@ onBeforeUnmount(() => {
             <p>{{ text.approvalDescription }}</p>
             <p class="browser-control-approval-action">{{ describeAction(approval) }}</p>
             <div class="browser-control-approval-actions">
-              <ElButton @click="control.reject()">{{ text.reject }}</ElButton>
-              <ElButton type="primary" data-testid="browser-control-approve" @click="control.approve()">{{ text.approve }}</ElButton>
+              <UiButton @click="control.reject()">{{ text.reject }}</UiButton>
+              <UiButton type="primary" data-testid="browser-control-approve" @click="control.approve()">{{ text.approve }}</UiButton>
             </div>
           </div>
         </div>

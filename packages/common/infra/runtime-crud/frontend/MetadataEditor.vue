@@ -3,94 +3,94 @@
         <div ref="panelTarget" class="metadata-editor__assistant"></div>
         <div v-if="undo && !readonly" role="status" class="flex items-center gap-3 text-sm text-primary">
             {{ t('aiDraft') }}
-            <el-button link type="primary" :icon="RefreshLeft" @click="undoFill">{{ t('undoFill') }}</el-button>
+            <UiButton link type="primary" :icon="'ep:refresh-left'" @click="undoFill">{{ t('undoFill') }}</UiButton>
         </div>
         <div v-if="!readonly && (openAssistant || activeTab === 'fields')" class="metadata-editor__actions">
-            <el-button v-if="openAssistant" type="primary" plain :icon="MagicStick" @click="openAssistant()">{{ t('aiFill') }}</el-button>
-            <el-button v-if="activeTab === 'fields'" type="primary" :icon="Plus" @click="fieldIndex = doc.option.column.length">
+            <UiButton v-if="openAssistant" type="primary" plain :icon="'ep:magic-stick'" @click="openAssistant()">{{ t('aiFill') }}</UiButton>
+            <UiButton v-if="activeTab === 'fields'" type="primary" :icon="'ep:plus'" @click="fieldIndex = doc.option.column.length">
                 {{ t('addField') }}
-            </el-button>
+            </UiButton>
         </div>
-        <el-tabs v-model="activeTab" class="metadata-editor__tabs">
-            <el-tab-pane :label="t('basicInfo')" name="basic">
+        <UiTabs v-model="activeTab" class="metadata-editor__tabs">
+            <UiTabPane :label="t('basicInfo')" name="basic">
                 <section v-if="activeTab === 'basic'" :inert="readonly || undefined">
-                    <el-form label-position="top" size="small" class="metadata-editor__form">
-                        <el-row :gutter="12">
-                            <el-col :span="12">
-                                <el-form-item :label="t('code')" required>
-                                    <el-input v-model="doc.code" :disabled="codeLocked" :placeholder="t('code')"
+                    <UiForm label-position="top" size="small" class="metadata-editor__form">
+                        <UiRow :gutter="12">
+                            <UiCol :span="12">
+                                <UiFormItem :label="t('code')" required>
+                                    <UiInput v-model="doc.code" :disabled="codeLocked" :placeholder="t('code')"
                                         :title="codeLocked ? t('codeLocked') : undefined" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="12">
-                                <el-form-item :label="t('table')" required>
-                                    <el-input v-model="doc.table" :placeholder="t('table')" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="12">
-                                <el-form-item :label="t('pageTitle')">
-                                    <el-input :model-value="doc.option.title ?? ''" :placeholder="t('pageTitle')"
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="12">
+                                <UiFormItem :label="t('table')" required>
+                                    <UiInput v-model="doc.table" :placeholder="t('table')" />
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="12">
+                                <UiFormItem :label="t('pageTitle')">
+                                    <UiInput :model-value="doc.option.title ?? ''" :placeholder="t('pageTitle')"
                                         @update:model-value="setOptionalText(doc.option, 'title', $event)" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="12">
-                                <el-form-item :label="t('keyColumn')" required>
-                                    <el-select :model-value="doc.id" filterable allow-create default-first-option
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="12">
+                                <UiFormItem :label="t('keyColumn')" required>
+                                    <UiSelect :model-value="doc.id" filterable allow-create default-first-option
                                         :placeholder="t('keyColumn')" @update:model-value="changeId">
-                                        <el-option v-for="column in doc.option.column" :key="rowKeyOf(column)"
+                                        <UiOption v-for="column in doc.option.column" :key="rowKeyOf(column)"
                                             :label="column.prop" :value="column.prop" />
-                                    </el-select>
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="12">
-                                <el-form-item :label="t('tenantColumn')">
-                                    <el-input v-model="tenantColumn" :placeholder="t('tenantColumnHint')" clearable />
-                                </el-form-item>
-                            </el-col>
-                        </el-row>
+                                    </UiSelect>
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="12">
+                                <UiFormItem :label="t('tenantColumn')">
+                                    <UiInput v-model="tenantColumn" :placeholder="t('tenantColumnHint')" clearable />
+                                </UiFormItem>
+                            </UiCol>
+                        </UiRow>
 
                         <div class="metadata-editor__subsection">{{ t('menuSection') }}</div>
-                        <el-row :gutter="12">
-                            <el-col :span="8">
-                                <el-form-item :label="t('menuName')">
-                                    <el-input :model-value="doc.menu.name ?? ''" :placeholder="t('menuName')"
+                        <UiRow :gutter="12">
+                            <UiCol :span="8">
+                                <UiFormItem :label="t('menuName')">
+                                    <UiInput :model-value="doc.menu.name ?? ''" :placeholder="t('menuName')"
                                         @update:model-value="setOptionalText(doc.menu, 'name', $event)" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="8">
-                                <el-form-item :label="t('menuPath')">
-                                    <el-input :model-value="doc.menu.path ?? ''" :placeholder="t('menuPathPlaceholder')"
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="8">
+                                <UiFormItem :label="t('menuPath')">
+                                    <UiInput :model-value="doc.menu.path ?? ''" :placeholder="t('menuPathPlaceholder')"
                                         @update:model-value="setOptionalText(doc.menu, 'path', $event)" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="8">
-                                <el-form-item :label="t('parentPath')">
-                                    <el-input :model-value="doc.menu.parentPath ?? ''" :placeholder="t('parentPathPlaceholder')"
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="8">
+                                <UiFormItem :label="t('parentPath')">
+                                    <UiInput :model-value="doc.menu.parentPath ?? ''" :placeholder="t('parentPathPlaceholder')"
                                         @update:model-value="setOptionalText(doc.menu, 'parentPath', $event)" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="8">
-                                <el-form-item :label="t('menuIcon')">
-                                    <el-input :model-value="doc.menu.icon ?? ''" :placeholder="t('menuIcon')"
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="8">
+                                <UiFormItem :label="t('menuIcon')">
+                                    <UiInput :model-value="doc.menu.icon ?? ''" :placeholder="t('menuIcon')"
                                         @update:model-value="setOptionalText(doc.menu, 'icon', $event)" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="8">
-                                <el-form-item :label="t('menuSort')">
-                                    <el-input-number :model-value="numberOf(doc.menu.sort)" :controls="false"
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="8">
+                                <UiFormItem :label="t('menuSort')">
+                                    <UiInputNumber :model-value="numberOf(doc.menu.sort)" :controls="false"
                                         class="metadata-editor__number" @update:model-value="setMenuSort" />
-                                </el-form-item>
-                            </el-col>
-                            <el-col :span="8">
-                                <el-form-item :label="t('menuVisible')">
-                                    <el-switch :model-value="doc.menu.visible !== false"
+                                </UiFormItem>
+                            </UiCol>
+                            <UiCol :span="8">
+                                <UiFormItem :label="t('menuVisible')">
+                                    <UiSwitch :model-value="doc.menu.visible !== false"
                                         @change="setDefaultTrueFlag(doc.menu, 'visible', $event === true)" />
-                                </el-form-item>
-                            </el-col>
-                        </el-row>
+                                </UiFormItem>
+                            </UiCol>
+                        </UiRow>
 
                         <div class="metadata-editor__subsection flex items-center gap-1">{{ t('permissionSection') }}
-                            <el-tooltip :content="t('permissionHint')"><el-icon tabindex="0"><QuestionFilled /></el-icon></el-tooltip>
+                            <UiTooltip :content="t('permissionHint')"><UiIcon tabindex="0"><Icon name="ep:question-filled" /></UiIcon></UiTooltip>
                         </div>
                         <!--
                             四个权限点是「这个操作提不提供」的开关，不是一个要背下来的字符串：
@@ -100,10 +100,10 @@
                         -->
                         <div class="metadata-editor__permissions">
                             <div v-for="key in PERMISSION_KEYS" :key="key" class="metadata-editor__permission">
-                                <el-checkbox :model-value="permissionChecked(key)"
+                                <UiCheckbox :model-value="permissionChecked(key)"
                                     @change="togglePermission(key, $event === true)">
                                     {{ permissionLabelOf(key) }}
-                                </el-checkbox>
+                                </UiCheckbox>
                                 <div class="metadata-editor__hint metadata-editor__permission-code"
                                     :class="{ 'metadata-editor__permission-code--pending': !permissionChecked(key) }">
                                     {{ permissionChecked(key)
@@ -112,95 +112,96 @@
                                 </div>
                             </div>
                         </div>
-                    </el-form>
+                    </UiForm>
                 </section>
-            </el-tab-pane>
+            </UiTabPane>
 
-            <el-tab-pane :label="fieldTabLabel" name="fields">
-                <el-table v-if="activeTab === 'fields'" :data="doc.option.column" :row-key="rowKeyOf" max-height="52vh"
+            <UiTabPane :label="fieldTabLabel" name="fields">
+                <UiTable v-if="activeTab === 'fields'" :data="doc.option.column" :row-key="rowKeyOf" max-height="52vh"
                     class="metadata-editor__fields" :empty-text="t('schemaEmpty')">
-                    <el-table-column type="index" width="46" align="center" />
-                    <el-table-column :label="t('fieldLabel')" min-width="200">
+                    <UiTableColumn type="index" width="46" align="center" />
+                    <UiTableColumn :label="t('fieldLabel')" min-width="200">
                         <template #default="{ row }">
                             <span v-if="readonly">{{ row.label }}</span>
-                            <el-input v-else v-model="row.label" :placeholder="t('fieldPlaceholder')" :aria-label="`${t('fieldLabel')} ${row.prop}`" />
+                            <UiInput v-else v-model="row.label" :placeholder="t('fieldPlaceholder')" :aria-label="`${t('fieldLabel')} ${row.prop}`" />
                         </template>
-                    </el-table-column>
-                    <el-table-column :label="t('fieldKey')" min-width="146" show-overflow-tooltip>
+                    </UiTableColumn>
+                    <UiTableColumn :label="t('fieldKey')" min-width="146" show-overflow-tooltip>
                         <template #default="{ row }"><code class="text-xs">{{ row.prop }}</code></template>
-                    </el-table-column>
-                    <el-table-column :label="t('renderType')" width="108" show-overflow-tooltip>
+                    </UiTableColumn>
+                    <UiTableColumn :label="t('renderType')" width="108" show-overflow-tooltip>
                         <template #default="{ row }">{{ row.type || 'input' }}</template>
-                    </el-table-column>
-                    <el-table-column :label="t('required')" width="80" align="center">
+                    </UiTableColumn>
+                    <UiTableColumn :label="t('required')" width="80" align="center">
                         <template #default="{ row }">
-                            <el-checkbox :disabled="readonly" :aria-label="`${row.prop} ${t('required')}`" :model-value="requiredRuleOf(row).enabled"
+                            <UiCheckbox :disabled="readonly" :aria-label="`${row.prop} ${t('required')}`" :model-value="requiredRuleOf(row).enabled"
                                 @change="toggleRequired(row, $event === true)" />
                         </template>
-                    </el-table-column>
-                    <el-table-column :label="t('searchable')" width="100" align="center">
+                    </UiTableColumn>
+                    <UiTableColumn :label="t('searchable')" width="100" align="center">
                         <template #default="{ row }">
-                            <el-checkbox :disabled="readonly" :aria-label="`${row.prop} ${t('searchable')}`" :model-value="row.search === true"
+                            <UiCheckbox :disabled="readonly" :aria-label="`${row.prop} ${t('searchable')}`" :model-value="row.search === true"
                                 @change="setFlag(row, 'search', $event === true)" />
                         </template>
-                    </el-table-column>
-                    <el-table-column :label="t('visible')" width="74" align="center">
+                    </UiTableColumn>
+                    <UiTableColumn :label="t('visible')" width="74" align="center">
                         <template #default="{ row }">
-                            <el-checkbox :disabled="readonly" :aria-label="`${row.prop} ${t('rowVisible')}`" :model-value="row.hide !== true"
+                            <UiCheckbox :disabled="readonly" :aria-label="`${row.prop} ${t('rowVisible')}`" :model-value="row.hide !== true"
                                 @change="setFlag(row, 'hide', !$event)" />
                         </template>
-                    </el-table-column>
-                    <el-table-column :label="t('actions')" :width="readonly ? 100 : 190" align="center" :fixed="narrow ? false : 'right'">
+                    </UiTableColumn>
+                    <UiTableColumn :label="t('actions')" :width="readonly ? 100 : 190" align="center" :fixed="narrow ? false : 'right'">
                         <template #default="{ row, $index }">
                             <div class="flex items-center justify-center">
-                                <el-button link type="primary" :icon="readonly ? View : EditPen" @click="fieldIndex = $index">{{ t('fieldDetails') }}</el-button>
+                                <UiButton link type="primary" :icon="readonly ? 'ep:view' : 'ep:edit-pen'" @click="fieldIndex = $index">{{ t('fieldDetails') }}</UiButton>
                                 <template v-if="!readonly">
-                                    <el-button link :icon="ArrowUp" :disabled="!$index" :title="t('up')" :aria-label="t('up')" @click="moveColumn(doc, $index, -1)" />
-                                    <el-button link :icon="ArrowDown" :disabled="$index === doc.option.column.length - 1" :title="t('down')" :aria-label="t('down')" @click="moveColumn(doc, $index, 1)" />
-                                    <el-popconfirm :title="t('removeConfirm', { name: row.label || row.prop })" :confirm-button-text="t('confirm')"
+                                    <UiButton link :icon="'ep:arrow-up'" :disabled="!$index" :title="t('up')" :aria-label="t('up')" @click="moveColumn(doc, $index, -1)" />
+                                    <UiButton link :icon="'ep:arrow-down'" :disabled="$index === doc.option.column.length - 1" :title="t('down')" :aria-label="t('down')" @click="moveColumn(doc, $index, 1)" />
+                                    <UiPopconfirm :title="t('removeConfirm', { name: row.label || row.prop })" :confirm-button-text="t('confirm')"
                                         :cancel-button-text="t('cancel')" @confirm="removeColumnAt(doc, $index)">
-                                        <template #reference><el-button link type="danger" :icon="Delete" :title="t('removeField')" :aria-label="t('removeField')" /></template>
-                                    </el-popconfirm>
+                                        <template #reference><UiButton link type="danger" :icon="'ep:delete'" :title="t('removeField')" :aria-label="t('removeField')" /></template>
+                                    </UiPopconfirm>
                                 </template>
                             </div>
                         </template>
-                    </el-table-column>
-                </el-table>
-            </el-tab-pane>
+                    </UiTableColumn>
+                </UiTable>
+            </UiTabPane>
 
-            <el-tab-pane v-if="!readonly" :label="t('advancedJson')" name="json">
+            <UiTabPane v-if="!readonly" :label="t('advancedJson')" name="json">
                 <section v-if="activeTab === 'json'">
-                    <el-input v-model="jsonText" type="textarea" :rows="14" spellcheck="false"
+                    <UiInput v-model="jsonText" type="textarea" :rows="14" spellcheck="false"
                         class="metadata-editor__json" @input="syncJson" />
                     <div v-if="jsonError" class="metadata-editor__error">{{ jsonError }}</div>
                     <div class="metadata-editor__row metadata-editor__row--end">
-                        <el-tooltip :content="t('advancedJsonHint')"><el-icon tabindex="0"><QuestionFilled /></el-icon></el-tooltip>
-                        <el-button size="small" :icon="RefreshLeft" @click="resetJson">{{ t('jsonReset') }}</el-button>
+                        <UiTooltip :content="t('advancedJsonHint')"><UiIcon tabindex="0"><Icon name="ep:question-filled" /></UiIcon></UiTooltip>
+                        <UiButton size="small" :icon="'ep:refresh-left'" @click="resetJson">{{ t('jsonReset') }}</UiButton>
                     </div>
                 </section>
-            </el-tab-pane>
-        </el-tabs>
+            </UiTabPane>
+        </UiTabs>
         <FieldDialog v-if="fieldIndex !== null" :doc="doc" :index="fieldIndex" :readonly="readonly"
             @apply="applyField" @close="fieldIndex = null" />
 
-        <el-alert v-if="errors.length" :title="t('problemsTitle')" type="error" :closable="false" show-icon
+        <UiAlert v-if="errors.length" :title="t('problemsTitle')" type="error" :closable="false" show-icon
             class="metadata-editor__problems">
             <ul class="metadata-editor__problem-list">
                 <li v-for="(problem, index) in errors" :key="`${problem.code}-${index}`">{{ problemTextOf(problem) }}</li>
             </ul>
-        </el-alert>
-        <el-alert v-if="warnings.length" :title="t('warningsTitle')" type="warning" :closable="false" show-icon
+        </UiAlert>
+        <UiAlert v-if="warnings.length" :title="t('warningsTitle')" type="warning" :closable="false" show-icon
             class="metadata-editor__problems">
             <ul class="metadata-editor__problem-list">
                 <li v-for="(problem, index) in warnings" :key="`${problem.code}-${index}`">{{ problemTextOf(problem) }}</li>
             </ul>
-        </el-alert>
+        </UiAlert>
     </div>
 </template>
 <script setup lang="ts">
-import type { MetadataTab } from '@zjarlin/runtime-crud-ui/shared'
 import { mobile as narrow } from '@zjarlin/ui-ports/host/viewport'
-import { ArrowDown, ArrowUp, Delete, EditPen, MagicStick, Plus, QuestionFilled, RefreshLeft, View } from '@element-plus/icons-vue'
+import { UiButton, UiTabs, UiTabPane, UiForm, UiRow, UiCol, UiFormItem, UiInput, UiSelect, UiOption, UiInputNumber, UiSwitch, UiTooltip, UiIcon, UiCheckbox, UiTable, UiTableColumn, UiPopconfirm, UiAlert } from '@zjarlin/ui-overlay'
+import type { MetadataTab } from '@zjarlin/runtime-crud-ui/shared'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import FieldDialog from './FieldDialog.vue'

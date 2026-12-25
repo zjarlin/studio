@@ -1,72 +1,73 @@
 <template>
     <section class="wizard" :aria-label="t('iotAssembly.addConnection')">
-        <el-steps :active="stage === 'saved' ? 3 : stage === 'review' ? 2 : step" simple>
-            <el-step :title="t('iotSetup.chooseComponent')" /><el-step :title="t('iotSetup.parameters')" />
-            <el-step :title="t('iotSetup.save')" /><el-step :title="t('iotSetup.verify')" />
-        </el-steps>
-        <el-alert v-if="failure" :title="failure" type="error" :closable="false" />
+        <UiSteps :active="stage === 'saved' ? 3 : stage === 'review' ? 2 : step" simple>
+            <UiStep :title="t('iotSetup.chooseComponent')" /><UiStep :title="t('iotSetup.parameters')" />
+            <UiStep :title="t('iotSetup.save')" /><UiStep :title="t('iotSetup.verify')" />
+        </UiSteps>
+        <UiAlert v-if="failure" :title="failure" type="error" :closable="false" />
         <template v-if="stage === 'configure' && step === 0">
-            <el-form label-position="top"><el-form-item :label="t('iotSetup.selectComponent')">
-                    <el-select v-model="slot" :aria-label="t('iotSetup.selectComponent')"
+            <UiForm label-position="top"><UiFormItem :label="t('iotSetup.selectComponent')">
+                    <UiSelect v-model="slot" :aria-label="t('iotSetup.selectComponent')"
                         @change="connection = undefined">
-                        <el-option v-for="item in slots" :key="item.slot" :value="item.slot"
+                        <UiOption v-for="item in slots" :key="item.slot" :value="item.slot"
                             :label="item.title || item.slot" />
-                    </el-select> </el-form-item></el-form>
-            <el-alert v-if="target && !driver" :title="t('iotSetup.missingDriver')" type="error" :closable="false" />
-            <el-alert v-else-if="!slots.length" :title="t('iotSetup.componentRequired')" type="warning"
+                    </UiSelect> </UiFormItem></UiForm>
+            <UiAlert v-if="target && !driver" :title="t('iotSetup.missingDriver')" type="error" :closable="false" />
+            <UiAlert v-else-if="!slots.length" :title="t('iotSetup.componentRequired')" type="warning"
                 :closable="false" />
-            <el-descriptions v-if="target && driver" :column="1" border>
-                <el-descriptions-item :label="t('iotSetup.protocolFromComponent')">{{
+            <UiDescriptions v-if="target && driver" :column="1" border>
+                <UiDescriptionsItem :label="t('iotSetup.protocolFromComponent')">{{
                     driver.name
-                    }}</el-descriptions-item>
-                <el-descriptions-item :label="t('iotSetup.mapping')">{{
+                    }}</UiDescriptionsItem>
+                <UiDescriptionsItem :label="t('iotSetup.mapping')">{{
                     t('iotSetup.mappingOnAccess')
-                    }}</el-descriptions-item>
-            </el-descriptions>
+                    }}</UiDescriptionsItem>
+            </UiDescriptions>
         </template>
         <template v-else-if="stage === 'configure' && connection">
-            <el-radio-group v-model="mode" :aria-label="t('iotSetup.connectionMode')">
-                <el-radio-button value="new">{{ t('iotSetup.createConnection') }}</el-radio-button>
-                <el-radio-button value="existing" :disabled="!compatible.length">{{
+            <UiRadioGroup v-model="mode" :aria-label="t('iotSetup.connectionMode')">
+                <UiRadioButton value="new">{{ t('iotSetup.createConnection') }}</UiRadioButton>
+                <UiRadioButton value="existing" :disabled="!compatible.length">{{
                     t('iotSetup.useExisting')
-                    }}</el-radio-button>
-            </el-radio-group>
+                    }}</UiRadioButton>
+            </UiRadioGroup>
             <template v-if="mode === 'existing'">
-                <el-select v-model="sharedId" :aria-label="t('iotSetup.useExisting')"><el-option
-                        v-for="item in compatible" :key="item.id" :value="item.id!" :label="item.name" /></el-select>
-                <el-alert :title="t('iotAssembly.sharedConnectionWarning')" type="warning" :closable="false" />
+                <UiSelect v-model="sharedId" :aria-label="t('iotSetup.useExisting')"><UiOption
+                        v-for="item in compatible" :key="item.id" :value="item.id!" :label="item.name" /></UiSelect>
+                <UiAlert :title="t('iotAssembly.sharedConnectionWarning')" type="warning" :closable="false" />
             </template>
             <ConnectionEditor v-else v-model="connection" :drivers="drivers" variant="setup" protocol-mode="fixed" />
         </template>
         <template v-else-if="stage === 'review'">
-            <el-descriptions :column="1" border>
-                <el-descriptions-item :label="t('iotSetup.component')">{{
+            <UiDescriptions :column="1" border>
+                <UiDescriptionsItem :label="t('iotSetup.component')">{{
                     target?.title
-                    }}</el-descriptions-item>
-                <el-descriptions-item :label="t('iotAssembly.protocol')">{{
+                    }}</UiDescriptionsItem>
+                <UiDescriptionsItem :label="t('iotAssembly.protocol')">{{
                     driver?.name
-                    }}</el-descriptions-item>
-                <el-descriptions-item :label="t('iotAssembly.connectionName')">{{
+                    }}</UiDescriptionsItem>
+                <UiDescriptionsItem :label="t('iotAssembly.connectionName')">{{
                     selectedConnection?.name
-                    }}</el-descriptions-item>
-            </el-descriptions>
-            <el-alert :title="t('iotSetup.pendingSave')" type="info" :closable="false" />
+                    }}</UiDescriptionsItem>
+            </UiDescriptions>
+            <UiAlert :title="t('iotSetup.pendingSave')" type="info" :closable="false" />
         </template>
         <slot v-else name="verification" :driver="driver" :slot="slot" />
         <footer>
-            <el-button @click="emit('cancel')">{{
+            <UiButton @click="emit('cancel')">{{
                 t(stage === 'saved' ? 'iotSetup.done' : 'iotSetup.cancel')
-                }}</el-button>
-            <el-button v-if="stage === 'configure' && step === 1" @click="step = 0">{{
+                }}</UiButton>
+            <UiButton v-if="stage === 'configure' && step === 1" @click="step = 0">{{
                 t('iotSetup.previous')
-                }}</el-button>
-            <el-button v-if="stage === 'configure'" type="primary" :disabled="!driver" @click="next">{{
+                }}</UiButton>
+            <UiButton v-if="stage === 'configure'" type="primary" :disabled="!driver" @click="next">{{
                 t('iotSetup.next')
-                }}</el-button>
+                }}</UiButton>
         </footer>
     </section>
 </template>
 <script setup lang="ts">
+import { UiAlert, UiForm, UiFormItem, UiSelect, UiOption, UiDescriptions, UiDescriptionsItem, UiRadioGroup, UiRadioButton, UiButton, UiSteps, UiStep } from '@zjarlin/ui-overlay'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ConnectionSlot } from '../access/useConnectionSetup.ts'

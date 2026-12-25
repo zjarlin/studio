@@ -4,11 +4,12 @@
   这里的 el-button 或下面的 v-meta 扫进页面那棵树。
 -->
 <template>
-  <el-button type="primary" @click="$emit('click')">
+  <UiButton type="primary" @click="$emit('click')">
     <slot>新增</slot>
-  </el-button>
+  </UiButton>
 </template>
 
 <script setup lang="ts">
+import { UiButton } from '@zjarlin/ui-overlay'
 defineEmits<{ click: [] }>()
 </script>

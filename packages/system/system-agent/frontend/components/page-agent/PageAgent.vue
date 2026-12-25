@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiAutocomplete, UiIcon } from '@zjarlin/ui-overlay'
 import {
   computed,
   defineComponent,
@@ -11,7 +12,6 @@ import {
   type Component,
   watch
 } from 'vue'
-import { ElAutocomplete } from 'element-plus'
 import DesktopControlPanel from './DesktopControlPanel.vue'
 import BrowserControlPanel from './BrowserControlPanel.vue'
 import { createBrowserControl } from './browser-control'
@@ -355,6 +355,8 @@ const modelOptionsLoading = ref(false)
 const modelOptionsLoaded = ref(false)
 const modelError = ref('')
 let modelCatalogVersion = 0
+let modelSaveVersion = 0
+let persistedModel = ''
 let modelCatalogRequest: Promise<string[]> | undefined
 let settingsLoadVersion = 0
 const config = reactive({
@@ -1206,6 +1208,7 @@ async function loadRuntimeSettings() {
     config.baseUrl = normalizeBaseUrl(provider.baseUrl)
     config.apiKey = ''
     config.model = page.modelCode
+    persistedModel = page.modelCode.trim()
     invalidateModelOptions()
     apiKeyConfigured.value = provider.apiKeyConfigured
     apiKeyMasked.value = provider.apiKeyMasked
@@ -1328,11 +1331,36 @@ async function saveSettings() {
       headers: hostHeaders()
     })
     if (saved.modelCode) config.model = saved.modelCode
+    persistedModel = (saved.modelCode || config.model).trim()
     settingsSaved.value = true
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : String(reason)
   } finally {
     settingsSaving.value = false
+  }
+}
+// 选中/输入模型即落库：只靠「保存设置」按钮时，收起面板或切页后
+// loadRuntimeSettings() 会按旧值覆盖 config.model，刚选的模型看起来像没保存。
+async function persistModelSelection() {
+  const modelCode = config.model.trim()
+  if (!modelCode || modelCode === persistedModel) return
+  const scope = sessionScope.value
+  const version = ++modelSaveVersion
+  try {
+    const saved = await savePagePrompt({
+      apiBase: apiBase(),
+      pageKey: props.scopeKey,
+      prompt: customPrompt.value,
+      modelCode,
+      headers: hostHeaders()
+    })
+    if (version !== modelSaveVersion || scope !== sessionScope.value) return
+    if (saved.modelCode) config.model = saved.modelCode
+    persistedModel = (saved.modelCode || modelCode).trim()
+    settingsSaved.value = true
+  } catch (reason) {
+    if (version !== modelSaveVersion || scope !== sessionScope.value) return
+    error.value = reason instanceof Error ? reason.message : String(reason)
   }
 }
 watch(
@@ -1349,6 +1377,7 @@ watch(
       apiKey: '',
       model: ''
     })
+    persistedModel = ''
     apiKeyConfigured.value = false
     apiKeyMasked.value = null
     invalidateModelOptions()
@@ -1732,7 +1761,7 @@ const Chat = defineComponent({
         /></label>
         <label class="page-agent-model-field">
           <span>{{ t.model }}</span>
-          <ElAutocomplete
+          <UiAutocomplete
             v-model="config.model"
             class="page-agent-model-suggest"
             value-key="value"
@@ -1744,12 +1773,13 @@ const Chat = defineComponent({
             :aria-label="t.model"
             :disabled="settingsLoading || settingsSaving || busy"
             @input="settingsSaved = false"
-            @select="settingsSaved = false"
+            @select="settingsSaved = false; persistModelSelection()"
+            @change="settingsSaved = false; persistModelSelection()"
           >
             <template #default="{ item }">
               <span>{{ item.value }}</span>
             </template>
-          </ElAutocomplete>
+          </UiAutocomplete>
           <small v-if="modelError" role="status" class="page-agent-model-error">{{ modelError }}</small>
         </label>
         <label class="page-agent-wide"
@@ -2218,7 +2248,7 @@ const Chat = defineComponent({
   box-shadow: none;
   transition: background var(--transition-time-02, 0.2s);
 }
-/* 注入的图标组件只带 viewBox（Element Plus 的 svg 没有 width/height，靠外层 ElIcon 给尺寸）：
+/* 注入的图标组件只带 viewBox（Element Plus 的 svg 没有 width/height，靠外层 UiIcon 给尺寸）：
    不显式锁 1em 时它在 flex 里量出来是 0×0（实测），图标直接不可见。
    图标在子组件的子树里，scoped 选择器必须 :deep 才能命中。 */
 .page-agent-icon {

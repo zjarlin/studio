@@ -1,25 +1,25 @@
 <template>
     <section v-loading="state.loading" class="runtime-crud">
-        <el-alert v-if="state.error" :title="state.error" type="error" :closable="false" show-icon>
-            <el-button link @click="controller.select(resource)">{{ t('retry') }}</el-button>
-        </el-alert>
+        <UiAlert v-if="state.error" :title="state.error" type="error" :closable="false" show-icon>
+            <UiButton link @click="controller.select(resource)">{{ t('retry') }}</UiButton>
+        </UiAlert>
         <div v-if="state.metadata?.permissions.read && (state.metadata.option?.title || metadataEditable)" class="runtime-crud__toolbar">
             <h2 v-if="state.metadata.option?.title" class="m-0 text-lg font-semibold">{{ state.metadata.option.title }}</h2>
-            <el-button v-if="metadataEditable" :icon="Setting" :loading="metadataLoading" @click="openMetadataEditor()">
+            <UiButton v-if="metadataEditable" :icon="'ep:setting'" :loading="metadataLoading" @click="openMetadataEditor()">
                 {{ t('metadata') }}
-            </el-button>
+            </UiButton>
         </div>
         <!-- 左树右表：布局本身也是元数据（`option.split`），页面不为任何一张表写死 -->
         <div v-if="state.metadata?.permissions.read && split" class="runtime-crud__split">
             <aside class="runtime-crud__aside">
                 <div class="runtime-crud__aside-header">
                     <span class="runtime-crud__aside-title">{{ split.title || t('splitTitle') }}</span>
-                    <el-button link :icon="Refresh" :loading="treeLoading" @click="reloadTree" />
+                    <UiButton link :icon="'ep:refresh'" :loading="treeLoading" @click="reloadTree" />
                 </div>
                 <!-- 搜索框也在元数据里声明（`option.split.search`）：搜父表与子表哪些字段是数据 -->
-                <el-input v-if="treeSearch" v-model="keyword" class="runtime-crud__aside-search" size="small"
-                    clearable :prefix-icon="Search" :placeholder="treeSearchPlaceholder" />
-                <el-tree ref="treeRef" :data="treeRows" :props="treeProps" node-key="value"
+                <UiInput v-if="treeSearch" v-model="keyword" class="runtime-crud__aside-search" size="small"
+                    clearable :prefix-icon="'ep:search'" :placeholder="treeSearchPlaceholder" />
+                <UiTree ref="treeRef" :data="treeRows" :props="treeProps" node-key="value"
                     :default-expanded-keys="expandedKeys" :expand-on-click-node="false"
                     :empty-text="keyword.trim() ? t('splitSearchEmpty') : t('splitEmpty')"
                     highlight-current @current-change="selectTreeNode">
@@ -29,7 +29,7 @@
                             <span v-if="data.orphan" class="runtime-crud__node-hint">{{ t('splitOrphan') }}</span>
                         </span>
                     </template>
-                </el-tree>
+                </UiTree>
             </aside>
             <div class="runtime-crud__main">
                 <avue-crud v-if="state.metadata?.permissions.read" :key="resource" v-model="form"
@@ -48,7 +48,7 @@
                     <template v-for="column in tagColumns" #[column.prop]="scope">
                         <!-- 页面给了同名列插槽就整格替换（例如用户状态要就地开关，而不是只读标签）。 -->
                         <slot v-if="$slots[column.prop]" :name="column.prop" v-bind="scope" />
-                        <el-tag v-else v-bind="tagViewOf(column, scope.label, dictOptionOf(column, scope.row))" size="small">{{ scope.label }}</el-tag>
+                        <UiTag v-else v-bind="tagViewOf(column, scope.label, dictOptionOf(column, scope.row))" size="small">{{ scope.label }}</UiTag>
                     </template>
                     <!-- menu-before 是 Avue 的操作列前置插槽：追加按钮而不覆盖自带的编辑/删除/查看。 -->
                     <!--
@@ -75,9 +75,9 @@
                     <template #menu-before="{ row }">
                         <!-- 页面级行内动作（视图权限 / 数据权限…）先渲染，测试发送随后。 -->
                         <slot name="menu-before" :row="row" />
-                        <el-button v-if="testSend" link type="primary" @click="openTestSend(row)">
+                        <UiButton v-if="testSend" link type="primary" @click="openTestSend(row)">
                             {{ t('testSend') }}
-                        </el-button>
+                        </UiButton>
                     </template>
                 </avue-crud>
             </div>
@@ -93,7 +93,7 @@
             </template>
             <template v-for="column in tagColumns" #[column.prop]="scope">
                 <slot v-if="$slots[column.prop]" :name="column.prop" v-bind="scope" />
-                <el-tag v-else v-bind="tagViewOf(column, scope.label, dictOptionOf(column, scope.row))" size="small">{{ scope.label }}</el-tag>
+                <UiTag v-else v-bind="tagViewOf(column, scope.label, dictOptionOf(column, scope.row))" size="small">{{ scope.label }}</UiTag>
             </template>
             <template v-if="isRuntimeRegistry" #definition-form="{ value, type, readonly }">
                 <MetadataEditor v-if="type !== 'view' && !readonly" :model-value="asDefinitionText(value)"
@@ -111,16 +111,16 @@
             </template>
             <template #menu-before="{ row }">
                 <slot name="menu-before" :row="row" />
-                <el-button v-if="testSend" link type="primary" @click="openTestSend(row)">
+                <UiButton v-if="testSend" link type="primary" @click="openTestSend(row)">
                     {{ t('testSend') }}
-                </el-button>
+                </UiButton>
             </template>
         </avue-crud>
-        <el-empty v-else-if="state.metadata" :description="t('denied')" />
+        <UiEmpty v-else-if="state.metadata" :description="t('denied')" />
 
-        <el-dialog v-model="metadataDialogVisible" :title="t('metadataTitle')" width="min(1100px, 94vw)"
+        <UiDialog v-model="metadataDialogVisible" :title="t('metadataTitle')" width="min(1100px, 94vw)"
             destroy-on-close top="5vh" :close-on-click-modal="false">
-            <el-alert v-if="metadataError" :title="metadataError" type="error" :closable="false" show-icon />
+            <UiAlert v-if="metadataError" :title="metadataError" type="error" :closable="false" show-icon />
             <!--
                 与「元数据管理」页同一份编辑器：基础信息 / 字段定义 / 高级 JSON 三个页签。
                 此前那版三个 tab（表格列 / 查询条件 / JSON）只能改显示名与 `search`，
@@ -129,33 +129,33 @@
             <MetadataEditor v-if="metadataDialogVisible" v-model="metadataText" :code="resource" code-locked
                 ref="pageEditor" :open-assistant="openAssistant" @invalid="metadataInvalid = $event" />
             <template #footer>
-                <el-button @click="metadataDialogVisible = false">{{ t('cancel') }}</el-button>
-                <el-button type="primary" :loading="metadataSaving" @click="saveMetadata">{{ t('save') }}</el-button>
+                <UiButton @click="metadataDialogVisible = false">{{ t('cancel') }}</UiButton>
+                <UiButton type="primary" :loading="metadataSaving" @click="saveMetadata">{{ t('save') }}</UiButton>
             </template>
-        </el-dialog>
+        </UiDialog>
 
         <!-- 测试发送：字段由 option.testSend 声明，参数名从该行模板提取；端点走真投递链路。 -->
-        <el-dialog v-model="testDialogVisible" :title="t('testSend')" width="min(560px, 92vw)"
+        <UiDialog v-model="testDialogVisible" :title="t('testSend')" width="min(560px, 92vw)"
             destroy-on-close>
-            <el-alert v-if="testError" :title="testError" type="error" :closable="false" show-icon />
-            <el-form v-if="testRow" label-position="top" class="runtime-crud__test-form">
-                <el-alert v-if="alarmTemplate" :title="t('authoritativeContentHint')" type="info" :closable="false" show-icon />
-                <el-form-item :label="testSend?.recipientLabel ?? t('recipient')">
-                    <el-input v-model="testRecipient" :placeholder="testSend?.recipientPlaceholder" clearable />
-                </el-form-item>
-                <el-form-item :label="t('templateContent')">
-                    <el-input :model-value="String(testRow.content ?? '')" type="textarea" :rows="4" readonly />
-                    <el-button v-if="alarmTemplate" link type="primary" class="mt-4px" @click="fillExampleAlarm">
+            <UiAlert v-if="testError" :title="testError" type="error" :closable="false" show-icon />
+            <UiForm v-if="testRow" label-position="top" class="runtime-crud__test-form">
+                <UiAlert v-if="alarmTemplate" :title="t('authoritativeContentHint')" type="info" :closable="false" show-icon />
+                <UiFormItem :label="testSend?.recipientLabel ?? t('recipient')">
+                    <UiInput v-model="testRecipient" :placeholder="testSend?.recipientPlaceholder" clearable />
+                </UiFormItem>
+                <UiFormItem :label="t('templateContent')">
+                    <UiInput :model-value="String(testRow.content ?? '')" type="textarea" :rows="4" readonly />
+                    <UiButton v-if="alarmTemplate" link type="primary" class="mt-4px" @click="fillExampleAlarm">
                         {{ t('fillExampleAlarm') }}
-                    </el-button>
-                </el-form-item>
-                <el-form-item v-for="param in testParams" :key="param" :label="`${t('param')} {${param}}`">
-                    <el-input v-model="testValues[param]" :placeholder="`${t('param')} ${param}`" />
-                </el-form-item>
-                <el-alert v-if="testResult && testResult.unresolvedKeys?.length"
+                    </UiButton>
+                </UiFormItem>
+                <UiFormItem v-for="param in testParams" :key="param" :label="`${t('param')} {${param}}`">
+                    <UiInput v-model="testValues[param]" :placeholder="`${t('param')} ${param}`" />
+                </UiFormItem>
+                <UiAlert v-if="testResult && testResult.unresolvedKeys?.length"
                     :title="t('unresolvedParamsHint') + testResult.unresolvedKeys.join('、')"
                     type="warning" :closable="false" show-icon />
-                <el-alert v-if="testResult"
+                <UiAlert v-if="testResult"
                     :title="testResult.ok ? t('testSent') : t('testFailed')"
                     :type="testResult.ok ? 'success' : 'error'" :closable="false" show-icon>
                     <template #default>
@@ -163,21 +163,20 @@
                         <div v-if="testResult.error">{{ testResult.error }}</div>
                         <div v-if="testResult.externalId">ID: {{ testResult.externalId }}</div>
                     </template>
-                </el-alert>
-            </el-form>
+                </UiAlert>
+            </UiForm>
             <template #footer>
-                <el-button @click="testDialogVisible = false">{{ t('cancel') }}</el-button>
-                <el-button type="primary" :loading="testLoading" @click="submitTestSend">
+                <UiButton @click="testDialogVisible = false">{{ t('cancel') }}</UiButton>
+                <UiButton type="primary" :loading="testLoading" @click="submitTestSend">
                     {{ t('confirm') }}
-                </el-button>
+                </UiButton>
             </template>
-        </el-dialog>
+        </UiDialog>
     </section>
 </template>
 <script setup lang="ts">
-import { Refresh, Search, Setting } from '@element-plus/icons-vue'
 import { MENUS_CHANGED_EVENT } from '@zjarlin/navigation/events'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiMessage, UiMessageBox, UiAlert, UiButton, UiInput, UiTree, UiTag, UiEmpty, UiDialog, UiForm, UiFormItem } from '@zjarlin/ui-overlay'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { HOST_PAGE_AGENT } from '@zjarlin/ui-ports/shared/page-agent.ts'
@@ -550,13 +549,13 @@ function submitRow(
         const draft = definitionDraft.value
         // 编辑器里有未写回的 JSON：不提交，但**保留草稿**，让用户回编辑器修完再存。
         if (definitionInvalid.value) {
-            ElMessage.error(t('definitionProblems'))
+            UiMessage.error(t('definitionProblems'))
             stop?.()
             return
         }
         const parsed = parseDefinition(draft)
         if (parsed.error !== '' || parsed.doc === null) {
-            ElMessage.error(t('metadataInvalid'))
+            UiMessage.error(t('metadataInvalid'))
             stop?.()
             return
         }
@@ -565,7 +564,7 @@ function submitRow(
             .filter((problem) => problem.severity === 'error')
         if (blockers.length > 0) {
             // 编辑器底部有同一份列表；这里再兜一次，避免把必然 400 的形状提交出去。
-            ElMessage.error(`${t('definitionProblems')}（${blockers.length}）`)
+            UiMessage.error(`${t('definitionProblems')}（${blockers.length}）`)
             stop?.()
             return
         }
@@ -770,7 +769,7 @@ async function loadTree() {
         }
     } catch (error) {
         // 左树取不到不该把右表一起打成错误态：右表是整表视图，仍然可用。
-        ElMessage.error(error instanceof Error ? error.message : t('failed'))
+        UiMessage.error(error instanceof Error ? error.message : t('failed'))
     } finally {
         treeLoading.value = false
     }
@@ -829,7 +828,7 @@ async function openMetadataEditor(signal?: AbortSignal) {
         await nextTick()
     } catch (error) {
         if (signal) throw error
-        ElMessage.error(error instanceof Error ? error.message : t('failed'))
+        UiMessage.error(error instanceof Error ? error.message : t('failed'))
     } finally {
         metadataLoading.value = false
     }
@@ -861,7 +860,7 @@ async function saveMetadata() {
         }
         await service.saveDefinition(props.resource, definition)
         metadataDialogVisible.value = false
-        ElMessage.success(t('saved'))
+        UiMessage.success(t('saved'))
         await controller.select(props.resource)
         window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
     } catch (error) {
@@ -873,7 +872,7 @@ async function saveMetadata() {
 
 async function remove(row: Row, index: number, done: () => void) {
     try {
-        await ElMessageBox.confirm(t('remove'), t('confirm'), {
+        await UiMessageBox.confirm(t('remove'), t('confirm'), {
             confirmButtonText: t('confirm'), cancelButtonText: t('cancel'), type: 'warning'
         })
     } catch { return }

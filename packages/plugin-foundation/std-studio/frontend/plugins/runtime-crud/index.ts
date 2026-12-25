@@ -12,6 +12,7 @@ import ElementPlus from 'element-plus'
 import zhCN from 'element-plus/es/locale/lang/zh-cn'
 import { createApp, h } from 'vue'
 import { createI18n } from 'vue-i18n'
+import { UiSkinPlugin, currentUiSkinRegistry } from '@zjarlin/ui-overlay/ui-skin'
 import type { Registry } from '../../kernel/registry'
 import { createRequestClient } from './client.ts'
 import { ShellRuntimeCrudService } from './service.ts'
@@ -69,6 +70,7 @@ function mountRuntimeCrud(code: string, resolver: ServiceResolver) {
   return (target: HTMLElement) => {
     const app = createApp({ render: () => h(RuntimeCrudView, { resource: code }) })
     app.use(createVueDiPlugin(resolver))
+    app.use(UiSkinPlugin, { registry: currentUiSkinRegistry() })
     app.use(ElementPlus, { locale: zhCN })
     app.use(createI18n({ legacy: false, locale: 'zh-CN', fallbackLocale: 'zh-CN', messages: {} }))
     installRuntimeCrud(app)

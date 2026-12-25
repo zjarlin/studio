@@ -10,22 +10,22 @@
   第三个再写文字会把头部挤成两行。
 -->
 <template>
-  <el-tooltip :content="t('iotSetup.componentLibrary')" placement="bottom">
-    <el-button
+  <UiTooltip :content="t('iotSetup.componentLibrary')" placement="bottom">
+    <UiButton
       class="workspace-library"
-      :icon="Box"
+      :icon="'ep:box'"
       circle
       size="small"
       :aria-label="t('iotSetup.componentLibrary')"
       @click="visible = true"
     />
-  </el-tooltip>
+  </UiTooltip>
   <ComponentLibraryDrawer v-model="visible" />
 </template>
 
 <script setup lang="ts">
+import { UiTooltip, UiButton } from '@zjarlin/ui-overlay'
 import { ref } from 'vue'
-import { Box } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
 import ComponentLibraryDrawer from './ComponentLibraryDrawer.vue'
 

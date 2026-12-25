@@ -3,7 +3,7 @@
   产品与设备只在「成套清单 / 装配」里勾选它，创建、编辑、删除都在这里。
 -->
 <template>
-  <el-drawer
+  <UiDrawer
     :model-value="modelValue"
     :title="t('iotSetup.componentLibrary')"
     size="min(1080px, 96vw)"
@@ -14,39 +14,39 @@
     <div class="library">
       <div class="toolbar">
         <div class="actions">
-          <el-input
+          <UiInput
             v-model="query"
             clearable
             class="search"
             :placeholder="t('iotSetup.searchComponent')"
           />
-          <el-button :icon="Refresh" @click="load">{{ t('iotSetup.reloadLibrary') }}</el-button>
-          <el-button type="primary" :icon="Plus" @click="create">{{ t('iotSetup.newComponent') }}</el-button>
+          <UiButton :icon="'ep:refresh'" @click="load">{{ t('iotSetup.reloadLibrary') }}</UiButton>
+          <UiButton type="primary" :icon="'ep:plus'" @click="create">{{ t('iotSetup.newComponent') }}</UiButton>
         </div>
       </div>
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
-      <el-table v-loading="loading" :data="rows" row-key="id" border :empty-text="t('iotSetup.emptyLibraryDrawer')">
-        <el-table-column :label="t('iotSetup.component')" min-width="220">
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
+      <UiTable v-loading="loading" :data="rows" row-key="id" border :empty-text="t('iotSetup.emptyLibraryDrawer')">
+        <UiTableColumn :label="t('iotSetup.component')" min-width="220">
           <template #default="{ row }">
             <strong>{{ row.title }}</strong>
             <div class="key">{{ row.key }}</div>
           </template>
-        </el-table-column>
-        <el-table-column :label="t('iotAssembly.protocol')" min-width="140">
+        </UiTableColumn>
+        <UiTableColumn :label="t('iotAssembly.protocol')" min-width="140">
           <template #default="{ row }">{{ protocolTitle(row) }}</template>
-        </el-table-column>
-        <el-table-column :label="t('iotSetup.modelVersion')" min-width="180">
+        </UiTableColumn>
+        <UiTableColumn :label="t('iotSetup.modelVersion')" min-width="180">
           <template #default="{ row }">{{ modelTitle(row.modelId) }}</template>
-        </el-table-column>
+        </UiTableColumn>
         <!-- 不显示属性数列：组件是「协议 + 物模型」，属性清单在物模型版本里，
              抽屉里维护组件时不需要这个数；需要时到勾选表看物模型属性数。 -->
-        <el-table-column :label="t('iotAssembly.operation')" width="140">
+        <UiTableColumn :label="t('iotAssembly.operation')" width="140">
           <template #default="{ row }">
-            <el-button link type="primary" @click="edit(row)">{{ t('iotSetup.edit') }}</el-button>
-            <el-button link type="danger" @click="remove(row)">{{ t('iotSetup.remove') }}</el-button>
+            <UiButton link type="primary" @click="edit(row)">{{ t('iotSetup.edit') }}</UiButton>
+            <UiButton link type="danger" @click="remove(row)">{{ t('iotSetup.remove') }}</UiButton>
           </template>
-        </el-table-column>
-      </el-table>
+        </UiTableColumn>
+      </UiTable>
       <ComponentWizard
         v-if="wizardVisible"
         ref="wizardRef"
@@ -59,12 +59,11 @@
         @cancel="closeWizard"
       />
     </div>
-  </el-drawer>
+  </UiDrawer>
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Refresh } from '@element-plus/icons-vue'
+import { UiMessage, UiMessageBox, UiDrawer, UiInput, UiButton, UiAlert, UiTable, UiTableColumn } from '@zjarlin/ui-overlay'
 import { useI18n } from 'vue-i18n'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {
@@ -167,14 +166,14 @@ async function save(definition: ComponentDefinition) {
     closeWizard()
     await load()
     emit('changed')
-    ElMessage.success(t('iotSetup.componentSaved'))
+    UiMessage.success(t('iotSetup.componentSaved'))
   } catch (cause) {
     wizardRef.value?.fail(cause instanceof Error ? cause.message : String(cause))
   }
 }
 async function remove(entry: ComponentDefinition) {
   try {
-    await ElMessageBox.confirm(
+    await UiMessageBox.confirm(
       t('iotSetup.removeComponentConfirm', { title: entry.title }),
       t('iotSetup.removeComponent'),
       { type: 'warning' }
@@ -187,7 +186,7 @@ async function remove(entry: ComponentDefinition) {
     await components.remove(entry.id)
     await load()
     emit('changed')
-    ElMessage.success(t('iotSetup.componentRemoved'))
+    UiMessage.success(t('iotSetup.componentRemoved'))
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   }

@@ -1,20 +1,17 @@
 import { expect, test } from 'bun:test'
-import {
-  Cpu, Document, House, OfficeBuilding, Tickets, User, UserFilled,
-} from '@element-plus/icons-vue'
 import { directoryIconFor, iconFor } from '../../frontend/plugins/layout/menuIcons.ts'
 
-test('低代码菜单的 ep: 图标与短名都能解析成 Element Plus 组件', () => {
-  expect(iconFor('ep:office-building')).toBe(OfficeBuilding)
-  expect(iconFor('ep:user-filled')).toBe(UserFilled)
-  expect(iconFor('ep:tickets')).toBe(Tickets)
-  expect(iconFor('ep:house')).toBe(House)
-  expect(iconFor('user')).toBe(User)
-  expect(iconFor('page')).toBe(Document)
+test('低代码菜单的 ep: 图标与短名都解析为稳定图标名', () => {
+  expect(iconFor('ep:office-building')).toBe('ep:office-building')
+  expect(iconFor('ep:user-filled')).toBe('ep:user-filled')
+  expect(iconFor('ep:tickets')).toBe('ep:tickets')
+  expect(iconFor('ep:house')).toBe('ep:house')
+  expect(iconFor('user')).toBe('ep:user')
+  expect(iconFor('page')).toBe('ep:document')
 })
 
 test('未知图标回落到 CPU，空值不渲染', () => {
-  expect(iconFor('ep:not-exist')).toBe(Cpu)
+  expect(iconFor('ep:not-exist')).toBe('ep:cpu')
   expect(iconFor()).toBeUndefined()
 })
 

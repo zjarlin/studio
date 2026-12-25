@@ -8,9 +8,8 @@
   组件只认 id / label / children；业务语义（图标、数量、右键菜单、新建入口）全部走插槽与事件。
 -->
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
-import { ElIcon } from 'element-plus'
-import { ArrowRight, Document, Folder } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon, UiPagination } from '@zjarlin/ui-overlay'
 import {
   FINDER_PAGE_SIZE,
   buildColumns,
@@ -25,6 +24,7 @@ import {
   selectAt
 } from './columns.mjs'
 import type { FinderNode, FinderSlice } from './types'
+import { computed, nextTick, ref, watch } from 'vue'
 
 defineOptions({ name: 'Finder' })
 
@@ -338,17 +338,17 @@ defineExpose({ focusFirst, selectedPath: innerPath })
           >
             <span class="finder__glyph">
               <slot name="icon" :node="node" :has-children="expandable(node)">
-                <ElIcon>
-                  <Folder v-if="expandable(node)" />
-                  <Document v-else />
-                </ElIcon>
+                <UiIcon>
+                  <Icon name="ep:folder" v-if="expandable(node)" />
+                  <Icon name="ep:document" v-else />
+                </UiIcon>
               </slot>
             </span>
             <span class="finder__label">{{ node.label }}</span>
             <slot name="badge" :node="node" />
-            <ElIcon v-if="expandable(node)" class="finder__chevron">
-              <ArrowRight />
-            </ElIcon>
+            <UiIcon v-if="expandable(node)" class="finder__chevron">
+              <Icon name="ep:arrow-right" />
+            </UiIcon>
           </li>
           <li v-if="!column.items.length" class="finder__empty" role="presentation">
             {{ emptyText }}
@@ -365,7 +365,7 @@ defineExpose({ focusFirst, selectedPath: innerPath })
         </ul>
         <!--
           分页条常驻栏底：分栏一旦分页，「这一层有多少、我在第几屏」必须一直可见。
-          只画「上一页 / 第几页 / 下一页」三个元素：一栏最窄 220px，ElPagination
+          只画「上一页 / 第几页 / 下一页」三个元素：一栏最窄 220px，UiPagination
           的完整版（页码按钮 + 跳页 + 条数选择）在这一格里会折成两行。
         -->
         <footer v-if="column.slice && column.slice.pageCount > 1" class="finder__pager">

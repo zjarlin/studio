@@ -1,7 +1,7 @@
 <template>
   <!-- el-input-number 逐字输入时只发 input，update:modelValue 要等失焦/回车才发。
        两个都接住：否则填完地址直接点保存时，数字还没落到绑定里。 -->
-  <el-input-number v-model="draft" :controls="false" :precision="0" :aria-label="label"
+  <UiInputNumber v-model="draft" :controls="false" :precision="0" :aria-label="label"
     @input="onInput" @update:model-value="onUpdate" @blur="onBlur" />
   <!-- 第二行只显示「报表/编程软件里怎么写这个点」，不显示我们的内部偏移：
        现场核对用的是功能码 + 第几个寄存器，`offset=0` 对他们没有意义。 -->
@@ -9,6 +9,7 @@
   <small v-if="outOfReferenceRange" class="error">{{ t('iotAssembly.referenceRange') }}</small>
 </template>
 <script setup lang="ts">
+import { UiInputNumber } from '@zjarlin/ui-overlay'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modbusAreaSpecOf } from '@zjarlin/plc4x-ts/shared'

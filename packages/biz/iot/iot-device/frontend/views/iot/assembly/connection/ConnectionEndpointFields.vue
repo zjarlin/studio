@@ -1,26 +1,26 @@
 <template>
-  <el-form-item v-if="transports.length > 1" :label="t('iotSetup.transport')">
-    <el-select
+  <UiFormItem v-if="transports.length > 1" :label="t('iotSetup.transport')">
+    <UiSelect
       :model-value="transport"
       :aria-label="t('iotSetup.transport')"
       @update:model-value="model = changeTransport(model, $event)"
     >
-      <el-option v-for="item in transports" :key="item" :value="item" :label="item.toUpperCase()" />
-    </el-select>
-  </el-form-item>
-  <el-row v-if="networkable && !serial && endpoint && variant === 'endpoint'" :gutter="16">
-    <el-col :xs="24" :sm="16"
-      ><el-form-item :label="t('iotAssembly.host')"
-        ><el-input
+      <UiOption v-for="item in transports" :key="item" :value="item" :label="item.toUpperCase()" />
+    </UiSelect>
+  </UiFormItem>
+  <UiRow v-if="networkable && !serial && endpoint && variant === 'endpoint'" :gutter="16">
+    <UiCol :xs="24" :sm="16"
+      ><UiFormItem :label="t('iotAssembly.host')"
+        ><UiInput
           :model-value="endpoint.host"
           :aria-label="t('iotAssembly.host')"
           @update:model-value="
             model = setNetworkEndpoint(model, $event, endpoint?.port)
-          " /></el-form-item
-    ></el-col>
-    <el-col :xs="24" :sm="8"
-      ><el-form-item :label="t('iotAssembly.port')"
-        ><el-input-number
+          " /></UiFormItem
+    ></UiCol>
+    <UiCol :xs="24" :sm="8"
+      ><UiFormItem :label="t('iotAssembly.port')"
+        ><UiInputNumber
           :model-value="endpoint.port"
           :min="1"
           :max="65535"
@@ -28,25 +28,26 @@
           :aria-label="t('iotAssembly.port')"
           @update:model-value="
             model = setNetworkEndpoint(model, endpoint?.host || '', $event)
-          " /></el-form-item
-    ></el-col>
-  </el-row>
+          " /></UiFormItem
+    ></UiCol>
+  </UiRow>
   <!-- 串口设备名。没有专属面板的串口协议（DL/T 645、CJ/T 188）走到这里：
       除了 `modbus`/`s7` 那几族写了面板的协议，其余协议的端点格只有本组件这一处。
       少了它，草稿是 `dlt645://`，页面上没有任何一个能填设备名的框，
       而保存校验只会说「请填 IP / 主机名和端口」—— 那条串口连接根本不需要 IP。 -->
-  <el-row v-if="serialField" :gutter="16">
-    <el-col :xs="24" :sm="16"
-      ><el-form-item :label="t('iotAssembly.serialPort')"
-        ><el-input
+  <UiRow v-if="serialField" :gutter="16">
+    <UiCol :xs="24" :sm="16"
+      ><UiFormItem :label="t('iotAssembly.serialPort')"
+        ><UiInput
           :model-value="serialName"
           placeholder="/dev/ttyUSB0 / COM3"
           :aria-label="t('iotAssembly.serialPort')"
-          @update:model-value="model = updateSerialPort(model, $event)" /></el-form-item
-    ></el-col>
-  </el-row>
+          @update:model-value="model = updateSerialPort(model, $event)" /></UiFormItem
+    ></UiCol>
+  </UiRow>
 </template>
 <script setup lang="ts">
+import { UiFormItem, UiSelect, UiOption, UiRow, UiCol, UiInput, UiInputNumber } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DriverDescriptor } from '../shared/types'

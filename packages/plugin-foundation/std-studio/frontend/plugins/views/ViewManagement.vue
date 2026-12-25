@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import {
-  ArrowDown, Bell, Box, Collection, Connection, Cpu, DataLine, Document, EditPen,
-  FolderAdd, FolderOpened, Grid, HomeFilled, List, Monitor, Operation, Picture, Plus,
-  Postcard, QuestionFilled, Refresh, Search, SetUp, Switch, User,
-} from '@element-plus/icons-vue'
+import { UiMessage, UiMessageBox, UiInput, UiButton, UiTable, UiTableColumn, UiSwitch, UiDialog, UiForm, UiFormItem, UiAutocomplete, UiIcon, UiInputNumber } from '@zjarlin/ui-overlay'
 import { service, type Registry } from '../../kernel/registry'
 import type { ViewsService } from './index'
 import { openRolePermissionsDialog, openRoleViewsDialog } from './index'
@@ -29,35 +24,35 @@ const expandKey = ref(0)
 const editing = ref<ViewTreeNode>()
 const form = ref({ name: '', icon: '', sort: 0, permission: '', visible: true })
 const iconSuggestions = [
-  { value: 'ep:box', icon: Box },
-  { value: 'ep:collection', icon: Collection },
-  { value: 'ep:cpu', icon: Cpu },
-  { value: 'ep:document', icon: Document },
-  { value: 'ep:edit-pen', icon: EditPen },
-  { value: 'ep:folder-add', icon: FolderAdd },
-  { value: 'ep:folder-opened', icon: FolderOpened },
-  { value: 'ep:grid', icon: Grid },
-  { value: 'ep:home', icon: HomeFilled },
-  { value: 'ep:list', icon: List },
-  { value: 'ep:monitor', icon: Monitor },
-  { value: 'ep:plus', icon: Plus },
-  { value: 'ep:question-filled', icon: QuestionFilled },
-  { value: 'ep:user', icon: User },
-  { value: 'activity', icon: DataLine },
-  { value: 'alert', icon: Bell },
-  { value: 'blocks', icon: SetUp },
-  { value: 'box', icon: Box },
-  { value: 'desktop', icon: Monitor },
-  { value: 'drafting', icon: EditPen },
-  { value: 'function', icon: Operation },
-  { value: 'gallery', icon: Picture },
-  { value: 'home', icon: HomeFilled },
-  { value: 'layers', icon: Collection },
-  { value: 'market', icon: Grid },
-  { value: 'network', icon: Switch },
-  { value: 'pen', icon: EditPen },
-  { value: 'text', icon: Postcard },
-  { value: 'workflow', icon: Connection },
+  { value: 'ep:box', icon: 'ep:box' },
+  { value: 'ep:collection', icon: 'ep:collection' },
+  { value: 'ep:cpu', icon: 'ep:cpu' },
+  { value: 'ep:document', icon: 'ep:document' },
+  { value: 'ep:edit-pen', icon: 'ep:edit-pen' },
+  { value: 'ep:folder-add', icon: 'ep:folder-add' },
+  { value: 'ep:folder-opened', icon: 'ep:folder-opened' },
+  { value: 'ep:grid', icon: 'ep:grid' },
+  { value: 'ep:home', icon: 'ep:home-filled' },
+  { value: 'ep:list', icon: 'ep:list' },
+  { value: 'ep:monitor', icon: 'ep:monitor' },
+  { value: 'ep:plus', icon: 'ep:plus' },
+  { value: 'ep:question-filled', icon: 'ep:question-filled' },
+  { value: 'ep:user', icon: 'ep:user' },
+  { value: 'activity', icon: 'ep:data-line' },
+  { value: 'alert', icon: 'ep:bell' },
+  { value: 'blocks', icon: 'ep:set-up' },
+  { value: 'box', icon: 'ep:box' },
+  { value: 'desktop', icon: 'ep:monitor' },
+  { value: 'drafting', icon: 'ep:edit-pen' },
+  { value: 'function', icon: 'ep:operation' },
+  { value: 'gallery', icon: 'ep:picture' },
+  { value: 'home', icon: 'ep:home-filled' },
+  { value: 'layers', icon: 'ep:collection' },
+  { value: 'market', icon: 'ep:grid' },
+  { value: 'network', icon: 'ep:switch' },
+  { value: 'pen', icon: 'ep:edit-pen' },
+  { value: 'text', icon: 'ep:postcard' },
+  { value: 'workflow', icon: 'ep:connection' },
 ]
 const saving = ref(false)
 const rolesOpen = ref(false)
@@ -93,9 +88,9 @@ async function refreshCache() {
   loading.value = true
   try {
     await views.refresh()
-    ElMessage.success('视图缓存已刷新')
+    UiMessage.success('视图缓存已刷新')
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    UiMessage.error(error instanceof Error ? error.message : String(error))
   } finally { loading.value = false }
 }
 
@@ -107,7 +102,7 @@ async function toggleVisible(row: ViewTreeNode, visible: boolean) {
       hidden: !visible, permission: row.permission || null,
     })
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    UiMessage.error(error instanceof Error ? error.message : String(error))
   }
 }
 
@@ -120,7 +115,7 @@ function edit(row: ViewTreeNode) {
 async function saveEdit() {
   const row = editing.value
   if (!row?.id || saving.value) return
-  if (!form.value.name.trim()) { ElMessage.error('视图名称不能为空'); return }
+  if (!form.value.name.trim()) { UiMessage.error('视图名称不能为空'); return }
   saving.value = true
   try {
     await views.saveOverride({
@@ -131,16 +126,16 @@ async function saveEdit() {
       hidden: !form.value.visible,
       permission: form.value.permission.trim() || '',
     })
-    ElMessage.success('视图已更新')
+    UiMessage.success('视图已更新')
     editing.value = undefined
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    UiMessage.error(error instanceof Error ? error.message : String(error))
   } finally { saving.value = false }
 }
 
 async function removeView(row: ViewTreeNode) {
   if (!row.id) return
-  const confirmed = await ElMessageBox.confirm(`确定删除视图「${row.name}」？`, '删除视图', {
+  const confirmed = await UiMessageBox.confirm(`确定删除视图「${row.name}」？`, '删除视图', {
     type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消',
   }).then(() => true, () => false)
   if (!confirmed) return
@@ -161,21 +156,21 @@ async function removeView(row: ViewTreeNode) {
       // 元数据删除后重新自举页面，否则侧栏会留着一个取不到数据的空页面。
       await runtime?.refresh?.()
       await views.refresh()
-      ElMessage.success('视图已删除')
+      UiMessage.success('视图已删除')
     } else if (views.overrides.value[row.id]) {
       await views.removeOverride(row.id)
-      ElMessage.success('已恢复默认视图配置')
+      UiMessage.success('已恢复默认视图配置')
     } else {
-      ElMessage.warning('该视图由插件声明，不能在这里删除')
+      UiMessage.warning('该视图由插件声明，不能在这里删除')
     }
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    UiMessage.error(error instanceof Error ? error.message : String(error))
   }
 }
 
 function goCreate() {
   void router.push('/system/metadata')
-  ElMessage.info('请在「元数据管理」中新建或登记页面，保存后自动出现在视图列表')
+  UiMessage.info('请在「元数据管理」中新建或登记页面，保存后自动出现在视图列表')
 }
 
 async function openRoles() {
@@ -188,7 +183,7 @@ async function openRoles() {
       .map((role: { code: string; name?: string }) => ({ code: role.code, name: role.name || role.code }))
     rolesOpen.value = true
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : String(error))
+    UiMessage.error(error instanceof Error ? error.message : String(error))
   }
 }
 
@@ -207,56 +202,56 @@ function authorizePermissions(role: RoleRef) {
   <section class="p-4">
     <div class="flex flex-wrap items-center gap-2 mb-3">
       <span class="text-sm">视图名称</span>
-      <ElInput v-model="keyword" placeholder="请输入视图名称" clearable style="width: 200px" @keyup.enter="search" />
-      <ElButton :icon="Search" @click="search">搜索</ElButton>
-      <ElButton :icon="Refresh" @click="reset">重置</ElButton>
-      <ElButton :icon="Plus" type="primary" @click="goCreate">新增</ElButton>
-      <ElButton :icon="ArrowDown" @click="toggleExpand">{{ expandAll ? '折叠' : '展开' }}</ElButton>
-      <ElButton :icon="Refresh" :loading="loading" @click="refreshCache">刷新视图缓存</ElButton>
-      <ElButton @click="openRoles">角色授权</ElButton>
+      <UiInput v-model="keyword" placeholder="请输入视图名称" clearable style="width: 200px" @keyup.enter="search" />
+      <UiButton :icon="'ep:search'" @click="search">搜索</UiButton>
+      <UiButton :icon="'ep:refresh'" @click="reset">重置</UiButton>
+      <UiButton :icon="'ep:plus'" type="primary" @click="goCreate">新增</UiButton>
+      <UiButton :icon="'ep:arrow-down'" @click="toggleExpand">{{ expandAll ? '折叠' : '展开' }}</UiButton>
+      <UiButton :icon="'ep:refresh'" :loading="loading" @click="refreshCache">刷新视图缓存</UiButton>
+      <UiButton @click="openRoles">角色授权</UiButton>
     </div>
-    <ElTable :key="expandKey" :data="tree" row-key="key" :default-expand-all="expandAll"
+    <UiTable :key="expandKey" :data="tree" row-key="key" :default-expand-all="expandAll"
       :tree-props="{ children: 'children' }" border empty-text="暂无视图">
-      <ElTableColumn label="视图名称" min-width="200">
+      <UiTableColumn label="视图名称" min-width="200">
         <template #default="{ row }">{{ row.name }}</template>
-      </ElTableColumn>
-      <ElTableColumn label="图标" width="110">
+      </UiTableColumn>
+      <UiTableColumn label="图标" width="110">
         <template #default="{ row }">{{ row.icon || '—' }}</template>
-      </ElTableColumn>
-      <ElTableColumn prop="order" label="排序" width="80" />
-      <ElTableColumn label="权限标识" min-width="160">
+      </UiTableColumn>
+      <UiTableColumn prop="order" label="排序" width="80" />
+      <UiTableColumn label="权限标识" min-width="160">
         <template #default="{ row }">{{ row.permission || '—' }}</template>
-      </ElTableColumn>
-      <ElTableColumn label="组件路径" min-width="220">
+      </UiTableColumn>
+      <UiTableColumn label="组件路径" min-width="220">
         <template #default="{ row }">{{ row.componentPath || '—' }}</template>
-      </ElTableColumn>
-      <ElTableColumn label="组件名称" min-width="180">
+      </UiTableColumn>
+      <UiTableColumn label="组件名称" min-width="180">
         <template #default="{ row }">{{ row.componentName || '—' }}</template>
-      </ElTableColumn>
-      <ElTableColumn label="导航栏显示" width="100" align="center">
+      </UiTableColumn>
+      <UiTableColumn label="导航栏显示" width="100" align="center">
         <template #default="{ row }">
-          <ElSwitch v-if="!row.directory" :model-value="row.visible" @change="(value: string | number | boolean) => toggleVisible(row, Boolean(value))" />
+          <UiSwitch v-if="!row.directory" :model-value="row.visible" @change="(value: string | number | boolean) => toggleVisible(row, Boolean(value))" />
           <span v-else>—</span>
         </template>
-      </ElTableColumn>
-      <ElTableColumn label="操作" width="190" fixed="right">
+      </UiTableColumn>
+      <UiTableColumn label="操作" width="190" fixed="right">
         <template #default="{ row }">
-          <ElButton size="small" link type="primary" :disabled="row.directory" @click="edit(row)">修改</ElButton>
-          <ElButton size="small" link type="primary" @click="goCreate">新增</ElButton>
-          <ElButton size="small" link type="danger" :disabled="row.directory" @click="removeView(row)">删除</ElButton>
+          <UiButton size="small" link type="primary" :disabled="row.directory" @click="edit(row)">修改</UiButton>
+          <UiButton size="small" link type="primary" @click="goCreate">新增</UiButton>
+          <UiButton size="small" link type="danger" :disabled="row.directory" @click="removeView(row)">删除</UiButton>
         </template>
-      </ElTableColumn>
-    </ElTable>
+      </UiTableColumn>
+    </UiTable>
   </section>
 
-  <ElDialog :model-value="editing !== undefined" :title="`修改视图 · ${editing?.name ?? ''}`" width="min(520px, 94vw)"
+  <UiDialog :model-value="editing !== undefined" :title="`修改视图 · ${editing?.name ?? ''}`" width="min(520px, 94vw)"
     append-to-body :close-on-click-modal="false" @update:model-value="(value: boolean) => { if (!value) editing = undefined }">
-    <ElForm label-position="top">
-      <ElFormItem label="视图名称" required>
-        <ElInput v-model="form.name" maxlength="120" />
-      </ElFormItem>
-      <ElFormItem label="图标">
-        <ElAutocomplete
+    <UiForm label-position="top">
+      <UiFormItem label="视图名称" required>
+        <UiInput v-model="form.name" maxlength="120" />
+      </UiFormItem>
+      <UiFormItem label="图标">
+        <UiAutocomplete
           v-model="form.icon"
           :fetch-suggestions="suggestIcons"
           placeholder="输入图标名称，如 ep:grid"
@@ -265,36 +260,36 @@ function authorizePermissions(role: RoleRef) {
         >
           <template #default="{ item }">
             <div class="flex items-center gap-2">
-              <ElIcon><component :is="item.icon" /></ElIcon>
+              <UiIcon><component :is="item.icon" /></UiIcon>
               <span>{{ item.value }}</span>
             </div>
           </template>
-        </ElAutocomplete>
-      </ElFormItem>
-      <ElFormItem label="排序">
-        <ElInputNumber v-model="form.sort" :step="1" />
-      </ElFormItem>
-      <ElFormItem label="权限标识">
-        <ElInput v-model="form.permission" />
-      </ElFormItem>
-      <ElFormItem label="导航栏显示">
-        <ElSwitch v-model="form.visible" />
-      </ElFormItem>
-    </ElForm>
+        </UiAutocomplete>
+      </UiFormItem>
+      <UiFormItem label="排序">
+        <UiInputNumber v-model="form.sort" :step="1" />
+      </UiFormItem>
+      <UiFormItem label="权限标识">
+        <UiInput v-model="form.permission" />
+      </UiFormItem>
+      <UiFormItem label="导航栏显示">
+        <UiSwitch v-model="form.visible" />
+      </UiFormItem>
+    </UiForm>
     <template #footer>
-      <ElButton @click="editing = undefined">取消</ElButton>
-      <ElButton type="primary" :loading="saving" @click="saveEdit">保存</ElButton>
+      <UiButton @click="editing = undefined">取消</UiButton>
+      <UiButton type="primary" :loading="saving" @click="saveEdit">保存</UiButton>
     </template>
-  </ElDialog>
+  </UiDialog>
 
-  <ElDialog v-model="rolesOpen" title="角色授权" width="min(420px, 94vw)" append-to-body>
+  <UiDialog v-model="rolesOpen" title="角色授权" width="min(420px, 94vw)" append-to-body>
     <div v-if="!roles.length" class="text-sm text-gray-500">暂无可用角色</div>
     <div v-for="role in roles" :key="role.code" class="flex items-center justify-between py-2">
       <span>{{ role.name }}（{{ role.code }}）</span>
       <span class="flex gap-2">
-        <ElButton type="primary" link @click="authorize(role)">视图权限</ElButton>
-        <ElButton type="primary" link @click="authorizePermissions(role)">权限码</ElButton>
+        <UiButton type="primary" link @click="authorize(role)">视图权限</UiButton>
+        <UiButton type="primary" link @click="authorizePermissions(role)">权限码</UiButton>
       </span>
     </div>
-  </ElDialog>
+  </UiDialog>
 </template>

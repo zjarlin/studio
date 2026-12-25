@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiInput, UiInputNumber, UiSelect, UiOption, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * SSH 主机元数据编辑。
  *
@@ -11,16 +13,11 @@
 import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService, type SshDevice, type SshHost } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
-
 defineOptions({ name: 'MemorySshEditorDialog' })
-
 const props = defineProps<{ modelValue: boolean; hostId: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const alias = ref('')
 const hostname = ref('')
 const user = ref('')
@@ -36,9 +33,7 @@ const hosts = ref<SshHost[]>([])
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-
 const title = computed(() => props.hostId === '' ? '添加 SSH 主机' : '编辑 SSH 主机')
-
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -70,11 +65,9 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (open) void load()
 }, { immediate: true })
-
 async function submit(): Promise<void> {
   error.value = ''
   busy.value = true
@@ -103,7 +96,6 @@ async function submit(): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -113,27 +105,27 @@ async function submit(): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex flex-col gap-3">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
       <div class="flex gap-3">
-        <el-input v-model="alias" placeholder="Alias（字母/数字/点/下划线/连字符）" />
-        <el-input v-model="hostname" placeholder="主机地址" />
+        <UiInput v-model="alias" placeholder="Alias（字母/数字/点/下划线/连字符）" />
+        <UiInput v-model="hostname" placeholder="主机地址" />
       </div>
       <div class="flex gap-3">
-        <el-input v-model="user" placeholder="用户" />
-        <el-input-number v-model="port" :min="1" :max="65535" controls-position="right" class="!w-160px" />
+        <UiInput v-model="user" placeholder="用户" />
+        <UiInputNumber v-model="port" :min="1" :max="65535" controls-position="right" class="!w-160px" />
       </div>
-      <el-input v-model="identityFile" placeholder="身份文件（~/.ssh 下的文件名，缺省 default）" />
+      <UiInput v-model="identityFile" placeholder="身份文件（~/.ssh 下的文件名，缺省 default）" />
       <div class="flex gap-3">
-        <el-input v-model="proxyJump" placeholder="ProxyJump" />
-        <el-input v-model="proxyCommand" placeholder="ProxyCommand" />
+        <UiInput v-model="proxyJump" placeholder="ProxyJump" />
+        <UiInput v-model="proxyCommand" placeholder="ProxyCommand" />
       </div>
-      <el-select v-if="devices.length" v-model="deviceId" placeholder="配对设备" class="w-full">
-        <el-option v-for="item in devices" :key="item.id" :label="`${item.label} · ${item.status}`" :value="item.id" />
-      </el-select>
+      <UiSelect v-if="devices.length" v-model="deviceId" placeholder="配对设备" class="w-full">
+        <UiOption v-for="item in devices" :key="item.id" :label="`${item.label} · ${item.status}`" :value="item.id" />
+      </UiSelect>
       <!-- 设备通道缺失时下拉为空：字段在前、原因在后 —— 先看到「该填什么」，
            再看到「为什么没有现成选项」，顺序反过来会像「先报错再让人填」。 -->
-      <el-input v-model="deviceId" placeholder="配对设备 ID（UUID，必填）" />
-      <el-alert
+      <UiInput v-model="deviceId" placeholder="配对设备 ID（UUID，必填）" />
+      <UiAlert
         v-if="devicesError"
         :title="devicesError"
         type="warning"
@@ -144,8 +136,8 @@ async function submit(): Promise<void> {
       </div>
     </div>
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="busy" @click="submit">保存</el-button>
+      <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
+      <UiButton type="primary" :loading="busy" @click="submit">保存</UiButton>
     </template>
   </Dialog>
 </template>

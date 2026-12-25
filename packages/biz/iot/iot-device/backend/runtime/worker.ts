@@ -3,7 +3,7 @@
  * 重复写库、重复向设备下发指令。待命实例会重试接班，仍可用进程本地的会话提供试读。
  */
 import type { Db } from '@zjarlin/tgm-ext/backend'
-import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import { ClientRuntime, type DeviceClient } from '@zjarlin/device-client-ts/backend'
 import { createIec104DeviceClient } from '@zjarlin/iec104-ts/backend'
 import { createMqttDeviceClient } from '@zjarlin/mqtt-ts/backend'
 import { createOpcUaDeviceClient } from '@zjarlin/opcua-ts/backend'
@@ -21,7 +21,8 @@ import { DEFAULT_LEADER_RETRY_MILLIS, LeaderLoop } from './leader.ts'
 import { OperationWorker } from './operation-worker.ts'
 import type { OperationExecutor } from '../service/operation-execution-service.ts'
 import type { EventTypeBrowser } from '../service/event-type-browse-service.ts'
-import { PlcRuntime } from './plc-runtime.ts'
+import { pointToPlcTag } from './address-converter.ts'
+import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 import { startPushIngestion } from './push-ingestion-runtime.ts'
 import { RuntimeTelemetryStore } from './telemetry-store.ts'
 import {
@@ -115,7 +116,7 @@ export interface WorkerHandle {
  *
  * ## 会话与清理为什么**先于**选主就绪
  *
- * `PlcRuntime` / `DeviceClientRuntime` 是纯本地资源（一个 plc4x 实例、一张会话表），
+ * `ClientRuntime` 是纯本地资源（一个 plc4x 实例、一张会话表），
  * 打开它们不会碰数据库、不会轮询设备。所以它们先起：从实例也可能随时接到「立即
  * 读取设备」的请求（`/read` 经 `DEVICE_PREVIEW` 走同一批会话），若等到当选才起，
  * 上线初期的试读就只能退化成读快照。
@@ -135,8 +136,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
   const store = new RuntimeTelemetryStore(db)
   const retryIntervalMillis = options.collectionRetryDelayMillis ?? DEFAULT_LEADER_RETRY_MILLIS
 
-  let plc: PlcRuntime | undefined
-  let devices: DeviceClientRuntime | undefined
+  let runtime: ClientRuntime | undefined
   let leader: LeaderLoop<number> | undefined
   let push: Awaited<ReturnType<typeof startPushIngestion>> | undefined
   let retention: ReturnType<typeof startRetention> | undefined
@@ -144,27 +144,31 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
   let runtimeDriverTimer: ReturnType<typeof setInterval> | undefined
   let refreshingDrivers = false
   try {
-    const activePlc = plc = await PlcRuntime.open({
-      timeoutMs: options.plcTimeoutMs,
+    const activeRuntime = runtime = await ClientRuntime.open({
+      addresses: {
+        tagOf: (connection, address, direction) => addressTagOf(activeRuntime, connection, address, direction),
+      },
+      clients: createSubscriptionClients(options.certificateStore),
+      plcTimeoutMillis: options.plcTimeoutMs,
       runtimeDrivers: options.runtimeDrivers,
     })
-    runtimeDriverTimer = startRuntimeDriverRefresh(activePlc, options, logger, () => refreshingDrivers, (value) => {
+    runtimeDriverTimer = startRuntimeDriverRefresh(activeRuntime, options, logger, () => refreshingDrivers, (value) => {
       refreshingDrivers = value
     })
-    const activeDevices = devices = createDeviceClientRuntime(options.certificateStore)
+    const activeDevices = activeRuntime.devices
     // 计算点位：定义表 + 状态表的读写都在这两个组件里，与采集视图共用同一个 `Db`。
     // 内嵌形态下 REST 用的 `ComputedPointService` 由容器给出，这里是独立进程形态，
     // 直接按同一个 `views` 现造一份——两个实例操作的是同一批行，语义一致。
     const computed = new ComputedPointService(views, new ComputedPointRepository(db))
-    const activeCollection = collection = new CollectionWorker(views, store, activePlc, activeDevices, {
+    const activeCollection = collection = new CollectionWorker(views, store, activeRuntime, {
       tickIntervalMs: options.collectionTickMs,
       computed,
     })
-    const operations = new OperationWorker(views, store, activePlc, activeDevices, {
+    const operations = new OperationWorker(views, store, activeRuntime, {
       batchSize: options.operationBatch,
       pollIntervalMs: options.operationPollMs,
     })
-    const preview = new DevicePreviewService(activePlc, activeDevices)
+    const preview = new DevicePreviewService(activeRuntime)
 
     const sweepInterval = options.retentionSweepIntervalMillis === undefined
       ? DEFAULT_RETENTION_SWEEP_INTERVAL_MILLIS
@@ -258,7 +262,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
         browse: async (connection, browseOptions) =>
           await activeDevices.browseEventTypes(connection, browseOptions),
       },
-      probe: (uri: string) => activePlc.probe(uri),
+      probe: (uri: string) => activeRuntime.probe(uri),
       dispose() {
         disposal ??= (async () => {
           if (runtimeDriverTimer !== undefined) clearInterval(runtimeDriverTimer)
@@ -269,8 +273,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
           await push?.dispose()
           await retention?.dispose()
           await activeCollection.dispose()
-          await activeDevices.dispose()
-          await activePlc.dispose()
+          await activeRuntime.dispose()
         })()
         return disposal
       },
@@ -285,8 +288,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     await collection?.dispose()
     await push?.dispose()
     await retention?.dispose()
-    await devices?.dispose()
-    await plc?.dispose()
+    await runtime?.dispose()
     throw error
   }
 }
@@ -302,7 +304,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
  * 可工作的驱动继续采集，同时把失败原因写进日志，等下一轮或人工修复。
  */
 function startRuntimeDriverRefresh(
-  plc: PlcRuntime,
+  runtime: ClientRuntime,
   options: StartWorkerOptions,
   logger: NonNullable<WorkerOptions['logger']>,
   isRefreshing: () => boolean,
@@ -316,7 +318,7 @@ function startRuntimeDriverRefresh(
     setRefreshing(true)
     try {
       const sources: readonly RuntimeDriverSource[] = await loader()
-      const result = await plc.syncRuntimeDrivers(sources)
+      const result = await runtime.syncRuntimeDrivers(sources)
       if (result.added.length > 0 || result.replaced.length > 0 || result.removed.length > 0) {
         logger.info('运行期驱动已同步', {
           added: result.added,
@@ -338,13 +340,38 @@ function startRuntimeDriverRefresh(
   }, interval)
 }
 
+/**
+ * 一问一答协议的点位地址 → `PlcTag`：平台地址语法（`holding:2`、`DB1.DBW0`）到
+ * 驱动地址的换算，按当前生效的协议表（含运行期源码驱动）解析。
+ */
+function addressTagOf(
+  runtime: ClientRuntime,
+  connection: { readonly driverId: string; readonly protocolCode: string },
+  address: string,
+  direction: 'read' | 'write',
+): ReturnType<typeof pointToPlcTag> {
+  const protocol = resolvePlcDriver(
+    connection.driverId,
+    connection.protocolCode,
+    undefined,
+    runtime.protocols(),
+  ).protocol
+  return pointToPlcTag(
+    direction === 'write'
+      ? { key: 'point', writeAddress: address }
+      : { key: 'point', readAddress: address },
+    protocol,
+    direction,
+  )
+}
+
 /** MQTT 与 OPC UA 客户端随 worker 创建，凭证存储只交给 OPC UA。 */
-export function createDeviceClientRuntime(certificateStore?: OpcUaCertificateStore): DeviceClientRuntime {
-  return new DeviceClientRuntime([
+function createSubscriptionClients(certificateStore?: OpcUaCertificateStore): readonly DeviceClient[] {
+  return [
     createMqttDeviceClient(),
     createOpcUaDeviceClient(certificateStore),
     createIec104DeviceClient(),
-  ])
+  ]
 }
 
 function errorMessage(error: unknown): string {

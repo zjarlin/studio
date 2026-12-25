@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { UiInput } from '@zjarlin/ui-overlay'
 import { computed, ref, unref, watch } from 'vue'
-import { ElInput } from 'element-plus'
 import type { ZxcvbnResult } from '@zxcvbn-ts/core'
 import { ZxcvbnFactory } from '@zxcvbn-ts/core'
 import { Icon } from '@zjarlin/ui-icon/icon'
@@ -62,11 +62,11 @@ const getIconName = computed(() => (unref(textType) === 'password' ? 'ep:hide' :
 
 <template>
   <div :class="prefixCls">
-    <ElInput v-model="valueRef" :type="textType" v-bind="$attrs">
+    <UiInput v-model="valueRef" :type="textType" v-bind="$attrs">
       <template #suffix>
         <Icon :icon="getIconName" class="el-input__icon cursor-pointer" @click="changeTextType" />
       </template>
-    </ElInput>
+    </UiInput>
     <div
       v-if="strength"
       :class="`${prefixCls}__bar`"

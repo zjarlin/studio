@@ -5,19 +5,20 @@
 <template>
   <details class="orphans">
     <summary>{{ t('iotAssembly.orphanPoints', { count: points.length }) }}</summary>
-    <el-table :data="points" border size="small">
-      <el-table-column prop="key" :label="t('iotAssembly.originalKey')" />
-      <el-table-column :label="t('iotAssembly.operation')" width="110">
+    <UiTable :data="points" border size="small">
+      <UiTableColumn prop="key" :label="t('iotAssembly.originalKey')" />
+      <UiTableColumn :label="t('iotAssembly.operation')" width="110">
         <template #default="{ row }">
-          <el-button link type="danger" @click="emit('remove', row)">
+          <UiButton link type="danger" @click="emit('remove', row)">
             {{ t('iotAssembly.removeBinding') }}
-          </el-button>
+          </UiButton>
         </template>
-      </el-table-column>
-    </el-table>
+      </UiTableColumn>
+    </UiTable>
   </details>
 </template>
 <script setup lang="ts">
+import { UiTable, UiTableColumn, UiButton } from '@zjarlin/ui-overlay'
 import { useI18n } from 'vue-i18n'
 import type { PropertyConfiguration } from '../shared/types'
 defineProps<{ points: PropertyConfiguration[] }>()

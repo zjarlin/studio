@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { UiTooltip, UiCollapseTransition, UiDescriptions, UiDescriptionsItem } from '@zjarlin/ui-overlay'
 import { computed, ref, unref, useAttrs, useSlots, type PropType } from 'vue'
 import dayjs from 'dayjs'
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
@@ -79,17 +80,17 @@ const toggleClick = () => {
       <div :class="[`${prefixCls}-header__title`, 'relative font-18px font-bold ml-10px']">
         <div class="flex items-center">
           {{ title }}
-          <ElTooltip v-if="message" :content="message" placement="right">
+          <UiTooltip v-if="message" :content="message" placement="right">
             <Icon class="ml-5px" icon="ep:warning" />
-          </ElTooltip>
+          </UiTooltip>
         </div>
       </div>
       <Icon v-if="collapse" :icon="show ? 'ep:arrow-down' : 'ep:arrow-up'" />
     </div>
 
-    <ElCollapseTransition>
+    <UiCollapseTransition>
       <div v-show="show" :class="[`${prefixCls}-content`, 'p-10px']">
-        <ElDescriptions
+        <UiDescriptions
           :column="props.columns"
           :direction="mobile ? 'vertical' : 'horizontal'"
           border
@@ -98,7 +99,7 @@ const toggleClick = () => {
           <template v-if="slots['extra']" #extra>
             <slot name="extra"></slot>
           </template>
-          <ElDescriptionsItem
+          <UiDescriptionsItem
             v-for="item in schema"
             :key="item.field"
             min-width="80"
@@ -129,10 +130,10 @@ const toggleClick = () => {
                 }}
               </slot>
             </template>
-          </ElDescriptionsItem>
-        </ElDescriptions>
+          </UiDescriptionsItem>
+        </UiDescriptions>
       </div>
-    </ElCollapseTransition>
+    </UiCollapseTransition>
   </div>
 </template>
 

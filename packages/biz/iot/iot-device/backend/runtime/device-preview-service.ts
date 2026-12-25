@@ -12,16 +12,15 @@ import type {
   PropertySample,
 } from '../../shared/assembly.ts'
 import type { DevicePreview } from '../service/telemetry-query-service.ts'
-import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import { ClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { readingToSample } from './sample-conversion.ts'
-import { PlcRuntime } from './plc-runtime.ts'
-import { sampleOf } from './sample-conversion.ts'
 
 export class DevicePreviewService implements DevicePreview {
-  constructor(
-    private readonly plc: PlcRuntime,
-    private readonly devices: DeviceClientRuntime,
-  ) {}
+  constructor(private readonly runtime: ClientRuntime) {}
+
+  private get devices() {
+    return this.runtime.devices
+  }
 
   /**
    * 按连接到运行时会话做一次同步试读；结果严格按入参 points 顺序返回。
@@ -57,29 +56,18 @@ export class DevicePreviewService implements DevicePreview {
     return points.map((point) => byPoint.get(point) ?? failure(point, '点位未参与试读'))
   }
 
-  /** 一条连接内的真读：订阅型协议走 DeviceClientRuntime，寄存器型走 plc4x-ts。 */
+  /** 一条连接内的真读：所有协议都走同一张 `DeviceClientRuntime` 会话表。 */
   private async readConnection(
     connection: ConnectionConfiguration,
     points: readonly PropertyConfiguration[],
   ): Promise<readonly PropertySample[]> {
-    if (this.devices.supports(connection)) {
-      const addresses = points.map((point) => point.readAddress ?? '')
-      const readings = await this.devices.readMany(connection, addresses)
-      return points.map((point, index) => {
-        const reading = readings[index]
-        if (reading === undefined) return failure(point, '订阅型设备未返回该点位报文')
-        return readingToSample(point, reading)
-      })
-    }
-    const tags = points.map((point) => this.plc.tagOf(point, connection, 'read'))
-    const session = await this.plc.ensure(connection, tags)
-    // 与采集 worker 同一条批量读路径：保序返回，点位缺失时补失败样本。
-    const readings = await session.readMany(tags.map((tag) => tag.id))
+    const addresses = points.map((point) => point.readAddress ?? '')
+    const readings = await this.devices.readMany(connection, addresses)
     return points.map((point, index) => {
       const reading = readings[index]
       return reading === undefined
-        ? failure(point, 'PLC 批量读未返回该点位')
-        : sampleOf(point, reading)
+        ? failure(point, '设备未返回该点位报文')
+        : readingToSample(point, reading)
     })
   }
 }

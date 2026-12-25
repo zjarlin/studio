@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
-import { Expand, Fold } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon, UiBreadcrumb, UiBreadcrumbItem } from '@zjarlin/ui-overlay'
 import { NavigationMenu, type NavigationItem } from '@zjarlin/navigation/menu'
 import type { MenuMode } from './menuMode.ts'
 import type { HeaderHome } from './types.ts'
+import { computed } from 'vue'
 
 /**
  * 顶栏骨架：菜单形态、折叠按钮、面包屑和右侧动作槽。
@@ -23,7 +24,7 @@ const props = withDefaults(defineProps<{
   pageTitle: string
   navigationLabel: string
   toggleLabel: string
-  iconFor: (name?: string) => Component | undefined
+  iconFor: (name?: string) => string | undefined
   menuId?: string
 }>(), {
   menuMode: 'side',
@@ -54,27 +55,27 @@ const isTopMenu = computed(() => props.menuMode === 'top' && !props.isMobile)
             @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"
           >
             <template #icon="{ item }">
-              <ElIcon :size="16">
-                <component :is="props.iconFor(item.icon)" />
-              </ElIcon>
+              <UiIcon :size="16">
+                <Icon :icon="props.iconFor(item.icon)" />
+              </UiIcon>
             </template>
           </NavigationMenu>
         </nav>
       </template>
       <button v-else type="button" class="icon-button" :aria-label="props.toggleLabel" @click="emit('toggleMenu')">
-        <ElIcon>
-          <Expand v-if="props.collapsed" />
-          <Fold v-else />
-        </ElIcon>
+        <UiIcon>
+          <Icon name="ep:expand" v-if="props.collapsed" />
+          <Icon name="ep:fold" v-else />
+        </UiIcon>
       </button>
-      <ElBreadcrumb v-if="props.showBreadcrumb && !isTopMenu" separator="/" class="app-breadcrumb">
-        <ElBreadcrumbItem :to="{ path: props.home.path }">
-          <ElIcon v-if="props.home.icon" class="breadcrumb-icon">
-            <component :is="props.iconFor(props.home.icon)" />
-          </ElIcon>{{ props.home.title }}
-        </ElBreadcrumbItem>
-        <ElBreadcrumbItem v-if="props.routePath !== props.home.path">{{ props.pageTitle }}</ElBreadcrumbItem>
-      </ElBreadcrumb>
+      <UiBreadcrumb v-if="props.showBreadcrumb && !isTopMenu" separator="/" class="app-breadcrumb">
+        <UiBreadcrumbItem :to="{ path: props.home.path }">
+          <UiIcon v-if="props.home.icon" class="breadcrumb-icon">
+            <Icon :icon="props.iconFor(props.home.icon)" />
+          </UiIcon>{{ props.home.title }}
+        </UiBreadcrumbItem>
+        <UiBreadcrumbItem v-if="props.routePath !== props.home.path">{{ props.pageTitle }}</UiBreadcrumbItem>
+      </UiBreadcrumb>
     </div>
     <div class="header-actions">
       <slot name="actions" />

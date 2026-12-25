@@ -19,7 +19,7 @@ import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { accountState } from '@zjarlin/system-auth/account'
 import { CropperAvatar } from '@zjarlin/ui-uploader/cropper'
 import { useUpload, type UploadResponse } from '@zjarlin/ui-uploader/useUpload'
-import type { UploadRequestOptions } from 'element-plus/es/components/upload/src/upload'
+import type { UploadRequestOptions } from '@zjarlin/ui-overlay'
 import { resolveApiFileUrl } from '@zjarlin/system-file-ui/shared'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const profile = useService(UserProfileService)

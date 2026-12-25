@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDialog, UiButton, UiTable, UiTableColumn } from '@zjarlin/ui-overlay'
 import { computed, ref, watch } from 'vue'
 import { openApiBaseUrl, openApiOperations, parseOpenApiDocument } from '../openapi.mjs'
 
@@ -61,7 +62,7 @@ function commit() {
 </script>
 
 <template>
-  <ElDialog
+  <UiDialog
     :model-value="modelValue"
     title="导入 OpenAPI"
     width="min(860px, 96vw)"
@@ -78,7 +79,7 @@ function commit() {
           hidden
           @change="chooseFile"
         />
-        <ElButton size="small" :disabled="busy" @click="fileInput?.click()">选择 JSON 文件</ElButton>
+        <UiButton size="small" :disabled="busy" @click="fileInput?.click()">选择 JSON 文件</UiButton>
       </label>
       <label class="openapi-import__field">
         服务地址（可覆盖文档里的 servers）
@@ -93,19 +94,19 @@ function commit() {
         <span>将导入 {{ preview.length }} 个接口</span>
         <span v-if="conflicts.length">同名标识会改成新名字：{{ conflicts.join('、') }}</span>
       </div>
-      <ElTable v-if="preview.length" :data="preview" size="small" max-height="260">
-        <ElTableColumn prop="method" label="方法" width="80" />
-        <ElTableColumn prop="code" label="标识" min-width="140" />
-        <ElTableColumn prop="url" label="URL" min-width="260" show-overflow-tooltip />
-      </ElTable>
+      <UiTable v-if="preview.length" :data="preview" size="small" max-height="260">
+        <UiTableColumn prop="method" label="方法" width="80" />
+        <UiTableColumn prop="code" label="标识" min-width="140" />
+        <UiTableColumn prop="url" label="URL" min-width="260" show-overflow-tooltip />
+      </UiTable>
     </div>
     <template #footer>
-      <ElButton @click="emit('update:modelValue', false)">取消</ElButton>
-      <ElButton type="primary" :disabled="busy || !preview.length || Boolean(error)" @click="commit">
+      <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
+      <UiButton type="primary" :disabled="busy || !preview.length || Boolean(error)" @click="commit">
         {{ busy ? '导入中…' : `导入 ${preview.length} 个接口` }}
-      </ElButton>
+      </UiButton>
     </template>
-  </ElDialog>
+  </UiDialog>
 </template>
 
 <style scoped>

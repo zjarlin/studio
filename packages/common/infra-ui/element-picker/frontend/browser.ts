@@ -1,3 +1,4 @@
+import { UiButton } from '@zjarlin/ui-overlay'
 // 浏览器端拾取器：像 Chrome 的「检查元素」一样，用鼠标点一下就知道这块 DOM 写在哪。
 //
 // 只在需要时创建（`createSourcePicker()`），关掉后不残留监听。
@@ -61,7 +62,7 @@ export interface PickedDetail {
     /**
      * 标记所属的标签名（`div`/`button`…），仅当它不是被拾取的元素时给出。
      *
-     * 模板标记只写在原生元素上，组件标签（`<ElButton>`）拿不到自己的行列，
+     * 模板标记只写在原生元素上，组件标签（`<UiButton>`）拿不到自己的行列，
      * 只能借用最近的祖先；不说明这一点，提示条就会把祖先的行列冒充成组件的。
      */
     markerTag: string | null

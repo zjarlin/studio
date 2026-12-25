@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiCard, UiDescriptions, UiDescriptionsItem } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { service } from '../../kernel/registry'
 import type { Session } from './index'
@@ -21,18 +22,18 @@ const roleLabel = computed(() => {
 
 <template>
   <div class="p-6">
-    <ElCard shadow="never" class="max-w-2xl">
+    <UiCard shadow="never" class="max-w-2xl">
       <template #header>
         <span class="text-base font-semibold">个人中心</span>
       </template>
-      <ElDescriptions :column="1" border>
-        <ElDescriptionsItem label="账号">{{ principal?.user ?? '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="当前租户">{{ principal?.tenant ?? '-' }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="角色">{{ roleLabel }}</ElDescriptionsItem>
-        <ElDescriptionsItem label="登录状态">
+      <UiDescriptions :column="1" border>
+        <UiDescriptionsItem label="账号">{{ principal?.user ?? '-' }}</UiDescriptionsItem>
+        <UiDescriptionsItem label="当前租户">{{ principal?.tenant ?? '-' }}</UiDescriptionsItem>
+        <UiDescriptionsItem label="角色">{{ roleLabel }}</UiDescriptionsItem>
+        <UiDescriptionsItem label="登录状态">
           {{ principal?.anonymous === true ? '未登录（免登录访问）' : '已登录' }}
-        </ElDescriptionsItem>
-      </ElDescriptions>
-    </ElCard>
+        </UiDescriptionsItem>
+      </UiDescriptions>
+    </UiCard>
   </div>
 </template>

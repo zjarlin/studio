@@ -1,95 +1,77 @@
-<template>
-    <!-- 墨-抽屉 -->
-    <el-drawer v-model="drawerVisible" :title="title" :direction="direction" :with-header="isHeader" :size="size"
-        :close-on-click-modal="closeOnClickModal" :show-close="false" @close="handleClose">
+<script setup lang="ts">
+import UiButton from '../ui-button/UiButton.vue'
+import UiDrawer from '../ui-drawer/UiDrawer.vue'
 
-        <!-- 头部插槽 -->
-        <template #header="{ close }">
-            <h4>{{ title }}</h4>
-            <el-button :icon="CloseBold" circle link @click="close"></el-button>
-        </template>
+defineOptions({ name: 'Drawer', inheritAttrs: false })
 
-        <slot></slot>
-
-        <template #footer>
-            <slot v-if="$slots.footer" name="footer">
-                <el-button @click="handleCancel">取消</el-button>
-                <el-button type="primary" @click="handleConfirm">确定</el-button>
-            </slot>
-        </template>
-
-    </el-drawer>
-</template>
-
-<!-- 墨！满堂兮美人、忽独与余兮目成 -->
-
-<script setup lang='ts'>
-import { CloseBold } from '@element-plus/icons-vue'
-import { computed } from 'vue'
-
-defineOptions({ name: 'Drawer' })
-
-
-const props = defineProps({
-    modelValue: Boolean,
-    title: {
-        type: String,
-        default: '默认标题'
-    },
-    size: {
-        type: [String, Number],
-        default: '25%'
-    },
-    closeOnClickModal: {
-        type: Boolean,
-        default: true
-    },
-    direction: {
-        type: String,
-        default: 'rtl',
-        validator: (value: string) => {
-            return ['ltr', 'rtl', 'ttb', 'btt'].includes(value)
-        }
-    },
-    isHeader: {
-        type: Boolean,
-        default: true
-    }
-
-    // 其他可配置属性...
+const props = withDefaults(defineProps<{
+  modelValue?: boolean
+  title?: string
+  size?: string | number
+  closeOnClickModal?: boolean
+  direction?: 'ltr' | 'rtl' | 'ttb' | 'btt'
+  isHeader?: boolean
+}>(), {
+  modelValue: false,
+  title: '默认标题',
+  size: '25%',
+  closeOnClickModal: true,
+  direction: 'rtl',
+  isHeader: true,
 })
 
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  close: []
+  confirm: []
+  cancel: []
+}>()
 
-const emit = defineEmits(['update:modelValue', 'close', 'confirm', 'cancel'])
+function setVisible(visible: boolean) {
+  emit('update:modelValue', visible)
+}
 
-const drawerVisible = computed(() => {
-    return props.modelValue
-});
+function close() {
+  setVisible(false)
+  emit('close')
+}
 
-// 处理关闭事件
-const handleClose = () => {
-    emit('update:modelValue', false);
-    emit('close');
-};
+function confirm() {
+  emit('confirm')
+  close()
+}
 
-// 确认操作
-const handleConfirm = () => {
-    console.log('我是默认确认操作事件');
-    emit('confirm');
-    handleClose();
-};
-
-// 取消操作
-const handleCancel = () => {
-    console.log('我是默认取消操作事件');
-    emit('cancel');
-    handleClose();
-};
-
-
+function cancel() {
+  emit('cancel')
+  close()
+}
 </script>
 
-<style scoped lang="scss">
+<template>
+  <UiDrawer
+    v-bind="$attrs"
+    :model-value="props.modelValue"
+    :title="props.title"
+    :direction="props.direction"
+    :with-header="props.isHeader"
+    :size="props.size"
+    :close-on-click-modal="props.closeOnClickModal"
+    :show-close="false"
+    @update:model-value="setVisible"
+    @close="emit('close')"
+  >
+    <template #header="{ close: closeDrawer }">
+      <h4>{{ props.title }}</h4>
+      <UiButton circle link aria-label="关闭" @click="closeDrawer">×</UiButton>
+    </template>
 
+    <slot />
 
-</style>
+    <template #footer>
+      <slot name="footer">
+        <UiButton @click="cancel">取消</UiButton>
+        <UiButton type="primary" @click="confirm">确定</UiButton>
+      </slot>
+    </template>
+  </UiDrawer>
+</template>

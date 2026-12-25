@@ -1,10 +1,7 @@
+import { REQUEST_METHODS } from './model.mjs'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed, reactive, ref, watch } from "vue";
 import {
-  ElMessage,
-  ElMessageBox,
-  type FormInstance,
-  type FormRules,
-} from "element-plus";
 import {
   REQUEST_METHODS,
   RequestConfigError,
@@ -22,13 +19,11 @@ import {
   type RequestResult,
 } from "./model.mjs";
 import type { RequestConfigurationOptions, StorageLike } from "./ports.ts";
-
 export function errorKey(error: unknown): string {
   return error instanceof RequestConfigError
     ? error.key
     : "axiosConfig.errors.operationFailed";
 }
-
 /**
  * 请求配置面板的状态与交互。宿主注入请求客户端、翻译函数与存储键，
  * 组件自身不引用任何应用壳路径，因此可被多个管理端复用。
@@ -43,13 +38,11 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
   const storage: StorageLike = options.storage;
   const state = ref<RequestConfigState>(createSeedState());
   const storageError = ref<string | null>(null);
-
   try {
     state.value = readState(storage, options.storageKey);
   } catch (error) {
     storageError.value = errorKey(error);
   }
-
   function commit(next: RequestConfigState) {
     try {
       writeState(storage, options.storageKey, next);
@@ -60,7 +53,6 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
     state.value = next;
     storageError.value = null;
   }
-
   const formRef = ref<FormInstance>();
   const form = reactive<RequestConfigInput>(createConfigInput());
   const editingId = ref<string | null>(null);
@@ -100,14 +92,12 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
     PUT: (requestOptions) => options.request.put(requestOptions),
     DELETE: (requestOptions) => options.request.delete(requestOptions),
   };
-
   watch(
     () => form.method,
     (method) => {
       if (method === "GET") form.bodyText = "";
     },
   );
-
   function resetResult() {
     Object.assign(result, {
       status: "",
@@ -116,14 +106,12 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
       error: "",
     });
   }
-
   function resetForm() {
     Object.assign(form, createConfigInput());
     editingId.value = null;
     formRef.value?.clearValidate();
     resetResult();
   }
-
   /** 用外部文档（图纸）里的配置回填表单；切换图元时由宿主调用或重建组件。 */
   function loadConfig(config: RequestConfigInput | null) {
     const next = config ?? createConfigInput();
@@ -143,7 +131,6 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
     formRef.value?.clearValidate();
     resetResult();
   }
-
   /** 快照成普通对象：避免把 Vue 响应式代理写进宿主文档。 */
   function snapshot(): RequestConfigInput {
     return {
@@ -155,7 +142,6 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
       bodyText: form.bodyText,
     };
   }
-
   function selectConfig(config: RequestConfig) {
     Object.assign(form, {
       name: config.name,
@@ -169,7 +155,6 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
     formRef.value?.clearValidate();
     resetResult();
   }
-
   async function save() {
     const valid = await formRef.value?.validate().catch(() => false);
     if (!valid || saving.value) return;
@@ -180,14 +165,13 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
       commit(next.state);
       editingId.value = next.id;
       options.onConfigSave?.(current);
-      ElMessage.success(t("axiosConfig.feedback.saved"));
+      useMessage().success(t("axiosConfig.feedback.saved"));
     } catch (error) {
-      ElMessage.error(t(errorKey(error)));
+      useMessage().error(t(errorKey(error)));
     } finally {
       saving.value = false;
     }
   }
-
   async function send() {
     const valid = await formRef.value?.validate().catch(() => false);
     if (!valid || sending.value) return;
@@ -223,15 +207,14 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
         durationMs: Math.round(performance.now() - started),
         error: message,
       });
-      if (error instanceof RequestConfigError) ElMessage.error(message);
+      if (error instanceof RequestConfigError) useMessage().error(message);
     } finally {
       sending.value = false;
     }
   }
-
   async function removeConfig(config: RequestConfig) {
     try {
-      await ElMessageBox.confirm(
+      await useMessageBox().confirm(
         t("axiosConfig.confirm.message"),
         t("axiosConfig.confirm.title"),
         {
@@ -246,14 +229,12 @@ export function useRequestConfiguration(options: RequestConfigurationOptions) {
     try {
       commit(deleteConfig(state.value, config.id));
       if (editingId.value === config.id) resetForm();
-      ElMessage.success(t("axiosConfig.feedback.deleted"));
+      useMessage().success(t("axiosConfig.feedback.deleted"));
     } catch (error) {
-      ElMessage.error(t(errorKey(error)));
+      useMessage().error(t(errorKey(error)));
     }
   }
-
   if (options.initialConfig) loadConfig(options.initialConfig);
-
   return {
     state,
     storageError,

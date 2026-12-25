@@ -23,13 +23,21 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
+    "@element-plus/icons-vue": "catalog:peer",
     "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
     "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/i18n": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@element-plus/icons-vue": {
       "optional": true
     }
   }

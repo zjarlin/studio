@@ -1,34 +1,29 @@
 <template>
-  <el-form ref="formRef" :model="password" :rules="rules" :label-width="200">
-    <el-form-item :label="t('profile.password.oldPassword')" prop="oldPassword">
+  <UiForm ref="formRef" :model="password" :rules="rules" :label-width="200">
+    <UiFormItem :label="t('profile.password.oldPassword')" prop="oldPassword">
       <InputPassword v-model="password.oldPassword" />
-    </el-form-item>
-    <el-form-item :label="t('profile.password.newPassword')" prop="newPassword">
+    </UiFormItem>
+    <UiFormItem :label="t('profile.password.newPassword')" prop="newPassword">
       <InputPassword v-model="password.newPassword" strength />
-    </el-form-item>
-    <el-form-item :label="t('profile.password.confirmPassword')" prop="confirmPassword">
+    </UiFormItem>
+    <UiFormItem :label="t('profile.password.confirmPassword')" prop="confirmPassword">
       <InputPassword v-model="password.confirmPassword" strength />
-    </el-form-item>
-    <el-form-item>
+    </UiFormItem>
+    <UiFormItem>
       <XButton :title="t('common.save')" type="primary" @click="submit(formRef)" />
       <XButton :title="t('common.reset')" type="danger" @click="reset(formRef)" />
-    </el-form-item>
-  </el-form>
+    </UiFormItem>
+  </UiForm>
 </template>
 <script lang="ts" setup>
-
-
+import { UiForm, UiFormItem, XButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { UserProfileService } from '@zjarlin/system-user-ui/shared'
-import type { FormInstance, FormRules } from 'element-plus'
-
 import InputPassword from '@zjarlin/ui-form-kit/input-password'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const profile = useService(UserProfileService)
-
 defineOptions({ name: 'ResetPwd' })
-
-
 const { t } = useI18n()
 const message = useMessage()
 const formRef = ref<FormInstance>()
@@ -37,7 +32,6 @@ const password = reactive({
   newPassword: '',
   confirmPassword: ''
 })
-
 // 表单校验
 const equalToPassword = (_rule, value, callback) => {
   if (password.newPassword !== value) {
@@ -46,7 +40,6 @@ const equalToPassword = (_rule, value, callback) => {
     callback()
   }
 }
-
 const rules = reactive<FormRules>({
   oldPassword: [
     { required: true, message: t('profile.password.oldPwdMsg'), trigger: 'blur' },
@@ -61,7 +54,6 @@ const rules = reactive<FormRules>({
     { required: true, validator: equalToPassword, trigger: 'blur' }
   ]
 })
-
 const submit = (formEl: FormInstance | undefined) => {
   if (!formEl) return
   formEl.validate(async (valid) => {
@@ -71,7 +63,6 @@ const submit = (formEl: FormInstance | undefined) => {
     }
   })
 }
-
 const reset = (formEl: FormInstance | undefined) => {
   if (!formEl) return
   formEl.resetFields()

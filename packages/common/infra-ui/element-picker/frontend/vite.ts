@@ -1,10 +1,11 @@
+import { UiButton } from '@zjarlin/ui-overlay'
 // 编译期注入：把「这段 DOM 写在哪个文件的第几行第几列」写进元素属性。
 //
 // 为什么不用 sourcemap 反查：sourcemap 只在 DevTools 里好用，生产站点上浏览器
 // 拿不到「元素 → 源码」的映射；而一个普通属性既能跨构建保留，又不受压缩与分块影响。
 //
 // 只标原生元素（tagType 0）：
-// - 组件标签（`<el-button>`、`<MyCard>`）不标，避免多根组件丢属性、避免属性透传到第三方 DOM；
+// - 组件标签（`<UiButton>`、`<MyCard>`）不标，避免多根组件丢属性、避免属性透传到第三方 DOM；
 // - 组件自身的位置由运行期的组件链回答（见 `location.ts` 的 `componentChain`）。
 import { readdirSync } from 'node:fs'
 import path from 'node:path'

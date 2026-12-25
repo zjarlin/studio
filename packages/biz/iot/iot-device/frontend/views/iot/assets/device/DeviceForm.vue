@@ -4,19 +4,19 @@
     <header v-if="!readonly" class="generated-form__header">
       <strong v-if="showTitle">基本信息</strong>
       <div class="generated-form__actions">
-        <el-button
+        <UiButton
           :disabled="!formReady"
           :loading="formLoading"
           type="primary"
           @click="submitForm"
-          >保存基本信息</el-button
+          >保存基本信息</UiButton
         >
-        <el-button :disabled="formLoading || !formReady" @click="resetForm"
-          >重置修改</el-button
+        <UiButton :disabled="formLoading || !formReady" @click="resetForm"
+          >重置修改</UiButton
         >
       </div>
     </header>
-    <el-form
+    <UiForm
       ref="formRef"
       v-loading="formLoading"
       :model="formData"
@@ -30,123 +30,123 @@
         >
           必填信息
         </h3>
-        <el-descriptions
+        <UiDescriptions
           class="workspace-form__summary"
           :column="summaryColumns"
           border
         >
-          <el-descriptions-item
+          <UiDescriptionsItem
             label="设备名称"
             label-class-name="workspace-form__label--required"
-            ><el-form-item prop="name"
-              ><el-input
+            ><UiFormItem prop="name"
+              ><UiInput
                 aria-label="设备名称"
                 v-model="formData.name"
-                placeholder="请输入设备名称" /></el-form-item
-          ></el-descriptions-item>
+                placeholder="请输入设备名称" /></UiFormItem
+          ></UiDescriptionsItem>
           <!-- 标识由名称派生、保存后不可改：标签不带必填星号，否则用户会去找一个
                     「我没填、也不让我填」的必填项。 -->
-          <el-descriptions-item label="设备唯一标识"
-            ><el-form-item prop="deviceKey"
-              ><el-input
+          <UiDescriptionsItem label="设备唯一标识"
+            ><UiFormItem prop="deviceKey"
+              ><UiInput
                 aria-label="设备唯一标识"
                 :model-value="formData.deviceKey"
                 readonly
-                placeholder="填写设备名称后自动生成，保存后不可修改" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item
+                placeholder="填写设备名称后自动生成，保存后不可修改" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem
             label="设备状态"
             label-class-name="workspace-form__label--required"
-            ><el-form-item prop="status"
-              ><el-select
+            ><UiFormItem prop="status"
+              ><UiSelect
                 aria-label="设备状态"
                 v-model="formData.status"
                 clearable
                 placeholder="请选择设备状态"
               >
-                <el-option
+                <UiOption
                   v-for="item in getIntDictOptions('common_status')"
                   :key="item.value"
                   :label="item.label"
                   :value="item.value"
-                /> </el-select></el-form-item
-          ></el-descriptions-item>
-        </el-descriptions>
+                /> </UiSelect></UiFormItem
+          ></UiDescriptionsItem>
+        </UiDescriptions>
         <h3
           class="workspace-form__section-title m-0 mt-5 mb-2 text-[14px] text-strong"
         >
           选填信息
         </h3>
-        <el-descriptions
+        <UiDescriptions
           class="workspace-form__summary"
           :column="summaryColumns"
           border
         >
-          <el-descriptions-item label="所属产品">{{
+          <UiDescriptionsItem label="所属产品">{{
             readSummary("product.name")
-          }}</el-descriptions-item>
-          <el-descriptions-item label="图片地址"
-            ><el-form-item prop="image">
+          }}</UiDescriptionsItem>
+          <UiDescriptionsItem label="图片地址"
+            ><UiFormItem prop="image">
               <UploadImg
                 v-model="formData.image"
                 width="96px"
                 height="96px"
-              /> </el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="所属行业"
-            ><el-form-item prop="industryType"
-              ><el-input
+              /> </UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="所属行业"
+            ><UiFormItem prop="industryType"
+              ><UiInput
                 v-model="formData.industryType"
-                placeholder="请输入所属行业" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="安装日期"
-            ><el-form-item prop="installDate"
-              ><el-date-picker
+                placeholder="请输入所属行业" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="安装日期"
+            ><UiFormItem prop="installDate"
+              ><UiDatePicker
                 v-model="formData.installDate"
                 class="!w-100%"
                 type="date"
                 value-format="YYYY-MM-DD"
-                placeholder="请选择安装日期" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="心跳保活时间（秒）"
-            ><el-form-item prop="keepaliveTime"
-              ><el-input-number
+                placeholder="请选择安装日期" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="心跳保活时间（秒）"
+            ><UiFormItem prop="keepaliveTime"
+              ><UiInputNumber
                 v-model="formData.keepaliveTime"
                 class="!w-100%"
-                controls-position="right" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="设备序列号"
-            ><el-form-item prop="serialNumber"
-              ><el-input
+                controls-position="right" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="设备序列号"
+            ><UiFormItem prop="serialNumber"
+              ><UiInput
                 v-model="formData.serialNumber"
-                placeholder="请输入设备序列号" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="视频地址"
-            ><el-form-item prop="videoUrl"
-              ><el-input
+                placeholder="请输入设备序列号" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="视频地址"
+            ><UiFormItem prop="videoUrl"
+              ><UiInput
                 v-model="formData.videoUrl"
-                placeholder="请输入视频地址" /></el-form-item
-          ></el-descriptions-item>
-          <el-descriptions-item label="设备分类"
-            ><el-form-item prop="categoryIds"
-              ><el-select
+                placeholder="请输入视频地址" /></UiFormItem
+          ></UiDescriptionsItem>
+          <UiDescriptionsItem label="设备分类"
+            ><UiFormItem prop="categoryIds"
+              ><UiSelect
                 v-model="formData.categoryIds"
                 clearable
                 filterable
                 multiple
                 placeholder="请选择设备分类"
               >
-                <el-option
+                <UiOption
                   v-for="item in categoriesOptions"
                   :key="item.id"
                   :label="relationOptionLabel(item)"
                   :value="item.id"
-                /> </el-select></el-form-item
-          ></el-descriptions-item>
-        </el-descriptions>
+                /> </UiSelect></UiFormItem
+          ></UiDescriptionsItem>
+        </UiDescriptions>
         <!-- 地图只在展开时挂载：高德脚本与 522px 高度不该是每次改台账的固定成本。 -->
-        <el-collapse v-model="mapSections" class="workspace-form__map mt-4">
-          <el-collapse-item title="地图位置（点击展开）" name="map">
+        <UiCollapse v-model="mapSections" class="workspace-form__map mt-4">
+          <UiCollapseItem title="地图位置（点击展开）" name="map">
             <AMap
               v-if="mapSections.includes('map')"
               ref="addressMapRef"
@@ -157,14 +157,15 @@
                 lat: formData.latitude ?? null,
               }"
             />
-          </el-collapse-item>
-        </el-collapse>
+          </UiCollapseItem>
+        </UiCollapse>
       </div>
-    </el-form>
+    </UiForm>
   </section>
 </template>
-
 <script setup lang="ts">
+import { UiButton, UiForm, UiDescriptions, UiDescriptionsItem, UiFormItem, UiInput, UiSelect, UiOption, UiDatePicker, UiInputNumber, UiCollapse, UiCollapseItem } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { ref, reactive, computed, watch, nextTick } from "vue";
 import { useMessage } from "@zjarlin/ui-ports/host";
 import { useI18n } from "@zjarlin/i18n/host";
@@ -181,9 +182,7 @@ import {
   type IotDeviceFormData,
   type RelationOption,
 } from "../../../../../shared/index.ts";
-
 defineOptions({ name: "IotDeviceForm" });
-
 const emit = defineEmits<{
   success: [id: EntityId | undefined];
 }>();
@@ -230,7 +229,6 @@ const mapSections = ref<string[]>([]);
 const categoriesOptions = ref<RelationOption[]>([]);
 const relationOptionLabel = (item: RelationOption) =>
   item.name ?? String(item.id);
-
 const loadRelationOptions = async () => {
   if (!service) return;
   const categoriesOptionsResult =
@@ -239,7 +237,6 @@ const loadRelationOptions = async () => {
     ? categoriesOptionsResult
     : [];
 };
-
 /**
  * 设备唯一标识由设备名称派生（中文转拼音），**保存后不再变化**。
  *
@@ -251,14 +248,11 @@ const syncDeviceKey = () => {
   if (formType.value !== "create") return;
   formData.value.deviceKey = identifierFromName(formData.value.name);
 };
-
 watch(() => formData.value.name, syncDeviceKey, { flush: "sync" });
-
 const resetIdentifiers = () => {
   if (formType.value === "create")
     formData.value.deviceKey = identifierFromName(formData.value.name);
 };
-
 const props = withDefaults(
   defineProps<{ readonly?: boolean; record?: object; showTitle?: boolean }>(),
   { readonly: false, showTitle: true },
@@ -298,7 +292,6 @@ const readSummary = (path: string): string => {
   }, props.record ?? formData.value);
   return value == null || value === "" ? "-" : String(value);
 };
-
 const open = async (
   type: "create" | "update",
   id?: EntityId,
@@ -310,14 +303,12 @@ const open = async (
   formLoading.value = true;
   formType.value = type;
   editingId.value = id;
-
   dialogTitle.value = type === "create" ? "新增设备" : "修改设备";
   formData.value = { ...initialFormData(), ...defaults };
   mapSections.value = [];
   dialogVisible.value = true;
   try {
     await loadRelationOptions();
-
     if (id !== undefined) {
       formData.value = {
         ...initialFormData(),
@@ -328,7 +319,6 @@ const open = async (
           ? formData.value.categories.map((item: RelationOption) => item.id)
           : [];
     }
-
     formReady.value = true;
   } finally {
     resetIdentifiers();
@@ -339,7 +329,6 @@ const open = async (
   }
 };
 defineExpose({ open, beforeLeave });
-
 const submitForm = async () => {
   if (!service) return;
   if (formLoading.value) return;
@@ -362,7 +351,6 @@ const submitForm = async () => {
       formData.value.latitude = mapLatitude;
     }
   }
-
   const valid = await formRef.value?.validate().catch(() => false);
   if (!valid) {
     await nextTick();
@@ -443,55 +431,44 @@ const submitForm = async () => {
   justify-content: space-between;
   margin-bottom: 12px;
 }
-
 .generated-form__actions {
   display: flex;
   gap: 8px;
   margin-left: auto;
 }
-
 .workspace-form__overview {
   display: flex;
   align-items: flex-start;
   gap: 12px;
 }
-
 .workspace-form__image {
   flex: 0 0 112px;
 }
-
 .workspace-form__summary {
   flex: 1;
   min-width: 0;
 }
-
 .workspace-form__summary :deep(.el-form-item) {
   margin: 0;
 }
-
 .workspace-form__summary :deep(.el-form-item__error) {
   position: static;
 }
-
 .workspace-form__summary :deep(.el-select) {
   width: 100%;
 }
-
 .workspace-form__summary :deep(.workspace-form__label--required)::before {
   margin-right: 4px;
   color: var(--el-color-danger);
   content: "*";
 }
-
 .workspace-form__map {
   margin-top: 12px;
 }
-
 @media (max-width: 640px) {
   .workspace-form__overview {
     flex-wrap: wrap;
   }
-
   .workspace-form__summary {
     flex-basis: 100%;
   }

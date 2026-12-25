@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "element-plus": "catalog:peer",
+    "@zjarlin/ui-overlay": "workspace:*",
     "vue": "catalog:peer"
   },
   "devDependencies": {

@@ -1,7 +1,6 @@
 <script lang="tsx">
+import { UiTooltip, UiRow, UiCol, UiFormItem, UiForm } from '@zjarlin/ui-overlay'
 import { computed, defineComponent, onMounted, type PropType, ref, unref, watch } from 'vue'
-import { ElCol, ElForm, ElFormItem, ElRow, ElTooltip } from 'element-plus'
-import type { FormInstance } from 'element-plus'
 import { componentMap } from './componentMap'
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { getSlot } from '@zjarlin/ui-foundation/vue/tsxHelper'
@@ -161,9 +160,9 @@ export default defineComponent({
     const renderWrap = () => {
       const { isCol } = unref(getProps)
       const content = isCol ? (
-        <ElRow gutter={20} class="!mx-0">
+        <UiRow gutter={20} class="!mx-0">
           {renderFormItemWrap()}
-        </ElRow>
+        </UiRow>
       ) : (
         renderFormItemWrap()
       )
@@ -184,8 +183,8 @@ export default defineComponent({
           return isDivider ? (
             <Com {...{ contentPosition: 'left', ...item.componentProps }}>{item?.label}</Com>
           ) : isCol ? (
-            // 如果需要栅格，需要包裹 ElCol
-            <ElCol {...setGridProp(item.colProps)}>{renderFormItem(item)}</ElCol>
+            // 如果需要栅格，需要包裹 UiCol
+            <UiCol {...setGridProp(item.colProps)}>{renderFormItem(item)}</UiCol>
           ) : (
             renderFormItem(item)
           )
@@ -214,7 +213,7 @@ export default defineComponent({
           return (
             <>
               <span>{item.label}</span>
-              <ElTooltip placement="right" raw-content>
+              <UiTooltip placement="right" raw-content>
                 {{
                   content: () => <span v-dompurify-html={item.labelMessage}></span>,
                   default: () => (
@@ -226,13 +225,13 @@ export default defineComponent({
                     ></Icon>
                   )
                 }}
-              </ElTooltip>
+              </UiTooltip>
             </>
           )
         }
       }
       return (
-        <ElFormItem {...(item.formItemProps || {})} prop={item.field} label={item.label || ''}>
+        <UiFormItem {...(item.formItemProps || {})} prop={item.field} label={item.label || ''}>
           {{
             ...formItemSlots,
             default: () => {
@@ -260,7 +259,7 @@ export default defineComponent({
               )
             }
           }}
-        </ElFormItem>
+        </UiFormItem>
       )
     }
 
@@ -298,7 +297,7 @@ export default defineComponent({
     }
 
     return () => (
-      <ElForm
+      <UiForm
         ref={elFormRef}
         {...getFormBindValue()}
         model={props.isCustom ? props.model : formModel}
@@ -312,7 +311,7 @@ export default defineComponent({
             return isCustom ? getSlot(slots, 'default') : renderWrap()
           }
         }}
-      </ElForm>
+      </UiForm>
     )
   }
 })

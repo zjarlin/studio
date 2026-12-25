@@ -5,12 +5,12 @@
         <strong>{{ payload.title }}</strong>
         <p>{{ payload.message }}</p>
       </div>
-      <el-tag :type="completed ? 'success' : 'warning'" effect="plain" size="small">
+      <UiTag :type="completed ? 'success' : 'warning'" effect="plain" size="small">
         {{ completed ? '已执行' : '待确认' }}
-      </el-tag>
+      </UiTag>
     </header>
 
-    <el-alert
+    <UiAlert
       v-if="payload.issues.length"
       type="warning"
       :closable="false"
@@ -21,7 +21,7 @@
       <ul>
         <li v-for="(issue, index) in payload.issues" :key="index">{{ issue.message }}</li>
       </ul>
-    </el-alert>
+    </UiAlert>
 
     <div v-for="table in draftTables" :key="table.key" class="ai-agent-write-review__table">
       <div class="ai-agent-write-review__table-header">
@@ -29,7 +29,7 @@
           <strong>{{ table.title }}</strong>
           <span>{{ table.rows.length }} 行</span>
         </div>
-        <el-button
+        <UiButton
           v-if="table.allowAddRows"
           link
           type="primary"
@@ -37,11 +37,11 @@
           @click="addRow(table)"
         >
           + 新增一行
-        </el-button>
+        </UiButton>
       </div>
 
-      <el-table :data="table.rows" size="small" border>
-        <el-table-column
+      <UiTable :data="table.rows" size="small" border>
+        <UiTableColumn
           v-for="column in table.columns"
           :key="column.key"
           :label="column.label || column.key"
@@ -51,34 +51,34 @@
             <template v-if="!column.editable || locked">
               <span class="ai-agent-write-review__readonly">{{ displayValue(row[column.key]) }}</span>
             </template>
-            <el-switch
+            <UiSwitch
               v-else-if="column.type === 'boolean'"
               :model-value="Boolean(row[column.key])"
               size="small"
               @update:model-value="(value) => (row[column.key] = value)"
             />
-            <el-input-number
+            <UiInputNumber
               v-else-if="column.type === 'number'"
               :model-value="row[column.key] as number | undefined"
               :controls="false"
               size="small"
               @update:model-value="(value) => (row[column.key] = value)"
             />
-            <el-select
+            <UiSelect
               v-else-if="column.type === 'select'"
               :model-value="row[column.key]"
               size="small"
               clearable
               @update:model-value="(value) => (row[column.key] = value)"
             >
-              <el-option
+              <UiOption
                 v-for="option in column.options || []"
                 :key="String(option.value)"
                 :label="option.label"
                 :value="option.value"
               />
-            </el-select>
-            <el-input
+            </UiSelect>
+            <UiInput
               v-else
               :model-value="String(row[column.key] ?? '')"
               :type="column.type === 'textarea' ? 'textarea' : 'text'"
@@ -90,7 +90,7 @@
             <span v-if="cellIssue(table.key, $index, column.key)" class="ai-agent-write-review__error">
               {{ cellIssue(table.key, $index, column.key) }}
             </span>
-            <el-button
+            <UiButton
               v-if="table.allowDeleteRows && !locked"
               class="ai-agent-write-review__delete"
               link
@@ -99,22 +99,23 @@
               @click="deleteRow(table, $index)"
             >
               删除
-            </el-button>
+            </UiButton>
           </template>
-        </el-table-column>
-      </el-table>
+        </UiTableColumn>
+      </UiTable>
     </div>
 
     <footer v-if="!completed" class="ai-agent-write-review__actions">
-      <el-button :disabled="locked" @click="resetDraft">重置</el-button>
-      <el-button type="primary" :loading="executing" :disabled="locked" @click="confirmExecution">
+      <UiButton :disabled="locked" @click="resetDraft">重置</UiButton>
+      <UiButton type="primary" :loading="executing" :disabled="locked" @click="confirmExecution">
         确认执行
-      </el-button>
+      </UiButton>
     </footer>
   </section>
 </template>
 
 <script setup lang="ts">
+import { UiTag, UiAlert, UiButton, UiTable, UiTableColumn, UiSwitch, UiInputNumber, UiSelect, UiOption, UiInput } from '@zjarlin/ui-overlay'
 import { computed, ref, watch } from 'vue'
 import type { WriteColumn, WriteOperationReview, WriteTable } from './types'
 

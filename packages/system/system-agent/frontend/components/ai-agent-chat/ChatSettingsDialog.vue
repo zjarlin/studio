@@ -1,5 +1,5 @@
 <template>
-  <el-dialog
+  <UiDialog
     :model-value="modelValue"
     title="接口设置"
     width="520px"
@@ -8,33 +8,33 @@
     :close-on-click-modal="false"
     @update:model-value="(value: boolean) => emit('update:modelValue', value)"
   >
-    <el-form label-width="96px" class="ai-agent-settings" @submit.prevent>
-      <el-form-item label="Base URL">
-        <el-input
+    <UiForm label-width="96px" class="ai-agent-settings" @submit.prevent>
+      <UiFormItem label="Base URL">
+        <UiInput
           v-model="baseUrl"
           placeholder="https://api.openai.com/v1"
           clearable
           autocomplete="off"
         />
-      </el-form-item>
-      <el-form-item label="API Key">
-        <el-input
+      </UiFormItem>
+      <UiFormItem label="API Key">
+        <UiInput
           v-model="apiKey"
           type="password"
           show-password
           placeholder="sk-..."
           autocomplete="off"
         />
-      </el-form-item>
-      <el-form-item label="默认模型">
-        <el-input v-model="model" placeholder="例如 gpt-5" clearable autocomplete="off" />
-      </el-form-item>
-    </el-form>
+      </UiFormItem>
+      <UiFormItem label="默认模型">
+        <UiInput v-model="model" placeholder="例如 gpt-5" clearable autocomplete="off" />
+      </UiFormItem>
+    </UiForm>
 
-    <el-alert type="warning" :closable="false" show-icon class="ai-agent-settings__note">
+    <UiAlert type="warning" :closable="false" show-icon class="ai-agent-settings__note">
       <template #title>密钥只保存在当前浏览器</template>
       组件由浏览器直连模型接口，不经任何后台中转；请使用受限 Key，勿在共享设备上保存生产密钥。
-    </el-alert>
+    </UiAlert>
 
     <p v-if="testResult" class="ai-agent-settings__result" :class="{ 'is-error': testFailed }">
       {{ testResult }}
@@ -42,16 +42,17 @@
 
     <template #footer>
       <div class="ai-agent-settings__footer">
-        <el-button :loading="testing" :disabled="!canTest" @click="testConnection">测试连接</el-button>
+        <UiButton :loading="testing" :disabled="!canTest" @click="testConnection">测试连接</UiButton>
         <span class="ai-agent-settings__spacer"></span>
-        <el-button @click="emit('update:modelValue', false)">取消</el-button>
-        <el-button type="primary" :disabled="!canSave" @click="save">保存</el-button>
+        <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
+        <UiButton type="primary" :disabled="!canSave" @click="save">保存</UiButton>
       </div>
     </template>
-  </el-dialog>
+  </UiDialog>
 </template>
 
 <script setup lang="ts">
+import { UiDialog, UiForm, UiFormItem, UiInput, UiAlert, UiButton } from '@zjarlin/ui-overlay'
 import { computed, ref, watch } from 'vue'
 import { responsesApi } from './responsesApi'
 import { normalizeResponsesBaseUrl } from './responses.mjs'

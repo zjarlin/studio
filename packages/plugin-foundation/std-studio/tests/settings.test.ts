@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import { openDatabase, type HostDatabase } from '@zjarlin/plugin-sdk/host'
 import * as runtime from '../backend/tgm-runtime.mjs'
 import { UserSettingsStore } from '../backend/service/user-settings.ts'
-import { defaultSettings, type Settings } from '../frontend/plugins/settings/model.ts'
+import { defaultSettings, normalizeSettings, type Settings } from '../frontend/plugins/settings/model.ts'
 import { createSettingsPreferences } from '../frontend/plugins/settings/preferences.ts'
 
 test('缺少服务端持久化入口时直接抛错，不允许退回本地缓存', () => {
@@ -98,4 +98,10 @@ test('保存失败保留待保存状态并可在恢复后重试', async () => {
   await preferences.sync()
   expect(calls.filter(method => method === 'PUT')).toHaveLength(2)
   preferences.dispose()
+})
+
+
+test('设置层不写死皮肤清单，任意已装配的皮肤标识都可持久化', () => {
+  const normalized = normalizeSettings({ uiStyle: 'acme' }, defaultSettings())
+  expect(normalized.uiStyle).toBe('acme')
 })

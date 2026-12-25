@@ -28,12 +28,14 @@
   ],
   "peerDependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
-    "element-plus": "catalog:peer",
-    "qs": "^6.13.0",
-    "vue": "catalog:peer",
+    "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/platform-logger": "workspace:*",
-    "@zjarlin/json-kit": "workspace:*"
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "catalog:peer",
+    "qs": "^6.13.0",
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "@zjarlin/json-kit": {

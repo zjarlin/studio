@@ -16,24 +16,22 @@
         class="-mb-15px"
       >
         <template #action>
-          <el-button type="primary" @click="handleQuery">
+          <UiButton type="primary" @click="handleQuery">
             <Icon class="mr-5px" icon="ep:search" />查询
-          </el-button>
-          <el-button @click="resetQuery">
+          </UiButton>
+          <UiButton @click="resetQuery">
             <Icon class="mr-5px" icon="ep:refresh" />重置
-          </el-button>
-
-          <el-button link @click="queryExpanded = !queryExpanded">
+          </UiButton>
+          <UiButton link @click="queryExpanded = !queryExpanded">
             {{ queryExpanded ? "收起" : "展开" }}
             <Icon :icon="queryExpanded ? 'ep:arrow-up' : 'ep:arrow-down'" />
-          </el-button>
+          </UiButton>
         </template>
       </Form>
     </ContentWrap>
-
     <ContentWrap>
-      <el-table v-loading="loading" :data="list" row-key="id" stripe>
-        <el-table-column label="告警时间" prop="alarmTime" width="180">
+      <UiTable v-loading="loading" :data="list" row-key="id" stripe>
+        <UiTableColumn label="告警时间" prop="alarmTime" width="180">
           <template #default="{ row }">
             {{
               row.alarmTime
@@ -41,8 +39,8 @@
                 : "-"
             }}
           </template>
-        </el-table-column>
-        <el-table-column label="设备" min-width="160">
+        </UiTableColumn>
+        <UiTableColumn label="设备" min-width="160">
           <template #default="{ row }">
             <div>{{ row.deviceName || row.deviceCode || "-" }}</div>
             <div
@@ -52,45 +50,45 @@
               {{ row.deviceCode }}
             </div>
           </template>
-        </el-table-column>
-        <el-table-column label="联动规则" min-width="130" prop="ruleName" />
-        <el-table-column label="告警级别" width="90">
+        </UiTableColumn>
+        <UiTableColumn label="联动规则" min-width="130" prop="ruleName" />
+        <UiTableColumn label="告警级别" width="90">
           <template #default="{ row }">
-            <el-tag
+            <UiTag
               v-if="row.alarmLevel"
               :type="alarmLevelTagType(row.alarmLevel)"
             >
               {{ alarmLevelLabel(row.alarmLevel) }}
-            </el-tag>
+            </UiTag>
             <span v-else>-</span>
           </template>
-        </el-table-column>
-        <el-table-column
+        </UiTableColumn>
+        <UiTableColumn
           label="告警内容"
           min-width="260"
           prop="alarmContent"
           show-overflow-tooltip
         />
-        <el-table-column label="告警状态" width="100">
+        <UiTableColumn label="告警状态" width="100">
           <template #default="{ row }">
-            <el-tag
+            <UiTag
               v-if="row.alarmStatus"
               :type="lifecycleTagType(row.alarmStatus)"
               size="small"
             >
               {{ lifecycleLabel(row.alarmStatus) }}
-            </el-tag>
+            </UiTag>
             <span v-else>-</span>
           </template>
-        </el-table-column>
-        <el-table-column label="处理状态" width="100">
+        </UiTableColumn>
+        <UiTableColumn label="处理状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="processStatusType(row.processStatus)">
+            <UiTag :type="processStatusType(row.processStatus)">
               {{ processStatusLabel(row.processStatus) }}
-            </el-tag>
+            </UiTag>
           </template>
-        </el-table-column>
-        <el-table-column label="处理信息" min-width="180">
+        </UiTableColumn>
+        <UiTableColumn label="处理信息" min-width="180">
           <template #default="{ row }">
             <div>{{ row.processDescription || "-" }}</div>
             <div v-if="row.processTime" class="mt-3px text-12px text-gray-500">
@@ -99,13 +97,13 @@
               }}
             </div>
           </template>
-        </el-table-column>
-        <el-table-column fixed="right" label="操作" width="180">
+        </UiTableColumn>
+        <UiTableColumn fixed="right" label="操作" width="180">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)"
-              >轨迹</el-button
+            <UiButton link type="primary" @click="openDetail(row)"
+              >轨迹</UiButton
             >
-            <el-button
+            <UiButton
               v-if="
                 row.processStatus !== 'PROCESSED' &&
                 $hasPermi(['POST:/iot/fault-alarm/**'])
@@ -113,7 +111,7 @@
               link
               type="primary"
               @click="handleProcess(row)"
-              >处理</el-button
+              >处理</UiButton
             >
             <span
               v-else-if="row.processStatus === 'PROCESSED'"
@@ -121,8 +119,8 @@
               >已完成</span
             >
           </template>
-        </el-table-column>
-      </el-table>
+        </UiTableColumn>
+      </UiTable>
       <Pagination
         v-model:limit="queryParams.pageSize"
         v-model:page="queryParams.pageNo"
@@ -130,20 +128,19 @@
         @pagination="getList"
       />
     </ContentWrap>
-
     <Dialog v-model="detailVisible" title="告警详情与轨迹" width="920px">
       <div v-loading="detailLoading">
         <div class="mb-10px flex flex-wrap gap-x-30px gap-y-4px text-13px">
           <div>告警 ID：{{ detail?.alarmId ?? "-" }}</div>
           <div>
             生命周期：
-            <el-tag
+            <UiTag
               v-if="detail?.alarmStatus"
               :type="lifecycleTagType(detail.alarmStatus)"
               size="small"
             >
               {{ lifecycleLabel(detail.alarmStatus) }}
-            </el-tag>
+            </UiTag>
             <span v-else>-</span>
           </div>
           <div>触发时间：{{ formatInstant(detail?.firingSince) }}</div>
@@ -151,81 +148,79 @@
           <div>最后通知时间：{{ formatInstant(detail?.lastNotifiedAt) }}</div>
           <div>恢复时间：{{ formatInstant(detail?.recoverTime) }}</div>
         </div>
-
         <div class="mb-8px font-bold">状态轨迹</div>
-        <el-table :data="detail?.events ?? []" border size="small">
-          <el-table-column label="时间" width="180">
+        <UiTable :data="detail?.events ?? []" border size="small">
+          <UiTableColumn label="时间" width="180">
             <template #default="{ row }">{{
               formatInstant(row.occurredAt)
             }}</template>
-          </el-table-column>
-          <el-table-column label="事件" width="150">
+          </UiTableColumn>
+          <UiTableColumn label="事件" width="150">
             <template #default="{ row }">{{
               eventLabel(row.eventType)
             }}</template>
-          </el-table-column>
-          <el-table-column label="状态变化" min-width="180">
+          </UiTableColumn>
+          <UiTableColumn label="状态变化" min-width="180">
             <template #default="{ row }">
               {{ lifecycleLabel(row.fromState) }} →
               {{ lifecycleLabel(row.toState) }}
             </template>
-          </el-table-column>
-          <el-table-column label="说明" min-width="200" prop="note" />
-        </el-table>
-
+          </UiTableColumn>
+          <UiTableColumn label="说明" min-width="200" prop="note" />
+        </UiTable>
         <div class="mt-15px mb-8px font-bold">投递回执</div>
-        <el-table :data="detail?.deliveries ?? []" border size="small">
-          <el-table-column label="时间" width="180">
+        <UiTable :data="detail?.deliveries ?? []" border size="small">
+          <UiTableColumn label="时间" width="180">
             <template #default="{ row }">{{
               formatInstant(row.createdAt)
             }}</template>
-          </el-table-column>
-          <el-table-column label="渠道" width="140">
+          </UiTableColumn>
+          <UiTableColumn label="渠道" width="140">
             <template #default="{ row }">{{
               channelLabel(row.channel)
             }}</template>
-          </el-table-column>
-          <el-table-column
+          </UiTableColumn>
+          <UiTableColumn
             label="收件人"
             min-width="180"
             prop="recipient"
             show-overflow-tooltip
           />
-          <el-table-column label="状态" width="100" prop="state" />
-          <el-table-column label="次数" width="80" prop="attempts" />
-          <el-table-column
+          <UiTableColumn label="状态" width="100" prop="state" />
+          <UiTableColumn label="次数" width="80" prop="attempts" />
+          <UiTableColumn
             label="错误"
             min-width="200"
             prop="error"
             show-overflow-tooltip
           />
-        </el-table>
+        </UiTable>
       </div>
       <template #footer>
-        <el-button @click="detailVisible = false">关闭</el-button>
-        <el-button
+        <UiButton @click="detailVisible = false">关闭</UiButton>
+        <UiButton
           v-if="detail?.alarmStatus === 'ACTIVE'"
           type="primary"
           :loading="detailLoading"
           @click="handleAcknowledge"
-          >确认告警</el-button
+          >确认告警</UiButton
         >
-        <el-button
+        <UiButton
           v-if="
             detail && detail.alarmStatus && detail.alarmStatus !== 'RECOVERED'
           "
           type="success"
           :loading="detailLoading"
           @click="handleRecover"
-          >人工恢复</el-button
+          >人工恢复</UiButton
         >
       </template>
     </Dialog>
   </AlertWorkflow>
 </template>
-
 <script setup lang="ts">
-import { ElMessageBox } from "element-plus";
+import { UiButton, UiTable, UiTableColumn, UiTag } from '@zjarlin/ui-overlay'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { useService } from "@zjarlin/cordis-ext/frontend/vue";
 import {
   AlarmLifecycleService,
@@ -244,12 +239,9 @@ import { formatTime } from "@zjarlin/ui-foundation/time/format-time";
 import type { FormSchema } from "@zjarlin/ui-foundation/types";
 import { Form, type FormExpose } from "@zjarlin/ui-form-kit/form";
 import { asUtcInstant, asUtcWallClock } from "./alarm-time.ts";
-
 import { AlertWorkflow } from "@zjarlin/iot-alert-ui/alert-center";
 import { computed, ref, reactive, onMounted } from "vue";
-
 defineOptions({ name: "IotAlertRecord" });
-
 const lifecycleService = useService(AlarmLifecycleService);
 const faultAlarmService = useService(FaultAlarmService);
 const message = useMessage();
@@ -268,17 +260,14 @@ const emptyQuery = () => ({
   processStatus: undefined as FaultAlarmProcessStatus | undefined,
   alarmTime: [] as string[],
 });
-
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
   ...emptyQuery(),
 });
-
 const onEnterQuery = (event: KeyboardEvent) => {
   if (event.key === "Enter") handleQuery();
 };
-
 const queryFields = computed<FormSchema[]>(() => [
   {
     field: "deviceName",
@@ -346,17 +335,14 @@ const queryFields = computed<FormSchema[]>(() => [
     : []),
   { field: "action", formItemProps: { labelWidth: "0px" } },
 ]);
-
 const processStatusLabel = (status?: FaultAlarmProcessStatus) =>
   ({ PENDING: "未处理", PROCESSING: "处理中", PROCESSED: "已处理" })[
     status ?? "PENDING"
   ];
-
 const processStatusType = (status?: FaultAlarmProcessStatus) =>
   ({ PENDING: "danger", PROCESSING: "warning", PROCESSED: "success" })[
     status ?? "PENDING"
   ] as "danger" | "warning" | "success";
-
 // 状态机收敛为三态：ACTIVE → ACKNOWLEDGED → RECOVERED（恢复可跳过确认）。
 // 后三个是历史值兼容显示：迁移已把它们归一，只有未跑迁移的旧库才会出现。
 const LIFECYCLE_LABELS: Record<string, string> = {
@@ -368,7 +354,6 @@ const LIFECYCLE_LABELS: Record<string, string> = {
   FIRING: "已触发",
   RECOVERING: "恢复观察中",
 };
-
 // DEBOUNCE/BREACH/CLEAR_WATCH/CLEAR_RESET/RECOVER 是 JVM 时代的历史轨迹事件，
 // 新代码只产生 STATE_CHANGE（创建）、ACK（确认）、MANUAL_RECOVER（恢复）。
 const EVENT_LABELS: Record<string, string> = {
@@ -381,10 +366,8 @@ const EVENT_LABELS: Record<string, string> = {
   MANUAL_RECOVER: "人工恢复",
   STATE_CHANGE: "状态变化",
 };
-
 const lifecycleLabel = (state?: string | null) =>
   state ? (LIFECYCLE_LABELS[state] ?? state) : "-";
-
 const lifecycleTagType = (
   state?: string | null,
 ): "info" | "danger" | "warning" | "success" =>
@@ -397,16 +380,12 @@ const lifecycleTagType = (
     FIRING: "danger",
     RECOVERING: "warning",
   })[state ?? "ACTIVE"] as "info" | "danger" | "warning" | "success";
-
 const eventLabel = (type: string) => EVENT_LABELS[type] ?? type;
-
 const channelLabel = (channel: number) =>
   NOTIFY_CHANNELS.find((item) => item.value === channel)?.label ??
   String(channel);
-
 const formatInstant = (value?: string | null) =>
   value ? formatTime(asUtcInstant(value), "yyyy-MM-dd HH:mm:ss") : "-";
-
 const openDetail = async (row: FaultAlarmRecord) => {
   detailVisible.value = true;
   detailLoading.value = true;
@@ -417,7 +396,6 @@ const openDetail = async (row: FaultAlarmRecord) => {
     detailLoading.value = false;
   }
 };
-
 const handleAcknowledge = async () => {
   if (!detail.value) return;
   detailLoading.value = true;
@@ -429,7 +407,6 @@ const handleAcknowledge = async () => {
     detailLoading.value = false;
   }
 };
-
 const handleRecover = async () => {
   if (!detail.value) return;
   detailLoading.value = true;
@@ -442,7 +419,6 @@ const handleRecover = async () => {
     detailLoading.value = false;
   }
 };
-
 // `BETWEEN` 查询字段的两端是 alarmTime / alarmTimeEnd 两个独立参数；
 // 日期选择器给的是本地墙钟，先转到 UTC 墙钟才能和库里的 alarm_time 对上。
 const requestParamsOf = () => {
@@ -454,7 +430,6 @@ const requestParamsOf = () => {
     ...(end ? { alarmTimeEnd: asUtcWallClock(end) } : {}),
   };
 };
-
 const getList = async () => {
   loading.value = true;
   try {
@@ -465,22 +440,19 @@ const getList = async () => {
     loading.value = false;
   }
 };
-
 const handleQuery = () => {
   queryParams.pageNo = 1;
   getList();
 };
-
 const resetQuery = () => {
   queryExpanded.value = false;
   queryFormRef.value?.getElFormRef()?.resetFields();
   Object.assign(queryParams, emptyQuery());
   handleQuery();
 };
-
 const handleProcess = async (row: FaultAlarmRecord) => {
   try {
-    const { value } = await ElMessageBox.prompt("请输入处理说明", "处理告警", {
+    const { value } = await useMessageBox().prompt("请输入处理说明", "处理告警", {
       confirmButtonText: "确定",
       cancelButtonText: "取消",
       inputType: "textarea",
@@ -491,6 +463,5 @@ const handleProcess = async (row: FaultAlarmRecord) => {
     await getList();
   } catch {}
 };
-
 onMounted(getList);
 </script>

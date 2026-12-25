@@ -2,7 +2,7 @@
 <!-- TODO 芋艿：可能会移除 -->
 <template>
   <Dialog v-model="dialogVisible" :appendToBody="true" :scroll="true" :title="title" width="60%">
-    <el-table
+    <UiTable
       ref="multipleTableRef"
       v-loading="loading"
       :data="list"
@@ -10,9 +10,9 @@
       :stripe="true"
       @selection-change="handleSelectionChange"
     >
-      <el-table-column type="selection" width="55" />
+      <UiTableColumn type="selection" width="55" />
       <slot></slot>
-    </el-table>
+    </UiTable>
     <!-- 分页 -->
     <!-- `pagination` 事件带的是 `{ page, limit }`，不是取数函数：直接把 `getList`
          绑上去会变成「把事件载荷当函数调」，运行期 TypeError。翻页只重跑上一次那份取数。 -->
@@ -23,15 +23,15 @@
       @pagination="reload"
     />
     <template #footer>
-      <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
+      <UiButton :disabled="formLoading" type="primary" @click="submitForm">确 定</UiButton>
+      <UiButton @click="dialogVisible = false">取 消</UiButton>
     </template>
   </Dialog>
 </template>
 
 <script lang="ts" setup>
+import { UiTable, UiTableColumn, UiButton, type TableInstance } from '@zjarlin/ui-overlay'
 import { nextTick, reactive, ref } from 'vue'
-import type { TableInstance } from 'element-plus'
 import Dialog from '@zjarlin/ui-overlay/dialog'
 import Pagination from '../../pagination/Pagination.vue'
 // 组件内不声明契约类型（`vue-type-declaration` 门禁）：形状住在同目录 `types.ts`。
@@ -58,7 +58,7 @@ const queryParams = reactive({
 const emits = defineEmits<{
   (e: 'update:modelValue', v: number[]): void
 }>()
-// `InstanceType<typeof ElTable>` 不成立：`ElTable` 是泛型组件，类型不是构造签名（TS2344）。
+// `InstanceType<typeof UiTable>` 不成立：`UiTable` 是泛型组件，类型不是构造签名（TS2344）。
 // 用 element-plus 导出的 `TableInstance`。
 const multipleTableRef = ref<TableInstance>()
 const multipleSelection = ref<any[]>([])

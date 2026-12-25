@@ -1,5 +1,5 @@
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { aiAgentApi } from './api'
 import {
   conversationStorageKey,
@@ -32,7 +32,6 @@ import type {
   QueuedPrompt,
   ThinkingOption,
 } from './types'
-
 const NEW_CONVERSATION_TITLE = '新会话'
 const FAILURE_MESSAGE = '暂时无法回答你的问题'
 const DEFAULT_SCENE = 'global.ai-agent'
@@ -53,10 +52,8 @@ const DIRECT_THINKING_OPTIONS = [
   { label: '中', value: 'medium' },
   { label: '高', value: 'high' },
 ]
-
 let localSeed = 0
 const nextLocalId = (prefix: string): string => `${prefix}-${Date.now()}-${(localSeed += 1)}`
-
 const defaultAssistantMessage = (assistantName: string): ChatMessage => ({
   id: 1,
   role: 'assistant',
@@ -64,20 +61,16 @@ const defaultAssistantMessage = (assistantName: string): ChatMessage => ({
   toolEvents: [],
   localOnly: true,
 })
-
 interface UseAiAgentChatOptions extends AiAgentChatProps {
   basePath?: string
   uploadUrl?: string
 }
-
 const fileExtension = (name: string): string => name.split('.').pop()?.toLowerCase() || ''
-
 /** 面板本身是 4000 级遮罩，Element Plus 弹层必须显式抬高，否则消息会被压在面板后面。 */
 const POPUP_Z_INDEX = 4100
 const notify = (type: 'success' | 'warning' | 'error' | 'info', message: string): void => {
-  ElMessage({ type, message, zIndex: POPUP_Z_INDEX })
+  useMessage()({ type, message, zIndex: POPUP_Z_INDEX })
 }
-
 export function useAiAgentChat(options: UseAiAgentChatOptions) {
   const scene = options.scene || DEFAULT_SCENE
   const assistantName = options.assistantName || 'AI 助手'
@@ -97,7 +90,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
   const attachmentAccept =
     options.attachmentAccept ||
     (isDirect ? DIRECT_ATTACHMENT_EXTENSIONS : ATTACHMENT_EXTENSIONS).map((item) => `.${item}`).join(',')
-
   const initialized = ref(false)
   const streaming = ref(false)
   const prompt = ref('')
@@ -122,14 +114,12 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
   const deletingConversationId = ref<string>()
   let streamController: AbortController | undefined
   let conversationRefreshTimer: number | undefined
-
   const scheduleConversationRefresh = (): void => {
     if (conversationRefreshTimer) window.clearTimeout(conversationRefreshTimer)
     conversationRefreshTimer = window.setTimeout(() => {
       if (conversations.value.length <= CONVERSATION_PAGE_SIZE) void loadConversationPage(true)
     }, 1500)
   }
-
   const selectedModelInfo = computed(() => {
     if (!selectedModel.value) return modelOptions.value.find((item) => item.defaultModel)
     return modelOptions.value.find((item) => item.name === selectedModel.value)
@@ -174,7 +164,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       ? `当前对话已估算使用 ${conversationTokenUsage.value} tokens / 模型总上下文 ${modelContextWindowTokens.value} tokens`
       : '',
   )
-
   const selectedThinkingIntensityLabel = computed(
     () =>
       thinkingIntensityOptions.value.find((item) => item.value === selectedThinkingIntensity.value)?.label ||
@@ -184,7 +173,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
   const requestThinkingIntensity = computed(() =>
     selectedThinkingIntensity.value === 'auto' ? undefined : selectedThinkingIntensity.value,
   )
-
   const formatConversationTitle = (conversation: Conversation): string => {
     const title = conversation.title?.trim() || NEW_CONVERSATION_TITLE
     return title.length <= HISTORY_TITLE_MAX_LENGTH ? title : `${title.slice(0, HISTORY_TITLE_MAX_LENGTH)}…`
@@ -196,7 +184,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       hour: '2-digit',
       minute: '2-digit',
     })
-
   const upsertConversation = (conversation: Conversation): void => {
     conversations.value = [
       conversation,
@@ -223,7 +210,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     touchConversation(conversationId)
     return conversationId
   }
-
   const loadConversationPage = async (reset = false): Promise<void> => {
     if (!reset && !conversationHasMore.value) return
     if (conversationLoading.value) return
@@ -255,7 +241,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       conversationLoading.value = false
     }
   }
-
   const loadOptions = async (): Promise<void> => {
     if (isDirect) {
       thinkingIntensityOptions.value = DIRECT_THINKING_OPTIONS.map((item) => ({ ...item }))
@@ -274,7 +259,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       // 选项接口不可用时继续使用内置档位，不阻塞对话。
     }
   }
-
   const loadModels = async (): Promise<void> => {
     if (isDirect) {
       modelOptions.value = settings.model ? [{ name: settings.model }] : []
@@ -290,7 +274,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       modelLoading.value = false
     }
   }
-
   const initialize = (): void => {
     if (initialized.value) return
     initialized.value = true
@@ -298,7 +281,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     void loadModels()
     void loadOptions()
   }
-
   const pushMessage = (message: ChatMessage): ChatMessage => {
     messages.value.push(message)
     return messages.value[messages.value.length - 1]
@@ -321,22 +303,18 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       status: '思考中',
       toolEvents: [],
     })
-
   const formatSceneName = (value?: string): string => {
     if (!value) return ''
     return value === DEFAULT_SCENE ? assistantName : value
   }
-
   const handleStreamPayload = (message: ChatMessage, payload: Record<string, any>): void => {
     if (!payload || typeof payload !== 'object') return
-
     const conversationId = payload.metadata?.conversationId ?? payload.metadata?.conversation_id
     if (typeof conversationId === 'string' || typeof conversationId === 'number') {
       const confirmedId = String(conversationId)
       if (!activeConversationId.value) activeConversationId.value = confirmedId
       pendingConversationIds.value.delete(confirmedId)
     }
-
     if (payload.type === 'done') {
       finishAssistant(message)
       finishRun()
@@ -388,13 +366,11 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       if (payload.content) message.content += `${message.content ? '\n' : ''}${payload.content}`
     }
   }
-
   const finishAssistant = (message: ChatMessage): void => {
     if (!message.status || message.status === '生成中' || message.status === '思考中') {
       message.status = '完成'
     }
   }
-
   const persistActiveConversation = (): void => {
     if (!isDirect) return
     const conversationId = activeConversationId.value
@@ -412,7 +388,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     })
     touchConversation(conversationId, title)
   }
-
   const finishRun = (): void => {
     if (isDirect) persistActiveConversation()
     streamController = undefined
@@ -424,27 +399,23 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     scheduleConversationRefresh()
     void processQueue()
   }
-
   const handleStreamMessage = (runId: string, raw: string): void => {
     if (activeRunId.value !== runId || !activeAssistantMessage.value) return
     const payload = parseStreamPayload(raw)
     if (!payload) return
     handleStreamPayload(activeAssistantMessage.value, payload)
   }
-
   const handleStreamFailure = (runId: string): void => {
     if (activeRunId.value !== runId) return
     if (activeAssistantMessage.value) activeAssistantMessage.value.status = FAILURE_MESSAGE
     notify('error', FAILURE_MESSAGE)
     finishRun()
   }
-
   const handleStreamClose = (runId: string): void => {
     if (activeRunId.value !== runId) return
     if (activeAssistantMessage.value) finishAssistant(activeAssistantMessage.value)
     finishRun()
   }
-
   const handleResponsesEvent = (runId: string, event: ResponsesEvent): void => {
     if (activeRunId.value !== runId || !activeAssistantMessage.value) return
     const message = activeAssistantMessage.value
@@ -472,7 +443,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       finishRun()
     }
   }
-
   const handleResponsesFailure = (runId: string, error?: unknown): void => {
     if (activeRunId.value !== runId) return
     const text = error instanceof Error && error.message ? error.message : FAILURE_MESSAGE
@@ -480,16 +450,13 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     notify('error', text)
     finishRun()
   }
-
   const runDirectPrompt = async (queueItem: QueuedPrompt): Promise<void> => {
     const userMessage = queueItem.userMessage ?? appendUserMessage(queueItem.displayText, queueItem.attachments)
     userMessage.status = '发送中'
     queueItem.userMessage = userMessage
-
     const assistantMessage = queueItem.assistantMessage ?? appendAssistantMessage()
     assistantMessage.status = '思考中'
     queueItem.assistantMessage = assistantMessage
-
     if (!endpointConfigured.value) {
       userMessage.status = undefined
       assistantMessage.status = '未配置接口'
@@ -497,7 +464,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       void processQueue()
       return
     }
-
     streaming.value = true
     activeRunId.value = queueItem.runId
     activeUserMessage.value = userMessage
@@ -505,7 +471,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     streamController = new AbortController()
     const runId = queueItem.runId
     touchConversation(ensureConversation())
-
     try {
       await responsesApi.stream({
         baseUrl: settings.baseUrl,
@@ -524,7 +489,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       handleResponsesFailure(runId, error)
     }
   }
-
   const buildStreamRequest = (queueItem: QueuedPrompt) => ({
     runId: queueItem.runId,
     text: queueItem.text,
@@ -537,7 +501,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     clientContextJson: queueItem.clientContextJson,
     fileIds: queueItem.attachments.map((item) => item.fileId || item.id || '').filter(Boolean),
   })
-
   const runQueuedPrompt = async (queueItem: QueuedPrompt): Promise<void> => {
     if (isDirect) {
       await runDirectPrompt(queueItem)
@@ -546,11 +509,9 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     const userMessage = queueItem.userMessage ?? appendUserMessage(queueItem.displayText, queueItem.attachments)
     userMessage.status = '发送中'
     queueItem.userMessage = userMessage
-
     const assistantMessage = queueItem.assistantMessage ?? appendAssistantMessage()
     assistantMessage.status = queueItem.assistantMessage ? '保存中' : '思考中'
     queueItem.assistantMessage = assistantMessage
-
     streaming.value = true
     activeRunId.value = queueItem.runId
     activeUserMessage.value = userMessage
@@ -558,7 +519,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     streamController = new AbortController()
     const runId = queueItem.runId
     touchConversation(ensureConversation())
-
     try {
       await aiAgentApi.chatStream({
         body: buildStreamRequest(queueItem),
@@ -572,7 +532,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       handleStreamFailure(runId)
     }
   }
-
   const enqueuePrompt = (): void => {
     if (!canSend.value) return
     const text = prompt.value.trim()
@@ -601,14 +560,12 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     composerAttachments.value = []
     void processQueue()
   }
-
   const processQueue = async (): Promise<void> => {
     if (streaming.value) return
     const next = promptQueue.value.shift()
     if (!next) return
     await runQueuedPrompt(next)
   }
-
   const stopGeneration = (): void => {
     const runId = activeRunId.value
     streamController?.abort()
@@ -623,9 +580,7 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     if (isDirect) persistActiveConversation()
     void processQueue()
   }
-
   const loadConversations = (): Promise<void> => loadConversationPage(true)
-
   const selectConversation = async (conversationId: string): Promise<void> => {
     if (streaming.value) {
       notify('warning', '当前正在生成，请稍后再切换聊天记录')
@@ -654,7 +609,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       notify('error', error instanceof Error ? error.message : '聊天记录加载失败')
     }
   }
-
   const startNewConversation = (): void => {
     if (streaming.value) {
       notify('warning', '当前正在生成，请稍后再新建对话')
@@ -666,7 +620,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     activeConversationId.value = undefined
     ensureConversation()
   }
-
   const removeLocalConversation = (conversationId: string): void => {
     conversations.value = conversations.value.filter((item) => item.conversationId !== conversationId)
     conversationTotal.value = Math.max(0, conversationTotal.value - 1)
@@ -675,7 +628,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       messages.value = [defaultAssistantMessage(assistantName)]
     }
   }
-
   const deleteConversation = async (conversation: Conversation): Promise<void> => {
     if (streaming.value) {
       notify('warning', '当前正在生成，请稍后再删除聊天记录')
@@ -684,7 +636,7 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     if (deletingConversationId.value) return
     const title = conversation.title?.trim() || '新对话'
     try {
-      await ElMessageBox.confirm(`删除“${title}”后，聊天记录将无法恢复。`, '删除对话', {
+      await useMessageBox().confirm(`删除“${title}”后，聊天记录将无法恢复。`, '删除对话', {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         confirmButtonClass: 'el-button--danger',
@@ -716,7 +668,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       deletingConversationId.value = undefined
     }
   }
-
   const validateAttachment = (attachment: ChatAttachment): string | undefined => {
     if (composerAttachments.value.length >= maxAttachmentCount) return `单次最多上传 ${maxAttachmentCount} 个附件`
     if (attachment.size <= 0) return `附件 ${attachment.name} 为空文件`
@@ -725,7 +676,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     if (total > maxAttachmentTotalSize) return `单次附件总大小不能超过 ${formatFileSize(maxAttachmentTotalSize)}`
     return undefined
   }
-
   const readFileAsDataUrl = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader()
@@ -733,7 +683,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       reader.onerror = () => reject(reader.error || new Error('读取图片失败'))
       reader.readAsDataURL(file)
     })
-
   const readInlineAttachment = async (attachment: ChatAttachment): Promise<void> => {
     attachment.status = 'uploading'
     attachment.progress = 0
@@ -756,7 +705,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       notify('error', error instanceof Error ? error.message : `附件 ${attachment.name} 读取失败`)
     }
   }
-
   const uploadAttachment = async (attachment: ChatAttachment): Promise<void> => {
     attachment.status = 'uploading'
     attachment.progress = 0
@@ -780,7 +728,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       notify('error', error instanceof Error ? error.message : `附件 ${attachment.name} 上传失败`)
     }
   }
-
   const addFiles = (files: FileList | File[]): void => {
     for (const file of Array.from(files)) {
       if (isDirect && !DIRECT_ATTACHMENT_EXTENSIONS.includes(fileExtension(file.name))) {
@@ -805,22 +752,18 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       void (isDirect ? readInlineAttachment(attachment) : uploadAttachment(attachment))
     }
   }
-
   const removeAttachment = (localId?: string): void => {
     composerAttachments.value = composerAttachments.value.filter((item) => item.localId !== localId)
   }
-
   const retryAttachment = (localId?: string): void => {
     const attachment = composerAttachments.value.find((item) => item.localId === localId)
     if (attachment && attachment.status !== 'uploading') {
       void (isDirect ? readInlineAttachment(attachment) : uploadAttachment(attachment))
     }
   }
-
   const removeQueuedPrompt = (runId: string): void => {
     promptQueue.value = promptQueue.value.filter((item) => item.runId !== runId)
   }
-
   const confirmWriteOperation = async (
     message: ChatMessage,
     tables: Array<{ key: string; rows: Array<Record<string, unknown>> }>,
@@ -853,7 +796,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       message.writeExecuting = false
     }
   }
-
   const applySettings = (next: AgentSettings): void => {
     const baseChanged =
       normalizeResponsesBaseUrl(next.baseUrl) !== normalizeResponsesBaseUrl(settings.baseUrl)
@@ -870,7 +812,6 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     conversationTotal.value = 0
     void loadConversationPage(true)
   }
-
   const handleModelCommand = (value: string): void => {
     if (typeof value !== 'string') return
     selectedModel.value = value
@@ -879,12 +820,10 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
       saveAgentSettings(storageKey, { ...settings })
     }
   }
-
   onBeforeUnmount(() => {
     streamController?.abort()
     if (conversationRefreshTimer) window.clearTimeout(conversationRefreshTimer)
   })
-
   return {
     // 状态
     streaming,
@@ -946,5 +885,4 @@ export function useAiAgentChat(options: UseAiAgentChatOptions) {
     formatTokenCount,
   }
 }
-
 export type AiAgentChatController = ReturnType<typeof useAiAgentChat>

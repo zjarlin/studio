@@ -2,11 +2,9 @@ import { appConfig } from '@zjarlin/config-center/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import { HOST_NETWORK_FETCH, type RequestFetcher } from '@zjarlin/http/contract'
-import type {
-    UploadRawFile,
-    UploadRequestOptions
-} from 'element-plus/es/components/upload/src/upload'
+import type { UploadRawFile, UploadRequestOptions } from './upload-types'
 import { UploadFileApi, type FilePresignedUrlResult } from '@zjarlin/ui-ports/shared/upload'
+import { UiUpload } from '@zjarlin/ui-overlay'
 export type { FilePresignedUrlResult, UploadFileApi, UploadResponse } from '@zjarlin/ui-ports/shared/upload'
 
 /**
@@ -28,7 +26,7 @@ export const useUpload = (
   const uploadUrl = getUploadUrl()
   // 是否使用前端直连上传
   const isClientUpload = UPLOAD_TYPE.CLIENT === import.meta.env.VITE_UPLOAD_TYPE
-  // 重写ElUpload上传方法
+  // 重写UiUpload上传方法
   const httpRequest = async (options: UploadRequestOptions) => {
     const keepOriginalFileName = resolveKeepOriginalName(keepOriginalName)
     // 模式一：前端上传
@@ -41,7 +39,7 @@ export const useUpload = (
         directory,
         keepOriginalFileName
       )
-      // 1.3 上传文件（不能使用 ElUpload 的 ajaxUpload 方法的原因：其使用的是 FormData 上传，Minio 不支持）
+      // 1.3 上传文件（不能使用 UiUpload 的 ajaxUpload 方法的原因：其使用的是 FormData 上传，Minio 不支持）
       //
       // 走 `HOST_NETWORK_FETCH` 这个「物理那一跳」，不直接 import axios：预签名上传是
       // 唯一一条不经过策略层的网络请求，直连 axios 会让宿主替换传输时**唯独这一条**漏掉

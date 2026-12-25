@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiAlert, UiButton, UiForm, UiFormItem, UiInput, UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import KeyValueEditor from "./KeyValueEditor.vue";
 import ResponsePanel from "./ResponsePanel.vue";
 import type { RequestConfigInput } from "./model.mjs";
@@ -53,13 +54,13 @@ const {
 <template>
   <div class="axios-config-panel" :class="{ 'is-compact': compact }">
     <div class="config-notices">
-      <el-alert
+      <UiAlert
         :title="t('axiosConfig.notice')"
         type="info"
         show-icon
         :closable="false"
       />
-      <el-alert
+      <UiAlert
         v-if="storageError"
         :title="t(storageError)"
         type="error"
@@ -91,14 +92,14 @@ const {
                 >{{ config.method }} {{ config.url }}</span
               >
             </button>
-            <el-button
+            <UiButton
               link
               type="danger"
               size="small"
               @click="removeConfig(config)"
             >
               {{ t("axiosConfig.list.delete") }}
-            </el-button>
+            </UiButton>
           </li>
         </ul>
       </aside>
@@ -106,38 +107,38 @@ const {
       <div>
         <section class="page-card config-form">
           <h2>{{ t("axiosConfig.form.title") }}</h2>
-          <el-form
+          <UiForm
             ref="formRef"
             :model="form"
             :rules="rules"
             label-position="top"
           >
-            <el-form-item :label="t('axiosConfig.form.name')" prop="name">
-              <el-input
+            <UiFormItem :label="t('axiosConfig.form.name')" prop="name">
+              <UiInput
                 v-model="form.name"
                 :placeholder="t('axiosConfig.form.namePlaceholder')"
                 maxlength="60"
                 clearable
               />
-            </el-form-item>
+            </UiFormItem>
             <div class="config-form__row">
-              <el-form-item :label="t('axiosConfig.form.method')" prop="method">
-                <el-select v-model="form.method">
-                  <el-option
+              <UiFormItem :label="t('axiosConfig.form.method')" prop="method">
+                <UiSelect v-model="form.method">
+                  <UiOption
                     v-for="method in methods"
                     :key="method"
                     :label="method"
                     :value="method"
                   />
-                </el-select>
-              </el-form-item>
-              <el-form-item :label="t('axiosConfig.form.url')" prop="url">
-                <el-input
+                </UiSelect>
+              </UiFormItem>
+              <UiFormItem :label="t('axiosConfig.form.url')" prop="url">
+                <UiInput
                   v-model="form.url"
                   :placeholder="t('axiosConfig.form.urlPlaceholder')"
                   clearable
                 />
-              </el-form-item>
+              </UiFormItem>
             </div>
             <KeyValueEditor
               v-model="form.headers"
@@ -159,37 +160,37 @@ const {
               :value-placeholder="t('axiosConfig.form.valuePlaceholder')"
               :disabled="saving || sending"
             />
-            <el-form-item :label="t('axiosConfig.form.body')" prop="bodyText">
-              <el-input
+            <UiFormItem :label="t('axiosConfig.form.body')" prop="bodyText">
+              <UiInput
                 v-model="form.bodyText"
                 type="textarea"
                 :rows="5"
                 :disabled="bodyDisabled"
                 :placeholder="t('axiosConfig.form.bodyPlaceholder')"
               />
-            </el-form-item>
+            </UiFormItem>
             <p class="config-form__hint">{{ t("axiosConfig.form.hint") }}</p>
-          </el-form>
+          </UiForm>
           <div class="config-form__actions">
-            <el-button @click="resetForm">{{
+            <UiButton @click="resetForm">{{
               t("axiosConfig.action.new")
-            }}</el-button>
-            <el-button
+            }}</UiButton>
+            <UiButton
               type="primary"
               :loading="saving"
               :disabled="sending"
               @click="save"
             >
               {{ t("axiosConfig.action.save") }}
-            </el-button>
-            <el-button
+            </UiButton>
+            <UiButton
               type="success"
               :loading="sending"
               :disabled="saving"
               @click="send"
             >
               {{ t("axiosConfig.action.send") }}
-            </el-button>
+            </UiButton>
           </div>
         </section>
         <ResponsePanel :result="result" :t="t" />

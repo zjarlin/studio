@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T">
-import { ElCollapseTransition } from 'element-plus'
+import { UiCollapseTransition } from '@zjarlin/ui-overlay'
 import { computed, ref, useId } from 'vue'
 import type { RenderedSection, SectionListSection } from './types.ts'
 
@@ -104,7 +104,7 @@ function toggle(key: string) {
         </span>
       </component>
 
-      <ElCollapseTransition>
+      <UiCollapseTransition>
         <div v-show="expandedKeys.has(section.key)" :id="contentId(section.key)" class="flex min-w-0 flex-col gap-[6px]">
           <template v-if="section.groups.length">
             <div v-for="group in section.groups" :key="group.key" class="section-list__group flex min-w-0 flex-col gap-[6px]">
@@ -132,16 +132,16 @@ function toggle(key: string) {
                 </span>
               </component>
 
-              <ElCollapseTransition>
+              <UiCollapseTransition>
                 <div v-show="expandedKeys.has(group.key)" :id="contentId(group.key)">
                   <slot name="section" :section="group" :items="group.items" :depth="1" />
                 </div>
-              </ElCollapseTransition>
+              </UiCollapseTransition>
             </div>
           </template>
           <slot v-else name="section" :section="section" :items="section.items" :depth="0" />
         </div>
-      </ElCollapseTransition>
+      </UiCollapseTransition>
     </section>
   </div>
 </template>

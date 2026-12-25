@@ -23,7 +23,6 @@
   "files": ["package.json", "README.md", "frontend", "!tests", "!**/tsconfig.json"],
   "scripts": { "typecheck": "vue-tsc --noEmit -p tsconfig.json" },
   "peerDependencies": {
-    "@element-plus/icons-vue": "catalog:peer",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
@@ -34,7 +33,6 @@
     "@zjarlin/ui-ports": "workspace:*",
     "@zjarlin/ui-uploader": "workspace:*",
     "@zxcvbn-ts/core": "catalog:peer",
-    "element-plus": "catalog:peer",
     "lodash-es": "catalog:peer",
     "vue": "catalog:peer"
   }

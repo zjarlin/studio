@@ -2,18 +2,16 @@
 // 组件只负责布局；协议校验、修订冲突和请求发送都留在这里，避免第二套规则。
 // 落库与调用都走宿主注入的端口（ApiLibraryPorts），包本身不认识任何业务项目。
 import { computed, onScopeDispose, reactive, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { apiCodeFromName } from '../api-code.mjs'
 import { validateApiContent } from '../api-content.mjs'
 import type { ApiAsset, ApiFolder, ApiLibraryPorts } from '../types'
 import { openApiContent, openApiOperations, parseOpenApiDocument } from '../openapi.mjs'
 import { hostContentOf, hostDraftsOf, openApiSyncPlan, type ApiSyncDraft } from '../openapi-sync.mjs'
-
 export interface ApiHeader {
   name: string
   value: string
 }
-
 export interface ApiForm {
   id: string
   revision: string
@@ -35,7 +33,6 @@ export interface ApiForm {
   /** 所属文件夹 id；空串表示未分类。 */
   folderId: string
 }
-
 export interface ApiLibraryIo {
   /** 当前上下文标识（项目、应用或工作区）；变化时关闭对话框并清空草稿。 */
   contextId: () => string
@@ -46,7 +43,6 @@ export interface ApiLibraryIo {
   onSaving: (value: boolean) => void
   ports: ApiLibraryPorts
 }
-
 /** 接口库对外暴露的状态与动作；容器只做装配，不重复实现规则。 */
 export interface ApiLibraryState {
   METHODS: string[]
@@ -111,7 +107,6 @@ export interface ApiLibraryState {
   /** 把接口移到指定文件夹并落库。 */
   moveToFolder: (asset: ApiAsset, folderId: string | null) => Promise<void>
 }
-
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']
 const CODE = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/
 /**
@@ -122,14 +117,12 @@ const CODE = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/
  * 后端仍会再判一次（那是真源）；这里的值只影响「怎么切分计划」，不当成保证。
  */
 const API_SYNC_QUOTA = 500
-
 /** 文件接口由图元上传/下载入口验证，文本测试端口不能执行。 */
 export function apiTestUnavailableReason(form: ApiForm): string {
   return form.transport === 'host' && (form.requestType === 'multipart' || form.responseType === 'blob')
     ? '文件接口请保存后在图元中测试上传或下载；此处只支持 JSON/文本测试。'
     : ''
 }
-
 /**
  * 文档响应可能是裸 JSON，也可能是旧信封 `{code,data,msg}`。
  *
@@ -149,7 +142,6 @@ function envelopeDataOf(value: unknown): unknown {
   }
   return value
 }
-
 /** 同步结果的摘要：一句能复述完的话，界面上一行就够。 */
 function syncSummaryOf(
   plan: {
@@ -182,7 +174,6 @@ function syncSummaryOf(
   if (failures.length) parts.push(`失败 ${failures.length} 个：${failures.slice(0, 3).join('；')}`)
   return parts.join('，')
 }
-
 /**
  * 资产内容里的逻辑声明 → 编辑器里的源码。形状不对就当没写：
  * 读不出源码的资产不该让整个编辑器打不开，保存时同一份规则会再拦一次。
@@ -192,7 +183,6 @@ function logicSource(value: unknown): string {
   const source = (value as { source?: unknown }).source
   return typeof source === 'string' ? source : ''
 }
-
 function emptyForm(): ApiForm {
   return {
     id: '',
@@ -214,7 +204,6 @@ function emptyForm(): ApiForm {
     folderId: ''
   }
 }
-
 export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   const keyword = ref('')
   const dialogVisible = ref(false)
@@ -238,7 +227,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   /** 当前选中的文件夹 id：null 表示全部接口，'' 表示未分类，否则为该文件夹下的接口。 */
   const selectedFolderId = ref<string | null>(null)
   let context = 0
-
   function invalidateContext() {
     context++
     saving.value = false
@@ -252,7 +240,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     // （`跨租户可比的是文档，不是资产`）—— 清掉反而让人以为从没同步过。
   }
   onScopeDispose(invalidateContext)
-
   const apis = computed(() => io.assets().filter((asset) => asset.kind === 'API'))
   const filtered = computed(() => {
     const query = keyword.value.trim().toLowerCase()
@@ -272,7 +259,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
         .some((text) => text.toLowerCase().includes(query))
     })
   })
-
   watch(dialogVisible, (value) => {
     if (!value) invalidateContext()
     io.onDirty(value)
@@ -303,7 +289,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     },
     { flush: 'sync' }
   )
-
   function reset() {
     invalidateContext()
     Object.assign(form, emptyForm())
@@ -312,7 +297,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     logicResult.value = ''
     logicError.value = ''
   }
-
   function openCreate() {
     if (io.disabled() || saving.value) return
     reset()
@@ -322,7 +306,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     form.folderId = selectedFolderId.value === null ? '' : selectedFolderId.value
     dialogVisible.value = true
   }
-
   function openEdit(asset: ApiAsset) {
     if (io.disabled() || saving.value) return
     invalidateContext()
@@ -358,7 +341,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     logicError.value = ''
     dialogVisible.value = true
   }
-
   /**
    * 新建接口的标识：名称转拼音，重名按已占用 code 追加序号。
    *
@@ -375,19 +357,16 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   }
   // `flush: 'sync'`：保存按钮的禁用条件读 `form.code`，异步刷新会晚一帧。
   watch(() => form.name, syncCode, { flush: 'sync' })
-
   function nextCode() {
     const taken = new Set(apis.value.map((asset) => asset.code))
     return apiCodeFromName(form.name, taken) || nextIndexedCode(taken)
   }
-
   /** 名称转写不出任何字母/数字时的兜底：`api_N`，仍与既有 code 不冲突。 */
   function nextIndexedCode(taken: Set<string>) {
     let index = apis.value.length + 1
     while (taken.has(`api_${index}`)) index += 1
     return `api_${index}`
   }
-
   /**
    * 模板是文本域输入：JSON 语法错误要点名是哪个模板，不能把引擎原文直接抛给用户。
    * 解析结果仍由 validateApiContent 复核形状；这里只负责语法层。
@@ -400,7 +379,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       throw new Error(`${label}不是合法 JSON：${detail}`)
     }
   }
-
   function content() {
     if (!form.code.trim()) throw new Error('请填写名称：接口标识由名称自动转拼音生成')
     if (!CODE.test(form.code.trim())) throw new Error('接口标识需使用字母、数字和下划线，且以字母或下划线开头')
@@ -436,38 +414,31 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     validateApiContent(payload)
     return payload
   }
-
-
   /** 接口所属文件夹 id；空串表示未分类。 */
   function folderIdOf(asset: ApiAsset): string | null {
     const value = (asset.content as Record<string, unknown>).folderId
     return typeof value === 'string' ? value : null
   }
-
   /** 文件夹显示名称。 */
   function folderName(folderId: string | null): string {
     if (!folderId) return '未分类'
     return folders.value[folderId]?.name ?? folderId
   }
-
   /** 切换当前筛选的文件夹：null 全部接口，'' 未分类，否则指定文件夹。 */
   function selectFolder(folderId: string | null) {
     selectedFolderId.value = folderId
   }
-
   /** 新建文件夹，返回文件夹 id。 */
   function createFolder(name: string): string {
     const id = `folder_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`
     folders.value[id] = { id, name: name.trim() }
     return id
   }
-
   /** 重命名文件夹。 */
   function renameFolder(id: string, name: string) {
     const folder = folders.value[id]
     if (folder) folder.name = name.trim()
   }
-
   /** 删除文件夹：有接口引用时拒绝并返回 false。 */
   function deleteFolder(id: string): boolean {
     if (apis.value.some((asset) => folderIdOf(asset) === id)) return false
@@ -475,7 +446,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     if (selectedFolderId.value === id) selectedFolderId.value = null
     return true
   }
-
   /** 把接口移到指定文件夹并落库。 */
   async function moveToFolder(asset: ApiAsset, folderId: string | null) {
     if (io.disabled() || saving.value) return
@@ -495,14 +465,13 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       })
       if (current !== context) return
       io.onAssets(assets)
-      ElMessage.success('已移入文件夹')
+      useMessage().success('已移入文件夹')
     } catch (error) {
-      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
+      if (current === context) useMessage().error(error instanceof Error ? error.message : String(error))
     } finally {
       if (current === context) saving.value = false
     }
   }
-
   async function save(test = false) {
     if (saving.value || io.disabled()) return
     const current = context
@@ -532,15 +501,14 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
         form.id = saved.id
         form.revision = saved.revision
       }
-      ElMessage.success(creating ? '接口资产已创建' : '接口资产已更新')
+      useMessage().success(creating ? '接口资产已创建' : '接口资产已更新')
       if (test) await runTest()
     } catch (error) {
-      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
+      if (current === context) useMessage().error(error instanceof Error ? error.message : String(error))
     } finally {
       if (current === context) saving.value = false
     }
   }
-
   async function runTest() {
     if (!form.id || testing.value) return
     const current = context
@@ -571,7 +539,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       if (current === context) testing.value = false
     }
   }
-
   /**
    * 试运行编辑器里的逻辑草稿（未保存也能试）：
    * 先按保存的接口资产发一次真实请求，再把响应交给宿主的沙箱执行器。
@@ -631,17 +598,14 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       if (current === context) logicRunning.value = false
     }
   }
-
   function openImport() {
     if (io.disabled() || saving.value) return
     importVisible.value = true
   }
-
   function openCurl() {
     if (io.disabled() || saving.value) return
     curlVisible.value = true
   }
-
   /** 粘贴 curl 的结果回填编辑表单：新建而不是覆盖已有接口。 */
   function fillFromCurl(draft: {
     method: string
@@ -662,7 +626,6 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
     form.body = draft.body
     dialogVisible.value = true
   }
-
   /**
    * OpenAPI 导入：逐条按同一份协议保存，冲突改名不覆盖。
    * 失败时报告已成功/失败条数，已经写进去的资产保持原样——批量导入不做静默回滚。
@@ -707,19 +670,18 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       if (current !== context) return
       importVisible.value = false
       if (!failures.length) {
-        ElMessage.success(`已导入 ${created} 个接口资产`)
+        useMessage().success(`已导入 ${created} 个接口资产`)
       } else {
-        ElMessage.warning(
+        useMessage().warning(
           `已导入 ${created} 个，失败 ${failures.length} 个：${failures.slice(0, 3).join('；')}`
         )
       }
     } catch (error) {
-      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
+      if (current === context) useMessage().error(error instanceof Error ? error.message : String(error))
     } finally {
       if (current === context) importBusy.value = false
     }
   }
-
   /**
    * 从后端同步：拉实时 OpenAPI 文档 → 与库里的接口比对 → **只新建缺的那些**。
    *
@@ -739,7 +701,7 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
   async function syncFromBackend() {
     if (syncBusy.value || io.disabled()) return
     if (typeof io.ports.fetchOpenApi !== 'function') {
-      ElMessage.error('当前宿主没有提供后端 OpenAPI 文档地址')
+      useMessage().error('当前宿主没有提供后端 OpenAPI 文档地址')
       return
     }
     const current = context
@@ -780,24 +742,23 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       }
       if (current !== context) return
       syncSummary.value = syncSummaryOf(plan, created, failures)
-      if (failures.length) ElMessage.warning(syncSummary.value)
-      else ElMessage.success(syncSummary.value)
+      if (failures.length) useMessage().warning(syncSummary.value)
+      else useMessage().success(syncSummary.value)
     } catch (error) {
       if (current !== context) return
       // 失败也要留在界面上（不只是弹一下）：最常见的原因是文档端点被关掉或前缀配错，
       // 而那正是「为什么点不动」的答案，用户会想再看一眼。
       syncSummary.value = `同步失败：${error instanceof Error ? error.message : String(error)}`
-      ElMessage.error(syncSummary.value)
+      useMessage().error(syncSummary.value)
     } finally {
       if (current === context) syncBusy.value = false
     }
   }
-
   /** 从接口库真正移除资产：仍被画面/事件引用时后端会拒绝并告知引用方。 */
   async function remove(asset: ApiAsset) {
     if (io.disabled() || saving.value) return
     try {
-      await ElMessageBox.confirm(
+      await useMessageBox().confirm(
         `删除接口「${asset.name}」？仍被画面事件或图元取值引用时不会被删除。`,
         '删除接口',
         { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
@@ -812,14 +773,13 @@ export function useApiLibrary(io: ApiLibraryIo): ApiLibraryState {
       if (current !== context) return
       io.onAssets(assets)
       if (form.id === asset.id) dialogVisible.value = false
-      ElMessage.success('接口资产已删除')
+      useMessage().success('接口资产已删除')
     } catch (error) {
-      if (current === context) ElMessage.error(error instanceof Error ? error.message : String(error))
+      if (current === context) useMessage().error(error instanceof Error ? error.message : String(error))
     } finally {
       if (current === context) saving.value = false
     }
   }
-
   return {
     METHODS,
     keyword,

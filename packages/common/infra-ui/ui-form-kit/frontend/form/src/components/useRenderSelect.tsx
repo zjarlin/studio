@@ -2,7 +2,7 @@
 // ui-kit 迁走前的 `frontend/types/schema.ts`，搬家后一直悬空（tsc 只在 include 到它时
 // 才报错，页面构建因为 isolatedModules 与 any 边界静默放过）。
 import type { ComponentOptions, FormSchema } from '@zjarlin/ui-foundation/types/schema'
-import { ElOption, ElOptionGroup } from 'element-plus'
+import { UiOption, UiOptionGroup } from '@zjarlin/ui-overlay'
 import { getSlot } from '@zjarlin/ui-foundation/vue/tsxHelper'
 import type { Slots } from 'vue'
 
@@ -14,13 +14,13 @@ export const useRenderSelect = (slots: Slots) => {
     return item?.componentProps?.options?.map((option) => {
       if (option?.options?.length) {
         return (
-          <ElOptionGroup label={option[labelAlias || 'label']}>
+          <UiOptionGroup label={option[labelAlias || 'label']}>
             {() => {
               return option?.options?.map((v) => {
                 return renderSelectOptionItem(item, v)
               })
             }}
-          </ElOptionGroup>
+          </UiOptionGroup>
         )
       } else {
         return renderSelectOptionItem(item, option)
@@ -37,7 +37,7 @@ export const useRenderSelect = (slots: Slots) => {
     const { label, value, ...other } = option
 
     return (
-      <ElOption
+      <UiOption
         {...other}
         label={labelAlias ? option[labelAlias] : label}
         value={valueAlias ? option[valueAlias] : value}
@@ -49,7 +49,7 @@ export const useRenderSelect = (slots: Slots) => {
               ? getSlot(slots, `${item.field}-option`, { item: option })
               : undefined
         }}
-      </ElOption>
+      </UiOption>
     )
   }
 

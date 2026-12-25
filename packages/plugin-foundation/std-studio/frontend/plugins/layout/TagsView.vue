@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
-import { nextTick, ref, watch } from 'vue'
-import { ArrowDown, ArrowLeft, ArrowRight, Close, RefreshRight } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon, UiDropdown, UiDropdownMenu, UiDropdownItem } from '@zjarlin/ui-overlay'
 import type { TagsViewLabels } from './types.ts'
+import { nextTick, ref, watch } from 'vue'
 
 /**
  * 多页签条：负责页签滚动、激活态、关闭和批量命令。
@@ -17,7 +17,7 @@ const props = defineProps<{
   pinnedKey?: string
   activeKey: string
   showIcons: boolean
-  iconFor: (name?: string) => Component | undefined
+  iconFor: (name?: string) => string | undefined
   labels: TagsViewLabels
 }>()
 const emit = defineEmits<{
@@ -49,12 +49,12 @@ watch(
 <template>
   <nav class="tags-view" :aria-label="props.labels.navigation">
     <button class="tags-tool-button" :aria-label="props.labels.scrollLeft" @click="scroll(-1)">
-      <ElIcon>
-        <ArrowLeft />
-      </ElIcon>
+      <UiIcon>
+        <Icon name="ep:arrow-left" />
+      </UiIcon>
     </button>
     <div ref="scroller" class="tags-scroll">
-      <ElDropdown
+      <UiDropdown
         v-for="tab in props.tabs"
         :key="tab.key"
         trigger="contextmenu"
@@ -62,66 +62,66 @@ watch(
       >
         <div class="page-tab" :class="{ 'is-active': props.activeKey === tab.key }">
           <RouterLink :to="tab.path" :aria-current="props.activeKey === tab.key ? 'page' : undefined">
-            <ElIcon v-if="props.showIcons" class="tab-icon">
-              <component :is="props.iconFor(tab.icon)" />
-            </ElIcon>{{ tab.title }}
+            <UiIcon v-if="props.showIcons" class="tab-icon">
+              <Icon :icon="props.iconFor(tab.icon)" />
+            </UiIcon>{{ tab.title }}
           </RouterLink>
           <button
             v-if="tab.key !== props.pinnedKey"
             :aria-label="`${props.labels.closeTab} ${tab.title}`"
             @click.stop="emit('close', tab.key)"
           >
-            <ElIcon>
-              <Close />
-            </ElIcon>
+            <UiIcon>
+              <Icon name="ep:close" />
+            </UiIcon>
           </button>
         </div>
         <template #dropdown>
-          <ElDropdownMenu>
-            <ElDropdownItem
+          <UiDropdownMenu>
+            <UiDropdownItem
               v-for="command in actions"
               :key="command"
               :command="command"
               :disabled="command === 'closeCurrent' && tab.key === props.pinnedKey"
             >
               {{ props.labels.commands[command] }}
-            </ElDropdownItem>
-          </ElDropdownMenu>
+            </UiDropdownItem>
+          </UiDropdownMenu>
         </template>
-      </ElDropdown>
+      </UiDropdown>
     </div>
     <button class="tags-tool-button" :aria-label="props.labels.scrollRight" @click="scroll(1)">
-      <ElIcon>
-        <ArrowRight />
-      </ElIcon>
+      <UiIcon>
+        <Icon name="ep:arrow-right" />
+      </UiIcon>
     </button>
     <button
       class="tags-tool-button"
       :aria-label="props.labels.refresh"
       @click="emit('action', 'refresh', props.activeKey)"
     >
-      <ElIcon>
-        <RefreshRight />
-      </ElIcon>
+      <UiIcon>
+        <Icon name="ep:refresh-right" />
+      </UiIcon>
     </button>
-    <ElDropdown @command="(command: string) => emit('action', command, props.activeKey)">
+    <UiDropdown @command="(command: string) => emit('action', command, props.activeKey)">
       <button class="tags-tool-button" :aria-label="props.labels.actions">
-        <ElIcon>
-          <ArrowDown />
-        </ElIcon>
+        <UiIcon>
+          <Icon name="ep:arrow-down" />
+        </UiIcon>
       </button>
       <template #dropdown>
-        <ElDropdownMenu>
-          <ElDropdownItem
+        <UiDropdownMenu>
+          <UiDropdownItem
             v-for="command in actions"
             :key="command"
             :command="command"
             :disabled="command === 'closeCurrent' && props.activeKey === props.pinnedKey"
           >
             {{ props.labels.commands[command] }}
-          </ElDropdownItem>
-        </ElDropdownMenu>
+          </UiDropdownItem>
+        </UiDropdownMenu>
       </template>
-    </ElDropdown>
+    </UiDropdown>
   </nav>
 </template>

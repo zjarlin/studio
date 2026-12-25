@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiButton, UiInput } from '@zjarlin/ui-overlay'
 import type { KeyValueRow } from "./model.mjs";
 
 const props = withDefaults(
@@ -42,30 +43,30 @@ function patchRow(index: number, field: keyof KeyValueRow, value: unknown) {
   <div class="key-value-editor">
     <div class="key-value-editor__head">
       <span class="key-value-editor__title">{{ title }}</span>
-      <el-button size="small" :disabled="disabled" @click="addRow">{{
+      <UiButton size="small" :disabled="disabled" @click="addRow">{{
         addText
-      }}</el-button>
+      }}</UiButton>
     </div>
     <div
       v-for="(row, index) in modelValue"
       :key="index"
       class="key-value-editor__row"
     >
-      <el-input
+      <UiInput
         :model-value="row.key"
         :placeholder="keyPlaceholder"
         :disabled="disabled"
         @update:model-value="(value) => patchRow(index, 'key', value)"
       />
-      <el-input
+      <UiInput
         :model-value="row.value"
         :placeholder="valuePlaceholder"
         :disabled="disabled"
         @update:model-value="(value) => patchRow(index, 'value', value)"
       />
-      <el-button size="small" :disabled="disabled" @click="removeRow(index)">
+      <UiButton size="small" :disabled="disabled" @click="removeRow(index)">
         {{ t("axiosConfig.form.remove") }}
-      </el-button>
+      </UiButton>
     </div>
     <p v-if="!modelValue.length" class="key-value-editor__empty">
       {{ emptyText }}

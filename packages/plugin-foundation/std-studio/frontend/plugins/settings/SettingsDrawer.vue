@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { UiDrawer, UiButton, UiTabs, UiTabPane, UiForm, UiFormItem, UiInput, UiDivider, UiColorPicker, UiSwitch, UiRadioGroup, UiRadioButton } from '@zjarlin/ui-overlay'
 import { computed, inject, ref, watch } from 'vue'
 import LayoutSettingsFields from '../layout/LayoutSettingsFields.vue'
 import ShellIcon from '../layout/ShellIcon.vue'
 import { contextKey, service } from '../../kernel/registry'
 import DevToolsSection from '@zjarlin/devtools/DevToolsSection.vue'
+import type { UiSkinRegistry } from '@zjarlin/ui-overlay/ui-skin'
 import type { Settings } from './model'
 import { defaultSettings } from './model'
 import { DEFAULT_THEME_COLOR } from './brand'
@@ -13,6 +15,8 @@ import AboutSection from './AboutSection.vue'
 const settings = service<Settings>('std:settings')
 const root = inject(contextKey)
 const devtools = root?.get('std:devtools')
+const skinRegistry = root?.get('std:ui-skins') as UiSkinRegistry | undefined
+const uiStyles = computed(() => skinRegistry?.descriptors() ?? [])
 const open = ref(false)
 const section = ref('appearance')
 // 设置中心是插件页签宿主：壳与市场插件通过 Cordis 服务共享页签目录。
@@ -68,27 +72,27 @@ const reset = () => {
   <button class="icon-button" aria-label="设置中心" title="设置中心" @click="open = true">
     <ShellIcon name="settings" />
   </button>
-  <ElDrawer v-model="open" title="设置中心" size="min(520px, 95vw)" append-to-body>
-    <ElTabs v-model="section" class="settings-tabs">
-    <ElTabPane label="外观与布局" name="appearance">
+  <UiDrawer v-model="open" title="设置中心" size="min(520px, 95vw)" append-to-body>
+    <UiTabs v-model="section" class="settings-tabs">
+    <UiTabPane label="外观与布局" name="appearance">
     <template v-if="section === 'appearance'">
     <section class="settings-section">
       <h3>应用标识</h3>
-      <ElForm label-position="top">
-        <ElFormItem label="应用名称">
-          <ElInput v-model="settings.title" placeholder="Std Studio" maxlength="40" clearable />
-        </ElFormItem>
-        <ElFormItem label="应用图标">
+      <UiForm label-position="top">
+        <UiFormItem label="应用名称">
+          <UiInput v-model="settings.title" placeholder="Std Studio" maxlength="40" clearable />
+        </UiFormItem>
+        <UiFormItem label="应用图标">
           <LogoPicker />
-        </ElFormItem>
-      </ElForm>
+        </UiFormItem>
+      </UiForm>
     </section>
-    <ElDivider />
+    <UiDivider />
     <section class="settings-section">
       <h3>外观</h3>
       <div class="settings-row">
         <span>主题颜色</span>
-        <ElColorPicker
+        <UiColorPicker
           :model-value="settings.themeColor"
           :predefine="colors"
           aria-label="主题颜色"
@@ -97,10 +101,18 @@ const reset = () => {
       </div>
       <div class="settings-row">
         <span>深色模式</span>
-        <ElSwitch v-model="settings.dark" aria-label="深色模式" />
+        <UiSwitch v-model="settings.dark" aria-label="深色模式" />
+      </div>
+      <div class="settings-row">
+        <span>组件库风格</span>
+        <UiRadioGroup v-model="settings.uiStyle" aria-label="组件库风格">
+          <UiRadioButton v-for="style in uiStyles" :key="style.name" :value="style.name">
+            {{ style.label }}
+          </UiRadioButton>
+        </UiRadioGroup>
       </div>
     </section>
-    <ElDivider />
+    <UiDivider />
     <LayoutSettingsFields
       v-model:menu-mode="settings.menuMode"
       v-model:show-logo="settings.showLogo"
@@ -113,37 +125,37 @@ const reset = () => {
       v-model:compact="settings.compact"
       :labels="layoutLabels"
     />
-    <ElDivider />
+    <UiDivider />
     <section class="settings-section">
       <h3>页面助手</h3>
       <div class="settings-row">
         <span>面板位置</span>
-        <ElRadioGroup
+        <UiRadioGroup
           v-model="settings.pageAgentPanelPosition"
           aria-label="页面助手面板位置"
         >
-          <ElRadioButton value="top">顶部</ElRadioButton>
-          <ElRadioButton value="bottom">底部</ElRadioButton>
-        </ElRadioGroup>
+          <UiRadioButton value="top">顶部</UiRadioButton>
+          <UiRadioButton value="bottom">底部</UiRadioButton>
+        </UiRadioGroup>
       </div>
     </section>
     <template v-if="devtools">
       <DevToolsSection :installed="devtools.installed()" />
     </template>
-    <ElDivider />
+    <UiDivider />
     <AboutSection />
     <p class="settings-hint">修改会自动保存到服务器，并在同一登录身份的其他浏览器中同步。</p>
     </template>
-    </ElTabPane>
-    <ElTabPane v-for="tab in pluginTabs" :key="tab.id" :label="tab.title" :name="tab.id" lazy>
+    </UiTabPane>
+    <UiTabPane v-for="tab in pluginTabs" :key="tab.id" :label="tab.title" :name="tab.id" lazy>
       <component :is="tab.component" v-if="open && section === tab.id" />
-    </ElTabPane>
-    </ElTabs>
+    </UiTabPane>
+    </UiTabs>
     <template #footer>
-      <ElButton v-if="section === 'appearance'" @click="reset">恢复默认</ElButton>
-      <ElButton type="primary" @click="open = false">完成</ElButton>
+      <UiButton v-if="section === 'appearance'" @click="reset">恢复默认</UiButton>
+      <UiButton type="primary" @click="open = false">完成</UiButton>
     </template>
-  </ElDrawer>
+  </UiDrawer>
 </template>
 
 <style scoped>

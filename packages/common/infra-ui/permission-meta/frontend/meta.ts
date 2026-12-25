@@ -1,3 +1,4 @@
+import { UiRow, UiCol } from '@zjarlin/ui-overlay'
 // 纯逻辑层：模板 AST → 元树。不依赖 vite、不依赖 Vue 运行时，可整体搬走复用。
 //
 // 三条硬规则（README「边界」逐条对应）：
@@ -5,7 +6,7 @@
 // 2. 组件标签（tagType === COMPONENT，含 el-*/a-*）是黑盒：标了就是单个叶节点，
 //    没标的整棵子树都不采集；插件永远不打开业务组件自己的 .vue，也不展开它的内部。
 // 3. 层归属由「最近的标记后代」决定：中间夹着的原生元素与 <template> 透明穿透，
-//    这样 <el-row>/<el-col>/<template v-if> 这类包裹不会把子块孤立成另一个根。
+//    这样 <UiRow>/<UiCol>/<template v-if> 这类包裹不会把子块孤立成另一个根。
 
 /** 元树节点：字段与顺序即对外契约。 */
 export interface MetaNode {
@@ -58,7 +59,7 @@ export const PERMISSION_META_DIRECTIVE = 'permission-meta'
  * 「只有写了 v-meta 才进树」是唯一采集入口，所以这里不需要额外拦截逻辑；
  * 它同时是「哪些标签算底层组件」的唯一判据，供下钻与告警使用。
  */
-export const BASIC_COMPONENT_PREFIXES: readonly string[] = ['el-', 'a-']
+export const BASIC_COMPONENT_PREFIXES: readonly string[] = ['el-', 'a-', 'ui-']
 
 /** 原生标签黑名单：默认不采集；显式写 v-meta 时按「页面就地区块」采集。 */
 export const BASIC_NATIVE_TAGS: readonly string[] = [
@@ -70,7 +71,9 @@ export const BASIC_NATIVE_TAGS: readonly string[] = [
 
 export function isBasicComponent(tag: string): boolean {
   const lower = tag.toLowerCase()
-  return BASIC_COMPONENT_PREFIXES.some((prefix) => lower.startsWith(prefix))
+  if (BASIC_COMPONENT_PREFIXES.some((prefix) => lower.startsWith(prefix))) return true
+  // 无头组件用 PascalCase `Ui*`（UiButton / UiFormItem…），同样视为底层组件。
+  return /^Ui[A-Z]/.test(tag)
 }
 
 export function isBasicNativeTag(tag: string): boolean {

@@ -1,6 +1,6 @@
 <template>
   <div v-if="options.length" class="sample-path">
-    <el-select
+    <UiSelect
       :model-value="modelValue || ''"
       filterable
       clearable
@@ -8,12 +8,13 @@
       :placeholder="t('iotIngestion.samplePath')"
       @update:model-value="emit('update:modelValue', String($event || ''))"
     >
-      <el-option v-for="item in options" :key="item.path" :label="item.label" :value="item.path" />
-    </el-select>
+      <UiOption v-for="item in options" :key="item.path" :label="item.label" :value="item.path" />
+    </UiSelect>
     <span class="sample-hint">{{ t('iotIngestion.sampleHint') }}</span>
   </div>
 </template>
 <script setup lang="ts">
+import { UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PathOption } from './pickerTypes'

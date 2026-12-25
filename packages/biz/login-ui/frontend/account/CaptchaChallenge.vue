@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDialog, UiAlert, UiButton } from '@zjarlin/ui-overlay'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
@@ -181,10 +182,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <el-dialog :model-value="true" :title="t('account.serverCaptchaTitle')" width="min(390px, calc(100vw - 32px))"
+    <UiDialog :model-value="true" :title="t('account.serverCaptchaTitle')" width="min(390px, calc(100vw - 32px))"
         align-center append-to-body :close-on-click-modal="false" @update:model-value="close">
         <div class="captcha-challenge" :aria-busy="busy">
-            <el-alert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" role="alert" />
+            <UiAlert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" role="alert" />
             <template v-if="challenge">
                 <p class="captcha-instruction" aria-live="polite">
                     {{ type === 'blockPuzzle' ? t('account.captchaSlide') : t('account.captchaClick') }}
@@ -218,15 +219,15 @@ onBeforeUnmount(() => {
             </p>
         </div>
         <template #footer>
-            <el-button @click="close">{{ t('account.captchaCancel') }}</el-button>
-            <el-button :loading="busy" @click="refresh(false)">{{
+            <UiButton @click="close">{{ t('account.captchaCancel') }}</UiButton>
+            <UiButton :loading="busy" @click="refresh(false)">{{
                 t('account.captchaRefresh')
-                }}</el-button>
-            <el-button type="primary" :disabled="!canVerify" :loading="busy" @click="verify">{{
+                }}</UiButton>
+            <UiButton type="primary" :disabled="!canVerify" :loading="busy" @click="verify">{{
                 t('account.captchaVerify')
-                }}</el-button>
+                }}</UiButton>
         </template>
-    </el-dialog>
+    </UiDialog>
 </template>
 
 <style scoped>

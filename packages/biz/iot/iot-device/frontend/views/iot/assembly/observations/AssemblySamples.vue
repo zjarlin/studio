@@ -1,14 +1,14 @@
 <template>
-  <el-table :data="rows" border :empty-text="emptyText || t('iotAssembly.noSamples')">
-    <el-table-column
+  <UiTable :data="rows" border :empty-text="emptyText || t('iotAssembly.noSamples')">
+    <UiTableColumn
       v-if="firstRow !== undefined"
       :label="t('iotAssembly.rowNumber')"
       width="85"
       align="center"
     >
       <template #default="scope">#{{ (firstRow ?? 1) + scope.$index }}</template>
-    </el-table-column>
-    <el-table-column :label="t('iotAssembly.property')" min-width="210">
+    </UiTableColumn>
+    <UiTableColumn :label="t('iotAssembly.property')" min-width="210">
       <template #default="{ row }">
         <strong>{{ titleOf(row.sample.key) }}</strong>
         <div
@@ -18,48 +18,49 @@
           {{ row.sample.key }}
         </div>
       </template>
-    </el-table-column>
-    <el-table-column :label="t('iotAssembly.value')" min-width="130">
+    </UiTableColumn>
+    <UiTableColumn :label="t('iotAssembly.value')" min-width="130">
       <template #default="{ row }">
         <span class="sample-value">{{ valueText(row.sample) }}</span>
-        <el-tooltip v-if="dictionaryLabel(row.sample)" :content="t('iotAssembly.valueFromDictionary')">
-          <el-tag class="sample-dict-tag" size="small" type="info" effect="plain">
+        <UiTooltip v-if="dictionaryLabel(row.sample)" :content="t('iotAssembly.valueFromDictionary')">
+          <UiTag class="sample-dict-tag" size="small" type="info" effect="plain">
             {{ t('iotAssembly.dictionary') }}
-          </el-tag>
-        </el-tooltip>
+          </UiTag>
+        </UiTooltip>
         <span v-if="row.sample.value != null" class="sample-unit">
           {{ unitOf(row.sample.key) }}
         </span>
       </template>
-    </el-table-column>
+    </UiTableColumn>
     <!--
       原始值只在「换算后与原始值不同」时才有信息量：倍率 1 / 偏移 0 / 无字典时两列逐行相同，
       一排 657.25 并排出现两次只是噪声。整张表都不需要时这一列直接不渲染，
       需要核对寄存器读数（有倍率、二次项或字典映射）时才出现。
     -->
-    <el-table-column v-if="showRawColumn" :label="t('iotAssembly.rawValue')" min-width="120">
+    <UiTableColumn v-if="showRawColumn" :label="t('iotAssembly.rawValue')" min-width="120">
       <template #default="{ row }">{{ formatSampleValue(row.sample.rawValue) }}</template>
-    </el-table-column>
-    <el-table-column :label="t('iotAssembly.quality')" width="140">
+    </UiTableColumn>
+    <UiTableColumn :label="t('iotAssembly.quality')" width="140">
       <template #default="{ row }">
-        <el-tag :type="row.sample.quality === 'OK' ? 'success' : 'danger'" size="small">
+        <UiTag :type="row.sample.quality === 'OK' ? 'success' : 'danger'" size="small">
           {{ qualityLabel(row.sample.quality) }}
-        </el-tag>
+        </UiTag>
       </template>
-    </el-table-column>
-    <el-table-column :label="t('iotAssembly.sampledAt')" min-width="190">
+    </UiTableColumn>
+    <UiTableColumn :label="t('iotAssembly.sampledAt')" min-width="190">
       <template #default="{ row }">{{ formatSampleTime(row.sampledAt, locale) }}</template>
-    </el-table-column>
-    <el-table-column
+    </UiTableColumn>
+    <UiTableColumn
       prop="sample.error"
       :label="t('iotAssembly.error')"
       min-width="160"
       show-overflow-tooltip
     />
-  </el-table>
+  </UiTable>
 </template>
 
 <script setup lang="ts">
+import { UiTable, UiTableColumn, UiTooltip, UiTag } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from '../shared/useAssembly'

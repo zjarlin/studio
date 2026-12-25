@@ -31,7 +31,8 @@
     "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
-    "element-plus": "catalog:peer",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "vue": "catalog:peer"
   }
 }

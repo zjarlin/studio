@@ -38,6 +38,8 @@
 
 ## 目录与导入边界
 
+- 前端只用无头组件库 `@zjarlin/ui-overlay` 的 `Ui*`；`element-plus` 仅限 `*adapter-*` 适配包。禁止 `El*`/`Bui*` 别名与「兼容」双导出，详见 [`docs/agents/headless-ui.md`](docs/agents/headless-ui.md)。
+
 - 前端包根按**半边**分：`shared/`（契约 + `shared/api.ts` 这个 API 默认实现）、`backend/`（**只放服务端
   半边**）、`frontend/`、`tests/`、`migrations/`。**没有 `src/` 这一层**；47 个包已全部是
   `frontend/views`，不要再新开 `src/`。

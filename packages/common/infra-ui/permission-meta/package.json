@@ -69,8 +69,9 @@
     }
   },
   "peerDependencies": {
-    "vue": "catalog:peer",
-    "vite": "catalog:peer"
+    "@zjarlin/ui-overlay": "workspace:*",
+    "vite": "catalog:peer",
+    "vue": "catalog:peer"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

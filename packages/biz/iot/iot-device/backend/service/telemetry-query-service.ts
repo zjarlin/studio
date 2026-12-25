@@ -30,16 +30,13 @@
  * - 时间比较参数按方言给：PG 用 ISO 字符串（`timestamptz` 能直接比），
  *   sql.js 用整数毫秒（与 Kotlin sqlite-jdbc 写入的 `Timestamp` 同口径）。
  */
+import { AssemblyViewService } from './assembly-view-service.ts'
 import { inject, getServiceOptional, Single, type ServiceToken } from '@zjarlin/cordis-ext/backend'
 import {
   GRM_DB,
   type Db,
   type FieldFilter,
   type QueryOptions, namedResultOf } from '@zjarlin/tgm-ext/backend'
-import { bindId } from '@zjarlin/entity-model/backend'
-import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { instantMillisOrNull } from '@zjarlin/platform-wire/backend'
-import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
 import type {
   AssemblyEventView,
   AssemblyHistoryPage,
@@ -50,6 +47,11 @@ import type {
   PropertyConfiguration,
   AssemblyView,
 } from '../../shared/assembly.ts'
+import { bindId } from '@zjarlin/entity-model/backend'
+import { platformError } from '@zjarlin/platform-http-contract/shared'
+import { instantMillisOrNull } from '@zjarlin/platform-wire/backend'
+import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
+import type {
 import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan } from './assembly-plan.ts'
 import { boolOf, effectiveConnectionStateOf, epochMillisOf, STALE_MILLIS } from './connection-state.ts'

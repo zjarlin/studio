@@ -11,48 +11,48 @@
       <span></span>
     </div>
     <div v-for="(row, index) in rows" :key="index" class="range-grid">
-      <el-input-number
+      <UiInputNumber
         :model-value="numberValue(row, 'indexMin')"
         :controls="false"
         :aria-label="label('indexMin')"
         @update:model-value="updateRow(index, 'indexMin', $event)"
       />
-      <el-input-number
+      <UiInputNumber
         :model-value="numberValue(row, 'indexMax')"
         :controls="false"
         :aria-label="label('indexMax')"
         @update:model-value="updateRow(index, 'indexMax', $event)"
       />
-      <el-input-number
+      <UiInputNumber
         :model-value="numberValue(row, 'indexSubtract')"
         :controls="false"
         :aria-label="label('indexSubtract')"
         @update:model-value="updateRow(index, 'indexSubtract', $event)"
       />
-      <el-input
+      <UiInput
         :model-value="textValue(row, 'sourceNodeKey')"
         :aria-label="label('sourceNodeKey')"
         @update:model-value="updateRow(index, 'sourceNodeKey', $event)"
       />
-      <el-input
+      <UiInput
         :model-value="textValue(row, 'identifierPrefix')"
         :aria-label="label('identifierPrefix')"
         @update:model-value="updateRow(index, 'identifierPrefix', $event)"
       />
-      <el-input-number
+      <UiInputNumber
         :model-value="numberValue(row, 'identifierWidth')"
         :controls="false"
         :aria-label="label('identifierWidth')"
         @update:model-value="updateRow(index, 'identifierWidth', $event)"
       />
-      <el-input
+      <UiInput
         :model-value="textValue(row, 'valuePath')"
         :aria-label="label('valuePath')"
         @update:model-value="updateRow(index, 'valuePath', $event)"
       />
-      <el-button type="danger" text @click="removeRow(index)">{{ t('iotIngestion.remove') }}</el-button>
+      <UiButton type="danger" text @click="removeRow(index)">{{ t('iotIngestion.remove') }}</UiButton>
     </div>
-    <el-button size="small" plain @click="addRow">{{ t('iotIngestion.addRow') }}</el-button>
+    <UiButton size="small" plain @click="addRow">{{ t('iotIngestion.addRow') }}</UiButton>
     <div v-if="bounds" class="range-track" :aria-label="t('iotIngestion.mapping')">
       <div
         v-for="segment in segments"
@@ -73,6 +73,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { UiInputNumber, UiInput, UiButton } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isRecord } from './schema'

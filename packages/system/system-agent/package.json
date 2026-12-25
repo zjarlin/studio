@@ -42,6 +42,7 @@
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "ajv": "catalog:backend",
     "deep-chat": "catalog:frontend",

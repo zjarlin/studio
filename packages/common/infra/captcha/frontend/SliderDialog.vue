@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { UiDialog, UiButton } from '@zjarlin/ui-overlay'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
-import { ElButton, ElDialog } from 'element-plus'
 import { ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CaptchaService } from '../shared/index.js'
@@ -38,7 +38,7 @@ function verify() {
 </script>
 
 <template>
-    <el-dialog :model-value="true" :title="t('title')" width="min(390px, calc(100vw - 32px))" align-center
+    <UiDialog :model-value="true" :title="t('title')" width="min(390px, calc(100vw - 32px))" align-center
         append-to-body :close-on-click-modal="false" @update:model-value="emit('cancel')">
         <p>{{ t('slide') }}</p>
         <svg viewBox="0 0 310 120" class="board" role="img" :aria-label="t('image')">
@@ -53,11 +53,11 @@ function verify() {
             @keyup.enter="verify" />
         <p v-if="message" role="alert">{{ t(message) }}</p>
         <template #footer>
-            <el-button @click="emit('cancel')">{{ t('cancel') }}</el-button>
-            <el-button @click="refresh()">{{ t('refresh') }}</el-button>
-            <el-button type="primary" :disabled="offset === 0" @click="verify">{{ t('verify') }}</el-button>
+            <UiButton @click="emit('cancel')">{{ t('cancel') }}</UiButton>
+            <UiButton @click="refresh()">{{ t('refresh') }}</UiButton>
+            <UiButton type="primary" :disabled="offset === 0" @click="verify">{{ t('verify') }}</UiButton>
         </template>
-    </el-dialog>
+    </UiDialog>
 </template>
 
 <style scoped>

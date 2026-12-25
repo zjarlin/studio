@@ -1,4 +1,4 @@
-import { ElMenuItem, ElSubMenu } from 'element-plus'
+import { UiMenuItem, UiSubMenu } from '@zjarlin/ui-overlay'
 import type { VNodeChild } from 'vue'
 import { offerContextMenu } from './context-menu.ts'
 import type { NavigationItem } from './types'
@@ -28,7 +28,7 @@ export function useRenderMenuItem(
     items.map((item) => {
       if (!item.children?.length) {
         return (
-          <ElMenuItem
+          <UiMenuItem
             key={item.id}
             index={item.id}
             {...contextHandler(item)}
@@ -38,11 +38,11 @@ export function useRenderMenuItem(
               default: () => renderIcon(item),
               title: () => renderTitle(item)
             }}
-          </ElMenuItem>
+          </UiMenuItem>
         )
       }
       return (
-        <ElSubMenu
+        <UiSubMenu
           key={item.id}
           index={item.id}
           {...contextHandler(item)}
@@ -52,7 +52,7 @@ export function useRenderMenuItem(
             title: () => [renderIcon(item), renderTitle(item)],
             default: () => renderMenuItem(item.children ?? [])
           }}
-        </ElSubMenu>
+        </UiSubMenu>
       )
     })
 

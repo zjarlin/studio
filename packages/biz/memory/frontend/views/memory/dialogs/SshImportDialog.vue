@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiSelect, UiOption, UiInput, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 从配对设备导入 SSH 配置。
  *
@@ -8,23 +10,17 @@
 import { ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService, type SshDevice } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
-
 defineOptions({ name: 'MemorySshImportDialog' })
-
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [] }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const devices = ref<SshDevice[]>([])
 const devicesError = ref('')
 const deviceId = ref('')
 const busy = ref(false)
 const error = ref('')
 const loading = ref(false)
-
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -38,11 +34,9 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (open) void load()
 }, { immediate: true })
-
 async function submit(): Promise<void> {
   error.value = ''
   busy.value = true
@@ -61,7 +55,6 @@ async function submit(): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -71,23 +64,23 @@ async function submit(): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex flex-col gap-3">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
-      <el-select
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
+      <UiSelect
         v-if="devices.length"
         v-model="deviceId"
         placeholder="选择配对设备"
         class="w-full"
       >
-        <el-option v-for="item in devices" :key="item.id" :label="`${item.label} · ${item.status}`" :value="item.id" />
-      </el-select>
+        <UiOption v-for="item in devices" :key="item.id" :label="`${item.label} · ${item.status}`" :value="item.id" />
+      </UiSelect>
       <!-- 通道未接入时取不到设备列表：与 SSH 主机编辑同一条顺序 —— 先给可填的
            字段，再说为什么没有现成选项。有设备列表时只保留下拉（ID 从列表选）。 -->
-      <el-input v-if="devices.length === 0" v-model="deviceId" placeholder="设备 ID（UUID）" />
-      <el-alert v-if="devicesError" :title="devicesError" type="warning" :closable="false" />
+      <UiInput v-if="devices.length === 0" v-model="deviceId" placeholder="设备 ID（UUID）" />
+      <UiAlert v-if="devicesError" :title="devicesError" type="warning" :closable="false" />
     </div>
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="busy" @click="submit">读取并导入</el-button>
+      <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
+      <UiButton type="primary" :loading="busy" @click="submit">读取并导入</UiButton>
     </template>
   </Dialog>
 </template>

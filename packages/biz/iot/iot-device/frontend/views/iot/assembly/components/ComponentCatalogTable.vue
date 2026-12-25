@@ -11,7 +11,7 @@
   只是把「删不掉」变成了「看得见的删」。同页的装配明细行内删除也走这条判据。
 -->
 <template>
-  <el-table
+  <UiTable
     v-loading="loading"
     :data="entries"
     row-key="id"
@@ -19,24 +19,24 @@
     :row-class-name="rowClass"
     :empty-text="emptyText"
   >
-    <el-table-column :label="t('iotSetup.includeInAssembly')" width="72" align="center">
+    <UiTableColumn :label="t('iotSetup.includeInAssembly')" width="72" align="center">
       <template #default="{ row }">
-        <el-checkbox
+        <UiCheckbox
           :model-value="countOf(row.id) > 0"
           :aria-label="`${title} · ${row.title} · ${t('iotSetup.includeInAssembly')}`"
           @change="(checked: string | number | boolean) => emit('select', row, Boolean(checked))"
         />
       </template>
-    </el-table-column>
+    </UiTableColumn>
 
-    <el-table-column :label="t('iotSetup.component')" min-width="240">
+    <UiTableColumn :label="t('iotSetup.component')" min-width="240">
       <template #default="{ row }">
         <div class="component-cell">
           <div class="title-line">
             <strong class="title">{{ row.title }}</strong>
-            <el-tag v-if="countOf(row.id) > 0" size="small" type="success" effect="light" round>
+            <UiTag v-if="countOf(row.id) > 0" size="small" type="success" effect="light" round>
               {{ unitLabel }} {{ countOf(row.id) }}
-            </el-tag>
+            </UiTag>
           </div>
           <div class="key">{{ row.key }}</div>
           <div v-if="boundOf(row.id) > 0" class="bound">
@@ -52,31 +52,31 @@
           </div>
         </div>
       </template>
-    </el-table-column>
+    </UiTableColumn>
 
-    <el-table-column :label="t('iotAssembly.protocol')" min-width="150">
+    <UiTableColumn :label="t('iotAssembly.protocol')" min-width="150">
       <template #default="{ row }">
-        <el-tag size="small" effect="plain" type="info">{{ protocolTitle(row) }}</el-tag>
+        <UiTag size="small" effect="plain" type="info">{{ protocolTitle(row) }}</UiTag>
       </template>
-    </el-table-column>
+    </UiTableColumn>
 
-    <el-table-column :label="t('iotSetup.model')" min-width="170">
+    <UiTableColumn :label="t('iotSetup.model')" min-width="170">
       <template #default="{ row }">
         <span class="model">{{ modelTitle(row.modelId) }}</span>
       </template>
-    </el-table-column>
+    </UiTableColumn>
 
     <!-- 组件的属性数量来自它绑定的物模型；`protocol.properties` 现在恒为空，不能再拿它计数。 -->
-    <el-table-column :label="t('iotSetup.mapping')" width="88" align="right">
+    <UiTableColumn :label="t('iotSetup.mapping')" width="88" align="right">
       <template #default="{ row }">
         <span class="count">{{ propertyCount(row) }}</span>
       </template>
-    </el-table-column>
+    </UiTableColumn>
 
     <!-- 数量就是「三色灯×1、电表×6」里的 N；未勾选的行不显示数量，勾选即装 1 台。 -->
-    <el-table-column :label="t('iotSetup.quantity')" width="150" align="center">
+    <UiTableColumn :label="t('iotSetup.quantity')" width="150" align="center">
       <template #default="{ row }">
-        <el-input-number
+        <UiInputNumber
           v-if="countOf(row.id) > 0"
           :model-value="countOf(row.id)"
           :min="0"
@@ -87,23 +87,23 @@
           :aria-label="`${row.title} · ${t('iotSetup.quantity')}`"
           @update:model-value="(value: number | null | undefined) => changeCount(row, value)"
         />
-        <el-button
+        <UiButton
           v-else
           link
           type="primary"
           size="small"
-          :icon="Plus"
+          :icon="'ep:plus'"
           class="add"
           @click="emit('select', row, true)"
         >
           {{ t('iotSetup.addToAssembly') }}
-        </el-button>
+        </UiButton>
       </template>
-    </el-table-column>
+    </UiTableColumn>
 
-    <el-table-column :label="t('iotAssembly.operation')" width="120" align="right">
+    <UiTableColumn :label="t('iotAssembly.operation')" width="120" align="right">
       <template #default="{ row }">
-        <el-button
+        <UiButton
           v-if="countOf(row.id) > 0"
           link
           type="danger"
@@ -112,14 +112,14 @@
           @click="emit('remove', row)"
         >
           {{ t('iotSetup.removeFromAssembly') }}
-        </el-button>
+        </UiButton>
         <span v-else class="muted">—</span>
       </template>
-    </el-table-column>
-  </el-table>
+    </UiTableColumn>
+  </UiTable>
 </template>
 <script setup lang="ts">
-import { Plus } from '@element-plus/icons-vue'
+import { UiTable, UiTableColumn, UiCheckbox, UiTag, UiInputNumber, UiButton } from '@zjarlin/ui-overlay'
 import { useI18n } from 'vue-i18n'
 import type { ComponentDefinition } from '../shared/types'
 

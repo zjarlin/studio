@@ -30,7 +30,8 @@
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/plugin-market": "workspace:*",
-    "element-plus": "catalog:peer",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "vue": "catalog:peer"
   }
 }

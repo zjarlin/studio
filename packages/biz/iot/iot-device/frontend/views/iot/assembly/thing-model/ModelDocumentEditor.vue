@@ -2,21 +2,22 @@
     <section class="model-editor">
         <div class="toolbar">
             <strong>{{ t('iotModels.editing') }}</strong>
-            <el-tag v-if="model" type="info">{{ t('iotModels.newVersion') }}</el-tag>
+            <UiTag v-if="model" type="info">{{ t('iotModels.newVersion') }}</UiTag>
             <div class="actions">
-                <el-button @click="cancel">{{ t('iotModels.cancel') }}</el-button>
-                <el-button type="primary" :loading="busy" @click="publish">{{
+                <UiButton @click="cancel">{{ t('iotModels.cancel') }}</UiButton>
+                <UiButton type="primary" :loading="busy" @click="publish">{{
                     t('iotModels.publish')
-                    }}</el-button>
+                    }}</UiButton>
             </div>
         </div>
-        <el-alert v-if="error" :title="error" type="error" :closable="false" />
+        <UiAlert v-if="error" :title="error" type="error" :closable="false" />
         <ThingModelDraft ref="draftRef" v-model:model-key="key" v-model:document="document" :key-locked="!!model"
             :before-import="beforeLeave" />
     </section>
 </template>
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiTag, UiButton, UiAlert } from '@zjarlin/ui-overlay'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ModelDocument } from '../shared/types.ts'
@@ -43,7 +44,7 @@ async function beforeLeave() {
     draftRef.value?.flushEdits()
     if (document.value === initial && key.value === (props.model?.key || '')) return true
     try {
-        await ElMessageBox.confirm(t('iotModels.draftConfirm'), t('iotModels.editing'), {
+        await useMessageBox().confirm(t('iotModels.draftConfirm'), t('iotModels.editing'), {
             confirmButtonText: t('iotModels.discard'),
             cancelButtonText: t('iotModels.keep'),
             type: 'warning'
@@ -59,7 +60,7 @@ async function cancel() {
 function publish() {
     const errors = draftRef.value?.validate() || []
     if (errors.length) {
-        ElMessage.error(errors[0])
+        useMessage().error(errors[0])
         return
     }
     emit('publish', key.value.trim(), document.value)
@@ -74,7 +75,6 @@ defineExpose({ beforeLeave })
     flex-direction: column;
     gap: 16px;
 }
-
 .toolbar,
 .actions {
     display: flex;
@@ -82,7 +82,6 @@ defineExpose({ beforeLeave })
     flex-wrap: wrap;
     gap: 12px;
 }
-
 .actions {
     margin-left: auto;
 }

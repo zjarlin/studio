@@ -5,7 +5,7 @@
  * 只消费 `JobSnapshot`，不自己轮询；宿主/插件把最新快照传进来即可。
  * 文案通过 `labels` 覆盖，默认中文。
  */
-import { ElButton, ElProgress, ElTag } from 'element-plus'
+import { UiButton, UiProgress, UiTag } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import type { JobSnapshot } from '../../shared/contract.ts'
 import type { JobProgressLabels } from './job-progress-types.ts'
@@ -91,18 +91,18 @@ function stageStatus(status: string): string {
       <div class="job-progress__head">
         <div class="job-progress__title">
           <span>{{ job.title }}</span>
-          <ElTag size="small" :type="tagType">{{ statusLabel }}</ElTag>
+          <UiTag size="small" :type="tagType">{{ statusLabel }}</UiTag>
         </div>
         <div class="job-progress__meta">
           <span v-if="elapsed">{{ text.elapsed }} {{ elapsed }}</span>
           <span v-if="job.message">{{ job.message }}</span>
-          <ElButton v-if="canCancel" size="small" text type="danger" @click="emit('cancel')">
+          <UiButton v-if="canCancel" size="small" text type="danger" @click="emit('cancel')">
             {{ text.cancel }}
-          </ElButton>
+          </UiButton>
         </div>
       </div>
 
-      <ElProgress :percentage="job.percent" :status="statusType" :stroke-width="compact ? 8 : 12" />
+      <UiProgress :percentage="job.percent" :status="statusType" :stroke-width="compact ? 8 : 12" />
 
       <div v-if="!compact && job.stages.length" class="job-progress__stages">
         <div class="job-progress__label">{{ text.stages }}</div>

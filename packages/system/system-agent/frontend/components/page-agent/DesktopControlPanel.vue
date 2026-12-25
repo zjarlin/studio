@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { UiButton, UiTag, UiAlert, UiSwitch } from '@zjarlin/ui-overlay'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ElAlert, ElButton, ElSwitch, ElTag } from 'element-plus'
 import type { DesktopAction, DesktopControl } from './desktop-control'
 
 const props = defineProps<{
@@ -349,18 +349,18 @@ onBeforeUnmount(() => {
       <header class="desktop-control-header">
         <div class="desktop-control-title">
           <strong>{{ text.title }}</strong>
-          <ElTag size="small" effect="plain">{{ statusText }}</ElTag>
-          <ElTag v-if="previewKind === 'live'" size="small" type="success" effect="plain">{{ text.live }}</ElTag>
-          <ElTag v-else-if="previewKind === 'snapshot'" size="small" type="warning" effect="plain">{{ text.snapshot }}</ElTag>
+          <UiTag size="small" effect="plain">{{ statusText }}</UiTag>
+          <UiTag v-if="previewKind === 'live'" size="small" type="success" effect="plain">{{ text.live }}</UiTag>
+          <UiTag v-else-if="previewKind === 'snapshot'" size="small" type="warning" effect="plain">{{ text.snapshot }}</UiTag>
         </div>
         <div class="desktop-control-actions">
-          <ElButton v-if="active" size="small" @click="stopSession(false)">{{ text.stop }}</ElButton>
-          <ElButton size="small" @click="closePanel">{{ text.collapse }}</ElButton>
+          <UiButton v-if="active" size="small" @click="stopSession(false)">{{ text.stop }}</UiButton>
+          <UiButton size="small" @click="closePanel">{{ text.collapse }}</UiButton>
         </div>
       </header>
 
       <div v-if="!active" class="desktop-control-consent">
-        <ElAlert
+        <UiAlert
           type="warning"
           :closable="false"
           show-icon
@@ -368,10 +368,10 @@ onBeforeUnmount(() => {
           :description="text.consentDescription"
         />
         <div class="desktop-control-consent-actions">
-          <ElButton @click="closePanel">{{ text.cancel }}</ElButton>
-          <ElButton type="primary" :loading="busy" data-testid="desktop-control-start" @click="startSession">
+          <UiButton @click="closePanel">{{ text.cancel }}</UiButton>
+          <UiButton type="primary" :loading="busy" data-testid="desktop-control-start" @click="startSession">
             {{ text.start }}
-          </ElButton>
+          </UiButton>
         </div>
       </div>
 
@@ -379,18 +379,18 @@ onBeforeUnmount(() => {
         <div class="desktop-control-toolbar">
           <label class="desktop-control-switch">
             <span>{{ text.allowAi }}</span>
-            <ElSwitch :model-value="agentEnabled" :loading="busy" :disabled="!aiSupported" @change="setAgent" />
+            <UiSwitch :model-value="agentEnabled" :loading="busy" :disabled="!aiSupported" @change="setAgent" />
           </label>
           <label class="desktop-control-switch">
             <span>{{ text.autoApprove }}</span>
-            <ElSwitch v-model="autoApprove" :disabled="!agentEnabled" />
+            <UiSwitch v-model="autoApprove" :disabled="!agentEnabled" />
           </label>
           <span class="desktop-control-hint">{{ text.manualHint }}</span>
           <span v-if="!aiSupported" class="desktop-control-hint">{{ text.piHint }}</span>
         </div>
 
         <div v-if="capabilities && (!capabilities.contentProtected || !capabilities.inputPassthrough)" class="desktop-control-alert">
-          <ElAlert
+          <UiAlert
             type="warning"
             :closable="false"
             show-icon
@@ -451,8 +451,8 @@ onBeforeUnmount(() => {
               <li v-for="(step, index) in approval.steps" :key="index">{{ describeStep(step) }}</li>
             </ol>
             <div class="desktop-control-approval-actions">
-              <ElButton @click="control.reject()">{{ text.reject }}</ElButton>
-              <ElButton type="primary" data-testid="desktop-control-approve" @click="control.approve()">{{ text.approve }}</ElButton>
+              <UiButton @click="control.reject()">{{ text.reject }}</UiButton>
+              <UiButton type="primary" data-testid="desktop-control-approve" @click="control.approve()">{{ text.approve }}</UiButton>
             </div>
           </div>
         </div>

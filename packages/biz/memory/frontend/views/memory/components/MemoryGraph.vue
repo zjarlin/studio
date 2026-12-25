@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiButton, UiAlert, UiEmpty } from '@zjarlin/ui-overlay'
 /**
  * 记忆关系图：确定性布局 + 缩放/拖拽。
  *
@@ -125,18 +126,18 @@ defineExpose({ zoomIn: () => zoom(0.8), zoomOut: () => zoom(1.25), reset })
     <div class="flex flex-wrap items-center gap-2 text-13px text-[var(--el-text-color-secondary)]">
       <span>{{ nodes.length }} 个知识节点 · {{ edges.length }} 条关系</span>
       <div class="flex gap-1">
-        <el-button size="small" @click="zoom(0.8)">放大图谱</el-button>
-        <el-button size="small" @click="zoom(1.25)">缩小图谱</el-button>
-        <el-button size="small" @click="reset">重置图谱视图</el-button>
+        <UiButton size="small" @click="zoom(0.8)">放大图谱</UiButton>
+        <UiButton size="small" @click="zoom(1.25)">缩小图谱</UiButton>
+        <UiButton size="small" @click="reset">重置图谱视图</UiButton>
       </div>
     </div>
-    <el-alert
+    <UiAlert
       v-if="truncated"
       type="info"
       :closable="false"
       title="当前图谱仅展示部分节点，可通过 Wiki 搜索其他条目。"
     />
-    <el-empty v-if="nodes.length === 0" description="暂无知识节点" />
+    <UiEmpty v-if="nodes.length === 0" description="暂无知识节点" />
     <svg
       v-else
       ref="svgRef"

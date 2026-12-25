@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDialog, UiButton, UiForm, UiFormItem, UiInput, UiCheckbox } from '@zjarlin/ui-overlay'
 import { settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/host'
 import { ref } from 'vue'
@@ -13,36 +14,36 @@ const previewMultiTenant = ref(false)
 </script>
 
 <template>
-    <ElDialog v-model="visible" :title="t('login.preview')" width="min(1180px, 96vw)" top="3vh" append-to-body
+    <UiDialog v-model="visible" :title="t('login.preview')" width="min(1180px, 96vw)" top="3vh" append-to-body
         class="login-preview-dialog" destroy-on-close>
         <p class="login-preview-hint">{{ t('login.previewHint') }}</p>
         <div class="login-preview-surface">
             <LoginPresentation embedded :configuration="settings.login">
-                <ElForm label-position="top" @submit.prevent>
-                    <ElFormItem :label="t('account.username')">
-                        <ElInput :placeholder="t('login.previewUsername')" :aria-label="t('account.username')"
+                <UiForm label-position="top" @submit.prevent>
+                    <UiFormItem :label="t('account.username')">
+                        <UiInput :placeholder="t('login.previewUsername')" :aria-label="t('account.username')"
                             size="large" disabled />
-                    </ElFormItem>
-                    <ElFormItem :label="t('account.password')">
-                        <ElInput :placeholder="t('login.previewPassword')" :aria-label="t('account.password')"
+                    </UiFormItem>
+                    <UiFormItem :label="t('account.password')">
+                        <UiInput :placeholder="t('login.previewPassword')" :aria-label="t('account.password')"
                             type="password" size="large" disabled />
-                    </ElFormItem>
-                    <ElCheckbox v-if="settings.login.showTenant" v-model="previewMultiTenant"
-                        class="login-preview-remember">{{ t('account.multiTenant') }}</ElCheckbox>
-                    <ElFormItem v-if="settings.login.showTenant && previewMultiTenant" :label="t('account.tenantId')" required>
-                        <ElInput :placeholder="t('login.previewTenant')" :aria-label="t('account.tenantId')"
+                    </UiFormItem>
+                    <UiCheckbox v-if="settings.login.showTenant" v-model="previewMultiTenant"
+                        class="login-preview-remember">{{ t('account.multiTenant') }}</UiCheckbox>
+                    <UiFormItem v-if="settings.login.showTenant && previewMultiTenant" :label="t('account.tenantId')" required>
+                        <UiInput :placeholder="t('login.previewTenant')" :aria-label="t('account.tenantId')"
                             size="large" disabled />
-                    </ElFormItem>
-                    <ElCheckbox v-if="settings.login.rememberAccount" class="login-preview-remember">{{
+                    </UiFormItem>
+                    <UiCheckbox v-if="settings.login.rememberAccount" class="login-preview-remember">{{
                         t('login.previewRemember')
-                        }}</ElCheckbox>
-                    <ElButton type="primary" size="large" class="login-preview-submit" disabled>{{
+                        }}</UiCheckbox>
+                    <UiButton type="primary" size="large" class="login-preview-submit" disabled>{{
                         t('account.login')
-                        }}</ElButton>
-                </ElForm>
+                        }}</UiButton>
+                </UiForm>
             </LoginPresentation>
         </div>
-    </ElDialog>
+    </UiDialog>
 </template>
 
 <style scoped>

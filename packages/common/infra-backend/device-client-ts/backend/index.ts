@@ -5,6 +5,20 @@
  * MQTT / OPC UA 等客户端。协议实现各自依赖本包，依赖方向单向：协议包 → 通用包。
  */
 export { DeviceClientRuntime } from './runtime.ts'
+export { ClientRuntime } from './client-runtime.ts'
+export type {
+  ClientAddressResolver,
+  ClientRuntimeDriverSource,
+  ClientRuntimeOptions,
+  RuntimeDriverSyncResult,
+} from './client-runtime.ts'
+export {
+  PlcDeviceSession,
+  createPlcDeviceClient,
+  readingOfPlcSample,
+  type PlcConnectionLike,
+  type PlcDeviceConnectionOptions,
+} from './plc-adapter.ts'
 export {
   supportsEventTypeBrowse,
   supportsEvents,

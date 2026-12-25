@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiInput, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 写/改一条随心记。
  *
@@ -12,13 +14,10 @@
 import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService, type AttachmentDraft } from '@zjarlin/memory-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
 import { appendImages, MAX_IMAGES } from '../public'
 import { publicText } from '../public'
 import { MarkdownView } from '../components/public'
-
 defineOptions({ name: 'MemoryNoteEditorDialog' })
-
 const props = defineProps<{
   modelValue: boolean
   mode: 'create' | 'edit'
@@ -30,10 +29,8 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   saved: []
 }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const text = ref('')
 const images = ref<AttachmentDraft[]>([])
 const version = ref(0)
@@ -43,11 +40,9 @@ const loading = ref(false)
 const error = ref('')
 const preview = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
-
 const title = computed(() => props.mode === 'create' ? '写随心记' : '编辑记录')
 const submitLabel = computed(() => props.mode === 'create' ? '保存随心记' : '保存修改')
 const byteLength = computed(() => new TextEncoder().encode(text.value).length)
-
 async function openCreate(): Promise<void> {
   text.value = ''
   images.value = []
@@ -56,7 +51,6 @@ async function openCreate(): Promise<void> {
   error.value = ''
   preview.value = false
 }
-
 async function openEdit(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -74,18 +68,15 @@ async function openEdit(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (!open) return
   if (props.mode === 'create') void openCreate()
   else void openEdit()
 }, { immediate: true })
-
 function onInput(): void {
   // 内容一变就换幂等键：同一 requestId 提交不同内容会被后端拒绝（stale 409 口径）。
   requestId.value = crypto.randomUUID()
 }
-
 async function chooseImages(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const files = [...(input.files ?? [])]
@@ -98,12 +89,10 @@ async function chooseImages(event: Event): Promise<void> {
     error.value = failure instanceof Error ? failure.message : '无法读取图片'
   }
 }
-
 function removeImage(index: number): void {
   images.value = images.value.filter((_item, position) => position !== index)
   requestId.value = crypto.randomUUID()
 }
-
 async function submit(): Promise<void> {
   error.value = ''
   if (byteLength.value > 100_000) {
@@ -136,7 +125,6 @@ async function submit(): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -146,7 +134,7 @@ async function submit(): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex flex-col gap-3">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
       <div v-if="mode === 'edit'" class="text-12px text-[var(--el-text-color-secondary)]">
         编辑只修改正文；图片附件仅在新建时提交。
       </div>
@@ -156,7 +144,7 @@ async function submit(): Promise<void> {
           {{ byteLength }} / 100000 字节
         </span>
       </div>
-      <el-input
+      <UiInput
         v-show="!preview"
         v-model="text"
         type="textarea"
@@ -170,14 +158,14 @@ async function submit(): Promise<void> {
         <MarkdownView :source="publicText(text)" />
       </div>
       <div class="flex items-center gap-2">
-        <el-button size="small" @click="preview = !preview">{{ preview ? '编辑' : '预览' }}</el-button>
+        <UiButton size="small" @click="preview = !preview">{{ preview ? '编辑' : '预览' }}</UiButton>
         <span class="text-12px text-[var(--el-text-color-secondary)]">
           保存时疑似凭据会转成保密字段，正文只留占位符；预览显示的是你正在写的原文。
         </span>
       </div>
       <template v-if="mode === 'create'">
         <div class="flex items-center gap-2 text-13px">
-          <el-button size="small" @click="fileInput?.click()">添加图片</el-button>
+          <UiButton size="small" @click="fileInput?.click()">添加图片</UiButton>
           <span class="text-[var(--el-text-color-secondary)]">
             至多 {{ MAX_IMAGES }} 张，单张与合计均不超过 700 KB（PNG/JPEG/GIF/WebP）
           </span>
@@ -194,14 +182,14 @@ async function submit(): Promise<void> {
           <div v-for="(image, index) in images" :key="`${image.filename}-${index}`" class="flex flex-col items-center gap-1">
             <img :src="image.dataUrl" :alt="image.filename" class="h-20 w-20 rounded object-cover">
             <span class="max-w-20 truncate text-12px" :title="image.filename">{{ image.filename }}</span>
-            <el-button link type="danger" size="small" @click="removeImage(index)">移除图片</el-button>
+            <UiButton link type="danger" size="small" @click="removeImage(index)">移除图片</UiButton>
           </div>
         </div>
       </template>
     </div>
     <template #footer>
-      <el-button @click="emit('update:modelValue', false)">取消</el-button>
-      <el-button type="primary" :loading="busy" :disabled="!canWrite" @click="submit">{{ submitLabel }}</el-button>
+      <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
+      <UiButton type="primary" :loading="busy" :disabled="!canWrite" @click="submit">{{ submitLabel }}</UiButton>
     </template>
   </Dialog>
 </template>

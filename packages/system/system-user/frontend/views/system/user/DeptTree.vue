@@ -1,25 +1,25 @@
 <template>
     <!-- <div class="head-container">
-    <el-input v-model="deptName" class="mb-20px" clearable placeholder="请输入部门名称">
+    <UiInput v-model="deptName" class="mb-20px" clearable placeholder="请输入部门名称">
       <template #prefix>
         <Icon icon="ep:search" />
       </template>
-</el-input>
+</UiInput>
 </div> -->
     <div class="head-container">
-        <el-tree ref="treeRef" :data="deptList" :expand-on-click-node="false" :filter-node-method="filterNode"
+        <UiTree ref="treeRef" :data="deptList" :expand-on-click-node="false" :filter-node-method="filterNode"
             :props="defaultTreeProps" default-expand-all highlight-current node-key="id"
             @node-click="handleNodeClick" />
     </div>
 </template>
 
 <script lang="ts" setup>
+import { UiInput, UiTree } from '@zjarlin/ui-overlay'
 
 
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DeptService } from '@zjarlin/system-user-ui/shared'
 import { defaultTreeProps, listToTree, type TreeNode } from '@zjarlin/tree-kit/shared';
-import { ElTree } from 'element-plus';
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const dept = useService(DeptService)
 
@@ -27,7 +27,7 @@ defineOptions({ name: 'SystemUserDeptTree' })
 
 const deptName = ref('')
 const deptList = ref<TreeNode[]>([]) // 树形结构
-const treeRef = ref<InstanceType<typeof ElTree>>()
+const treeRef = ref<InstanceType<typeof UiTree>>()
 
 /** 获得部门树 */
 const getTree = async () => {

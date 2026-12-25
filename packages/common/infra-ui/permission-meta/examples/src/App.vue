@@ -9,7 +9,7 @@
   <main class="page">
     <!-- 场景 A：页面就地区块，带名称/描述/分组 -->
     <div v-meta="{ name: '查询区域', desc: '关键字与筛选条件', group: 'query' }" class="block">
-      <el-input v-model="keyword" placeholder="关键字" />
+      <UiInput v-model="keyword" placeholder="关键字" />
 
       <!-- 场景 B：业务组件（黑盒），裸标记，靠兜底 id -->
       <BizAddBtn v-meta />
@@ -26,11 +26,11 @@
       <div v-meta="{ name: '结果区域', desc: '列表与状态', group: 'result' }">
         <!-- 没有 v-meta 的原生容器是透明的，会被穿透，不会孤立子块 -->
         <template v-if="rows.length > 0">
-          <el-table :data="rows" v-meta="{ name: '结果表格', group: 'result' }" />
+          <UiTable :data="rows" v-meta="{ name: '结果表格', group: 'result' }" />
         </template>
 
         <!-- 黑名单组件 el-tag：默认不采集；显式写 v-meta 才进元树 -->
-        <el-tag v-meta:id="status_tag" type="success">已启用</el-tag>
+        <UiTag v-meta:id="status_tag" type="success">已启用</UiTag>
 
         <!-- v-for：模板里只有一个定义，循环实例复用同一个 metaId -->
         <li v-for="row in rows" :key="row.id" v-meta="{ name: '结果行', group: 'result' }">
@@ -47,6 +47,7 @@
 </template>
 
 <script setup lang="ts">
+import { UiInput, UiTable, UiTag } from '@zjarlin/ui-overlay'
 import { ref } from 'vue'
 import BizAddBtn from './components/BizAddBtn.vue'
 import BizFilter from './components/BizFilter.vue'

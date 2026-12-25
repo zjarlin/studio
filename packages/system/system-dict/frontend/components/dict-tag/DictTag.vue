@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import { UiTag } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
-import { ElTag } from 'element-plus'
 // 字典读模型就在本包的 store 里（`system-dict` 是字典领域知识的归属地）：
 // 不再经 ui-kit 的宿主端口转一手，组件与数据在同一包内。
 import { getDictOptions } from '../../dict-store.ts'
@@ -57,7 +57,7 @@ const matched = computed(() => {
     class="dict-tag"
     :style="{ display: 'inline-flex', gap: gutter, justifyContent: 'center', alignItems: 'center' }"
   >
-    <ElTag
+    <UiTag
       v-for="(dict, index) in matched"
       :key="index"
       :style="dict.useWhiteText ? 'color: #fff' : ''"
@@ -66,6 +66,6 @@ const matched = computed(() => {
       :disable-transitions="true"
     >
       {{ dict.label }}
-    </ElTag>
+    </UiTag>
   </div>
 </template>

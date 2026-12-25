@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { defineAsyncComponent, ref } from 'vue'
-import { Setting } from '@element-plus/icons-vue'
+import { UiButton } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { settings } from '@zjarlin/config-center/host'
 import LoginForm from './account/LoginForm.vue'
 import { t } from '@zjarlin/i18n/host'
 import LoginPresentation from './LoginPresentation.vue'
+import { defineAsyncComponent, ref } from 'vue'
 
 // 展示层（布局/品牌/背景/欢迎区）归本包，真实账号表单与验证码交互归 `@zjarlin/login-ui` 与 `@zjarlin/system-auth`。
 const settingsVisible = ref(false)
@@ -31,8 +32,8 @@ function openSettings() {
       :remember-account="settings.login.rememberAccount"
     />
     <template #actions>
-      <ElButton
-        :icon="Setting"
+      <UiButton
+        :icon="'ep:setting'"
         circle
         text
         :aria-label="t('login.settings')"

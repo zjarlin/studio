@@ -12,27 +12,27 @@
 <template>
     <div class="expr-node" :class="{ nested: depth > 0 }">
         <div class="expr-row">
-            <el-select :model-value="node.op" size="small" class="op" @update:model-value="changeOp">
-                <el-option v-for="item in OPERATORS" :key="item.value" :label="item.label" :value="item.value" />
-            </el-select>
-            <el-select v-if="pointNode" :model-value="pointNode.key" filterable size="small" class="grow"
+            <UiSelect :model-value="node.op" size="small" class="op" @update:model-value="changeOp">
+                <UiOption v-for="item in OPERATORS" :key="item.value" :label="item.label" :value="item.value" />
+            </UiSelect>
+            <UiSelect v-if="pointNode" :model-value="pointNode.key" filterable size="small" class="grow"
                 placeholder="选择测点" @update:model-value="(key: string) => emitNode({ op: 'POINT', key })">
-                <el-option v-for="item in keys" :key="item.key" :label="`${item.title}（${item.key}）`"
+                <UiOption v-for="item in keys" :key="item.key" :label="`${item.title}（${item.key}）`"
                     :value="item.key" />
-            </el-select>
-            <el-input-number v-else-if="numberNode" :model-value="numberNode.value" :controls="false" size="small"
+            </UiSelect>
+            <UiInputNumber v-else-if="numberNode" :model-value="numberNode.value" :controls="false" size="small"
                 class="grow"
                 @update:model-value="(value: number | undefined) => emitNode({ op: 'NUMBER', value: Number(value ?? 0) })" />
             <span v-else-if="node.op === 'NULL'" class="hint">空值：条件不满足时不出数（不写 0）</span>
             <template v-else-if="callNode">
-                <el-select :model-value="callNode.fn" size="small" class="op"
+                <UiSelect :model-value="callNode.fn" size="small" class="op"
                     @update:model-value="(fn: ComputedFunction) => changeFunction(fn)">
-                    <el-option v-for="fn in FUNCTIONS" :key="fn" :label="fn" :value="fn" />
-                </el-select>
+                    <UiOption v-for="fn in FUNCTIONS" :key="fn" :label="fn" :value="fn" />
+                </UiSelect>
                 <span class="hint">{{ ARITY_TEXT[callNode.fn] }}</span>
             </template>
             <span v-else class="hint">{{ binaryHint }}</span>
-            <el-button v-if="depth > 0" link type="danger" size="small" @click="emit('remove')">移除</el-button>
+            <UiButton v-if="depth > 0" link type="danger" size="small" @click="emit('remove')">移除</UiButton>
         </div>
 
         <template v-if="binaryNode">
@@ -55,13 +55,14 @@
                 :keys="keys" :depth="depth + 1"
                 @update:model-value="(value: ComputedExpression) => replaceArgument(index, value)"
                 @remove="removeArgument(index)" />
-            <el-button v-if="callNode.args.length < MAX_ARGUMENTS" link type="primary" size="small"
-                :disabled="depth >= MAX_DEPTH" @click="addArgument">+ 参数</el-button>
+            <UiButton v-if="callNode.args.length < MAX_ARGUMENTS" link type="primary" size="small"
+                :disabled="depth >= MAX_DEPTH" @click="addArgument">+ 参数</UiButton>
         </template>
     </div>
 </template>
 
 <script setup lang="ts">
+import { UiSelect, UiOption, UiInputNumber, UiButton } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import type { ComputedExpression, ComputedFunction } from '../../../../../shared/computed-point.ts'
 

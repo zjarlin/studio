@@ -1,5 +1,4 @@
 import { nextTick, ref, unref } from 'vue'
-import type { FormInstance } from 'element-plus'
 import type { FormSchema, FormSetPropsType, Recordable } from '@zjarlin/ui-foundation/types/schema'
 import type { FormExpose } from '../index.ts'
 import type Form from './Form.vue'
@@ -22,12 +21,12 @@ export const useForm = (props?: FormProps) => {
   // From实例
   const formRef = ref<typeof Form & FormExpose>()
 
-  // ElForm实例
+  // UiForm实例
   const elFormRef = ref<FormInstance>()
 
   /**
    * @param ref Form实例
-   * @param elRef ElForm实例
+   * @param elRef UiForm实例
    */
   const register = (ref: typeof Form & FormExpose, elRef: FormInstance) => {
     formRef.value = ref

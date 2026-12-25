@@ -1,7 +1,7 @@
 <!-- 用 AG Grid 渲染并编辑 WoT Thing Model；未建模字段由 thingModelDocument.ts 无损保留。 -->
 <template>
     <div class="thing-model-editor">
-        <el-alert v-if="parseError" :title="parseError" type="error" :closable="false" />
+        <UiAlert v-if="parseError" :title="parseError" type="error" :closable="false" />
 
         <!-- 元数据：紧凑横向条，窄屏自动换行 -->
         <div class="meta-bar">
@@ -9,38 +9,39 @@
                 <span class="meta-label">模型标题</span>
                 <!-- 标题用 `input` 而不是 `change`：模型标识由标题派生，用户敲字时就该看到标识跟着变，
                      否则「标识为什么是空的」会一直挂到失焦为止（这正是只读输入框最容易挨的疑惑）。 -->
-                <el-input v-model="rows.title" size="small" placeholder="例如 三相电表" @input="commit" />
+                <UiInput v-model="rows.title" size="small" placeholder="例如 三相电表" @input="commit" />
             </label>
             <label class="meta-field meta-field--description">
                 <span class="meta-label">描述</span>
-                <el-input v-model="rows.description" size="small" placeholder="可选，用于说明模型用途" @change="commit" />
+                <UiInput v-model="rows.description" size="small" placeholder="可选，用于说明模型用途" @change="commit" />
             </label>
         </div>
 
-        <el-tabs v-model="activeTab" class="section-tabs">
-            <el-tab-pane :label="`属性 (${rows.properties.length})`" name="properties">
+        <UiTabs v-model="activeTab" class="section-tabs">
+            <UiTabPane :label="`属性 (${rows.properties.length})`" name="properties">
                 <ThingModelGrid ref="propertyGrid" add-label="添加属性" :columns="propertyColumns" :rows="rows.properties"
                     :context="gridContext" @add="addProperty"
                     @move="(row, delta) => moveSelected(rows.properties, row, delta)"
                     @remove="(row) => removeSelected(rows.properties, row)" @change="commit" />
-            </el-tab-pane>
+            </UiTabPane>
 
-            <el-tab-pane :label="`动作 (${rows.actions.length})`" name="actions">
+            <UiTabPane :label="`动作 (${rows.actions.length})`" name="actions">
                 <ThingModelGrid ref="actionGrid" add-label="添加动作" :columns="actionColumns" :rows="rows.actions"
                     :context="gridContext" @add="addAction"
                     @move="(row, delta) => moveSelected(rows.actions, row, delta)"
                     @remove="(row) => removeSelected(rows.actions, row)" @change="commit" />
-            </el-tab-pane>
+            </UiTabPane>
 
-            <el-tab-pane :label="`事件 (${rows.events.length})`" name="events">
+            <UiTabPane :label="`事件 (${rows.events.length})`" name="events">
                 <ThingModelGrid ref="eventGrid" add-label="添加事件" :columns="eventColumns" :rows="rows.events"
                     :context="gridContext" @add="addEvent" @move="(row, delta) => moveSelected(rows.events, row, delta)"
                     @remove="(row) => removeSelected(rows.events, row)" @change="commit" />
-            </el-tab-pane>
-        </el-tabs>
+            </UiTabPane>
+        </UiTabs>
     </div>
 </template>
 <script setup lang="ts">
+import { UiAlert, UiInput, UiTabs, UiTabPane } from '@zjarlin/ui-overlay'
 import { ref, watch } from 'vue';
 import ThingModelGrid from './ThingModelGrid.vue';
 import { actionColumns, eventColumns, propertyColumns } from './thingModelColumns.ts';

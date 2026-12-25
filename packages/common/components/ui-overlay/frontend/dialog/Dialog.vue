@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, unref, useAttrs, useSlots, watch } from 'vue'
-import { ElDialog, ElScrollbar } from 'element-plus'
-import { Icon } from '@zjarlin/ui-icon/icon'
+import Icon from '@zjarlin/ui-icon/Icon.vue'
+import UiDialog from '../ui-dialog/UiDialog.vue'
 
-defineOptions({ name: 'Dialog' })
+defineOptions({ name: 'Dialog', inheritAttrs: false })
 
-const slots = useSlots()
 const attrs = useAttrs()
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const slots = useSlots()
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  open: []
+  opened: []
+  close: []
+  closed: []
+}>()
 
 const props = withDefaults(
   defineProps<{
@@ -27,86 +33,77 @@ const props = withDefaults(
     width: '40%',
     closeOnClickModal: false,
     scroll: false,
-    maxHeight: '400px'
-  }
+    maxHeight: '400px',
+  },
 )
 
 const isNumber = (value: unknown): value is number => typeof value === 'number'
-
-const getBindValue = computed(() => {
-  const delArr: string[] = ['fullscreen', 'title', 'maxHeight', 'appendToBody', 'closeOnClickModal']
-  const obj: Record<string, any> = { ...attrs, ...props }
-  for (const key in obj) {
-    if (delArr.indexOf(key) !== -1) {
-      delete obj[key]
-    }
-  }
-  return obj
-})
-
 const isFullscreen = ref(false)
+const closing = ref(false)
+const dialogHeight = ref(isNumber(props.maxHeight) ? `${props.maxHeight}px` : props.maxHeight)
 
 const toggleFull = () => {
   isFullscreen.value = !unref(isFullscreen)
 }
 
-const dialogHeight = ref(isNumber(props.maxHeight) ? `${props.maxHeight}px` : props.maxHeight)
-
 watch(
   () => isFullscreen.value,
-  async (val: boolean) => {
+  async (value: boolean) => {
     await nextTick()
-    if (val) {
+    if (value) {
       const windowHeight = document.documentElement.offsetHeight
       dialogHeight.value = `${windowHeight - 55 - 60 - (slots.footer ? 63 : 0)}px`
-    } else {
-      dialogHeight.value = isNumber(props.maxHeight) ? `${props.maxHeight}px` : props.maxHeight
+      return
     }
+    dialogHeight.value = isNumber(props.maxHeight) ? `${props.maxHeight}px` : props.maxHeight
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 const dialogStyle = computed(() => ({ height: unref(dialogHeight) }))
 
-const closing = ref(false)
-
 function closeHandler() {
-  emit('update:modelValue', false)
   closing.value = true
+  emit('close')
 }
 
 function closedHandler() {
   closing.value = false
+  emit('closed')
 }
 </script>
 
 <template>
-  <ElDialog
-    v-bind="getBindValue"
-    :close-on-click-modal="closeOnClickModal"
+  <UiDialog
+    v-bind="attrs"
+    :model-value="props.modelValue"
     :fullscreen="isFullscreen"
-    :width="width"
+    :width="props.width"
+    :close-on-click-modal="props.closeOnClickModal"
     destroy-on-close
     draggable
     align-center
+    lock-scroll
     class="com-dialog"
     header-class="h-[54px] !p-0 !mr-0 border-b border-solid border-[var(--el-border-color)]"
     body-class="!p-[15px]"
     footer-class="border-t border-solid border-[var(--el-border-color)]"
     :show-close="false"
-    lock-scroll
+    @update:model-value="emit('update:modelValue', $event)"
+    @open="emit('open')"
+    @opened="emit('opened')"
     @close="closeHandler"
     @closed="closedHandler"
   >
     <template #header="{ close }">
-      <div class="com-dialog__header-inner relative flex items-center justify-between h-[54px] pl-[15px] pr-[15px]">
+      <div class="com-dialog__header-inner relative flex h-[54px] items-center justify-between pl-[15px] pr-[15px]">
         <slot name="title">
           {{ title }}
         </slot>
-        <div class="com-dialog__actions absolute top-1/2 right-[15px] flex items-center justify-between h-[54px] -translate-y-1/2">
+        <div class="com-dialog__actions absolute right-[15px] top-1/2 flex h-[54px] -translate-y-1/2 items-center justify-between">
           <Icon
             v-if="fullscreen"
-            class="com-dialog__action com-dialog__action--gap cursor-pointer hover:text-primary mr-[10px]"
+            class="com-dialog__action com-dialog__action--gap mr-[10px] cursor-pointer hover:text-primary"
             :icon="isFullscreen ? 'radix-icons:exit-full-screen' : 'radix-icons:enter-full-screen'"
             color="var(--el-color-info)"
             @click="toggleFull"
@@ -121,14 +118,14 @@ function closedHandler() {
       </div>
     </template>
 
-    <ElScrollbar v-if="scroll" :style="dialogStyle">
-      <slot></slot>
-    </ElScrollbar>
-    <slot v-else></slot>
+    <div v-if="scroll" class="overflow-y-auto" :style="dialogStyle">
+      <slot />
+    </div>
+    <slot v-else />
     <template v-if="slots.footer" #footer>
       <div :style="{ 'pointer-events': closing ? 'none' : 'auto' }">
-        <slot name="footer"></slot>
+        <slot name="footer" />
       </div>
     </template>
-  </ElDialog>
+  </UiDialog>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiDialog, UiButton } from '@zjarlin/ui-overlay'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
@@ -31,13 +32,13 @@ onBeforeUnmount(() => controller.abort())
 
 <template>
     <CaptchaChallenge v-if="type" :type="type" @verified="emit('verified', $event)" @cancel="emit('cancel')" />
-    <el-dialog v-else :model-value="true" :title="t('account.serverCaptchaTitle')"
+    <UiDialog v-else :model-value="true" :title="t('account.serverCaptchaTitle')"
         width="min(390px, calc(100vw - 32px))" align-center append-to-body @update:model-value="emit('cancel')">
         <p :role="failed ? 'alert' : 'status'">{{ t(failed ? 'account.captchaConfigFailed' :
             'account.captchaLoadingConfig') }}</p>
         <template #footer>
-            <el-button @click="emit('cancel')">{{ t('account.captchaCancel') }}</el-button>
-            <el-button v-if="failed" @click="load">{{ t('account.retry') }}</el-button>
+            <UiButton @click="emit('cancel')">{{ t('account.captchaCancel') }}</UiButton>
+            <UiButton v-if="failed" @click="load">{{ t('account.retry') }}</UiButton>
         </template>
-    </el-dialog>
+    </UiDialog>
 </template>

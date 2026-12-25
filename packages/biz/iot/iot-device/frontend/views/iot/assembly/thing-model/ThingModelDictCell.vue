@@ -1,6 +1,6 @@
 <!-- 属性网格「字典」列：引用系统字典类型，为同行枚举列提供候选取值。 -->
 <template>
-  <el-select
+  <UiSelect
     v-model="selected"
     class="dict-cell"
     size="small"
@@ -9,11 +9,12 @@
     placeholder="选择字典"
     @change="onChange"
   >
-    <el-option v-for="type in dictTypes" :key="type" :label="type" :value="type" />
-  </el-select>
+    <UiOption v-for="type in dictTypes" :key="type" :label="type" :value="type" />
+  </UiSelect>
 </template>
 
 <script setup lang="ts">
+import { UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { computed, ref } from 'vue'
 import type { ICellRendererParams } from 'ag-grid-community'
 import { useDictStore } from '@zjarlin/system-dict-ui/dict'

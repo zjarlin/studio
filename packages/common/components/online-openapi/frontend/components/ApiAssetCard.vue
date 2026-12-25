@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { UiButton, UiTag } from '@zjarlin/ui-overlay'
 import ContentCard from '@zjarlin/ui-compose/content-card'
-import { ElSelect, ElOption } from 'element-plus'
+import { UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import type { ApiAsset, ApiFolder } from '../types'
 
 // 一个接口资产在矩阵里的一张卡片：方法、名称/标识、URL、说明与行内动作。
@@ -33,7 +34,7 @@ const currentFolder = () => String(props.asset.content?.folderId ?? '')
     :data-asset-code="asset.code"
   >
     <header class="api-card__head">
-      <ElTag size="small" effect="plain" class="api-card__method">{{ method() }}</ElTag>
+      <UiTag size="small" effect="plain" class="api-card__method">{{ method() }}</UiTag>
       <code class="api-card__code" :title="asset.code">{{ asset.code }}</code>
     </header>
     <h3 class="api-card__name" :title="asset.name">{{ asset.name }}</h3>
@@ -45,7 +46,7 @@ const currentFolder = () => String(props.asset.content?.folderId ?? '')
     </p>
     <template #actions>
       <span class="api-card__actions">
-        <ElSelect
+        <UiSelect
           :model-value="currentFolder()"
           :disabled="disabled"
           size="small"
@@ -53,19 +54,19 @@ const currentFolder = () => String(props.asset.content?.folderId ?? '')
           @change="val => emit('move', val === '' ? null : val)"
           class="api-card__folder"
         >
-          <ElOption label="未分类" value="" />
-          <ElOption
+          <UiOption label="未分类" value="" />
+          <UiOption
             v-for="folder in folders ?? []"
             :key="folder.id"
             :label="folder.name"
             :value="folder.id"
           />
-        </ElSelect>
-        <ElButton link type="primary" :disabled="disabled" @click="emit('edit', asset)"
-          >编辑</ElButton
+        </UiSelect>
+        <UiButton link type="primary" :disabled="disabled" @click="emit('edit', asset)"
+          >编辑</UiButton
         >
-        <ElButton link type="danger" :disabled="disabled" @click="emit('remove', asset)"
-          >删除</ElButton
+        <UiButton link type="danger" :disabled="disabled" @click="emit('remove', asset)"
+          >删除</UiButton
         >
       </span>
     </template>

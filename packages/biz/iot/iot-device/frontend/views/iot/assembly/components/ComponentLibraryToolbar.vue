@@ -8,30 +8,31 @@
   <div class="toolbar">
     <div class="heading">
       <span class="label">{{ title }}</span>
-      <el-tag v-if="summary" size="small" type="info" effect="plain" round>{{ summary }}</el-tag>
+      <UiTag v-if="summary" size="small" type="info" effect="plain" round>{{ summary }}</UiTag>
     </div>
     <div class="actions">
-      <el-input
+      <UiInput
         v-model="keyword"
         clearable
         :placeholder="t('iotSetup.searchComponent')"
         class="search"
       >
         <template #prefix>
-          <el-icon><Search /></el-icon>
+          <UiIcon><Icon name="ep:search" /></UiIcon>
         </template>
-      </el-input>
-      <el-tooltip :content="t('iotSetup.componentLibraryHint')" placement="bottom">
-        <el-button :icon="Box" @click="emit('open-library')">
+      </UiInput>
+      <UiTooltip :content="t('iotSetup.componentLibraryHint')" placement="bottom">
+        <UiButton :icon="'ep:box'" @click="emit('open-library')">
           {{ t('iotSetup.componentLibrary') }}
-        </el-button>
-      </el-tooltip>
+        </UiButton>
+      </UiTooltip>
     </div>
     <p v-if="hint" class="hint">{{ hint }}</p>
   </div>
 </template>
 <script setup lang="ts">
-import { Box, Search } from '@element-plus/icons-vue'
+import { UiTag, UiInput, UiIcon, UiTooltip, UiButton } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 const props = defineProps<{

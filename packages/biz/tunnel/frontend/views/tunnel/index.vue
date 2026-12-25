@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiTag, UiButton, UiAlert, UiForm, UiFormItem, UiInput, UiSelect, UiOption, UiTable, UiTableColumn, UiEmpty, UiPagination } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 隧道门户（只读）。
  *
@@ -24,17 +26,13 @@ import {
   type TunnelQuery,
   type TunnelRow,
 } from '@zjarlin/tunnel-ui/shared'
-import { useMessage } from '@zjarlin/ui-ports/host'
-
 const route = useRoute()
 const router = useRouter()
 const service = useService(TunnelService)
 const message = useMessage()
-
 const loading = ref(false)
 const data = ref<TunnelListResult | null>(null)
 const lastError = ref('')
-
 /** 已提交的筛选条件。全部落 URL：刷新 / 复制链接 / 后退恢复同一视图。 */
 const filters = ref({
   search: typeof route.query.q === 'string' ? route.query.q : '',
@@ -48,25 +46,20 @@ const filters = ref({
   page: Number(route.query.page) > 0 ? Number(route.query.page) : 1,
   pageSize: 50,
 })
-
 const overview = ref<TunnelOverview | null>(null)
 const health = computed(() => data.value?.health ?? overview.value?.health ?? null)
 /** 引擎全局配置只有 overview 带：list 只回分页表。 */
 const snapshot = computed(() => overview.value?.snapshot ?? null)
-
 const rows = computed<readonly TunnelRow[]>(() => data.value?.page.items ?? [])
 const resolvedByEngine = computed(() => health.value?.availability === 'ready')
-
 /** 可见性标签：auto 在注册表里已落成 internal/public，这里只做显示。 */
 function visibilityLabel(row: TunnelRow): string {
   return row.visibility === 'public' ? '公网' : '内网'
 }
-
 /** 一条站点要执行的命令，直接复制到 182 上跑。 */
 function commandOf(row: TunnelRow): string {
   return `aio-plugin-tunnel update ${row.alias} --host ${row.host} --port ${row.port} --scheme ${row.scheme} --note '${row.note.replace(/'/g, `'\\''`)}'`
 }
-
 async function copy(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)
@@ -75,7 +68,6 @@ async function copy(text: string): Promise<void> {
     message.warning('浏览器拒绝了剪贴板，请手动选择命令')
   }
 }
-
 function query(): TunnelQuery {
   return {
     ...(filters.value.search === '' ? {} : { search: filters.value.search }),
@@ -86,7 +78,6 @@ function query(): TunnelQuery {
     pageSize: filters.value.pageSize,
   }
 }
-
 /** 已提交状态 → URL（只动本页拥有的键）。 */
 function syncUrl(): void {
   const next: Record<string, string> = {}
@@ -97,7 +88,6 @@ function syncUrl(): void {
   if (filters.value.page !== 1) next.page = String(filters.value.page)
   void router.replace({ query: next })
 }
-
 async function load(): Promise<void> {
   loading.value = true
   lastError.value = ''
@@ -111,19 +101,16 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 function search(): void {
   filters.value.page = 1
   syncUrl()
   void load()
 }
-
 function reset(): void {
   filters.value = { search: '', visibility: '', sort: 'alias', order: 'asc', page: 1, pageSize: 50 }
   syncUrl()
   void load()
 }
-
 let timer: ReturnType<typeof setTimeout> | undefined
 watch(
   () => [filters.value.visibility, filters.value.sort, filters.value.order, filters.value.page],
@@ -135,10 +122,8 @@ watch(
     }, 150)
   },
 )
-
 onMounted(() => void load())
 </script>
-
 <template>
   <ContentWrap v-meta="{ parentName: '基础设施', name: '隧道门户', permission: 'infra:tunnel:read' }">
     <div class="tunnel">
@@ -151,14 +136,13 @@ onMounted(() => void load())
           </p>
         </div>
         <div class="tunnel__actions">
-          <el-tag v-if="health" :type="health.availability === 'ready' ? 'success' : 'warning'" effect="dark">
+          <UiTag v-if="health" :type="health.availability === 'ready' ? 'success' : 'warning'" effect="dark">
             {{ health.availability === 'ready' ? '引擎已连接' : health.availability === 'unconfigured' ? '未接入引擎' : '引擎不可达' }}
-          </el-tag>
-          <el-button :loading="loading" @click="load">刷新</el-button>
+          </UiTag>
+          <UiButton :loading="loading" @click="load">刷新</UiButton>
         </div>
       </header>
-
-      <el-alert
+      <UiAlert
         v-if="health && health.availability !== 'ready'"
         class="tunnel__alert"
         type="warning"
@@ -172,10 +156,8 @@ onMounted(() => void load())
           <code>aio-plugin-tunnel agent --home /root/DockerCompose/aio-tunnel --listen 172.18.0.1:8121 --token &lt;令牌&gt;</code>，
           再给本服务配 <code>TUNNEL_AGENT_URL=http://172.18.0.1:8121</code> 与 <code>TUNNEL_AGENT_TOKEN=&lt;同一令牌&gt;</code>。
         </p>
-      </el-alert>
-
-      <el-alert v-if="lastError" class="tunnel__alert" type="error" :closable="false" show-icon :title="lastError" />
-
+      </UiAlert>
+      <UiAlert v-if="lastError" class="tunnel__alert" type="error" :closable="false" show-icon :title="lastError" />
       <section v-if="snapshot" class="tunnel__facts">
         <div><span>域名后缀</span><b>{{ snapshot.suffix || '—' }}</b></div>
         <div><span>本机地址</span><b>{{ snapshot.lanIp || '—' }}</b></div>
@@ -184,73 +166,70 @@ onMounted(() => void load())
         <div><span>云凭据</span><b>{{ snapshot.credentials.configured ? '已配置' : '未配置' }}</b></div>
         <div><span>注册表</span><b>{{ snapshot.registrySource || '—' }}</b></div>
       </section>
-
-      <el-form :inline="true" class="tunnel__filters" @submit.prevent>
-        <el-form-item label="检索">
-          <el-input v-model="filters.search" clearable placeholder="别名 / 域名 / 备注" class="!w-240px" @keyup.enter="search" />
-        </el-form-item>
-        <el-form-item label="可见性">
-          <el-select v-model="filters.visibility" class="!w-140px">
-            <el-option label="全部" value="" />
-            <el-option label="内网" value="internal" />
-            <el-option label="公网" value="public" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="排序">
-          <el-select v-model="filters.sort" class="!w-140px">
-            <el-option label="别名" value="alias" />
-            <el-option label="可见性" value="visibility" />
-            <el-option label="主机" value="host" />
-            <el-option label="端口" value="port" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="方向">
-          <el-select v-model="filters.order" class="!w-110px">
-            <el-option label="升序" value="asc" />
-            <el-option label="降序" value="desc" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" plain @click="search">搜索</el-button>
-          <el-button @click="reset">重置</el-button>
-        </el-form-item>
-      </el-form>
-
-      <el-table v-loading="loading" :data="rows" border stripe class="tunnel__table">
-        <el-table-column prop="alias" label="别名" min-width="120" />
-        <el-table-column prop="fqdn" label="域名" min-width="200" />
-        <el-table-column label="上游" min-width="220">
+      <UiForm :inline="true" class="tunnel__filters" @submit.prevent>
+        <UiFormItem label="检索">
+          <UiInput v-model="filters.search" clearable placeholder="别名 / 域名 / 备注" class="!w-240px" @keyup.enter="search" />
+        </UiFormItem>
+        <UiFormItem label="可见性">
+          <UiSelect v-model="filters.visibility" class="!w-140px">
+            <UiOption label="全部" value="" />
+            <UiOption label="内网" value="internal" />
+            <UiOption label="公网" value="public" />
+          </UiSelect>
+        </UiFormItem>
+        <UiFormItem label="排序">
+          <UiSelect v-model="filters.sort" class="!w-140px">
+            <UiOption label="别名" value="alias" />
+            <UiOption label="可见性" value="visibility" />
+            <UiOption label="主机" value="host" />
+            <UiOption label="端口" value="port" />
+          </UiSelect>
+        </UiFormItem>
+        <UiFormItem label="方向">
+          <UiSelect v-model="filters.order" class="!w-110px">
+            <UiOption label="升序" value="asc" />
+            <UiOption label="降序" value="desc" />
+          </UiSelect>
+        </UiFormItem>
+        <UiFormItem>
+          <UiButton type="primary" plain @click="search">搜索</UiButton>
+          <UiButton @click="reset">重置</UiButton>
+        </UiFormItem>
+      </UiForm>
+      <UiTable v-loading="loading" :data="rows" border stripe class="tunnel__table">
+        <UiTableColumn prop="alias" label="别名" min-width="120" />
+        <UiTableColumn prop="fqdn" label="域名" min-width="200" />
+        <UiTableColumn label="上游" min-width="220">
           <template #default="{ row }">{{ row.scheme }}://{{ row.host }}:{{ row.port }}</template>
-        </el-table-column>
-        <el-table-column label="可见性" width="90">
+        </UiTableColumn>
+        <UiTableColumn label="可见性" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.visibility === 'public' ? 'success' : 'info'" size="small">
+            <UiTag :type="row.visibility === 'public' ? 'success' : 'info'" size="small">
               {{ visibilityLabel(row) }}
-            </el-tag>
+            </UiTag>
           </template>
-        </el-table-column>
-        <el-table-column label="状态" width="110">
+        </UiTableColumn>
+        <UiTableColumn label="状态" width="110">
           <template #default="{ row }">
-            <el-tag v-if="row.disabled" type="info" size="small">已停用</el-tag>
-            <el-tag v-else-if="row.rendered" type="success" size="small">生效中</el-tag>
-            <el-tag v-else type="warning" size="small">未渲染</el-tag>
+            <UiTag v-if="row.disabled" type="info" size="small">已停用</UiTag>
+            <UiTag v-else-if="row.rendered" type="success" size="small">生效中</UiTag>
+            <UiTag v-else type="warning" size="small">未渲染</UiTag>
           </template>
-        </el-table-column>
-        <el-table-column prop="note" label="备注" min-width="160" show-overflow-tooltip />
-        <el-table-column label="操作" width="120" fixed="right">
+        </UiTableColumn>
+        <UiTableColumn prop="note" label="备注" min-width="160" show-overflow-tooltip />
+        <UiTableColumn label="操作" width="120" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="copy(commandOf(row))">复制命令</el-button>
+            <UiButton link type="primary" @click="copy(commandOf(row))">复制命令</UiButton>
           </template>
-        </el-table-column>
+        </UiTableColumn>
         <template #empty>
-          <el-empty :description="resolvedByEngine ? '没有匹配的登记' : '引擎未连接，无法读取登记表'" />
+          <UiEmpty :description="resolvedByEngine ? '没有匹配的登记' : '引擎未连接，无法读取登记表'" />
         </template>
-      </el-table>
-
+      </UiTable>
       <div v-if="data" class="tunnel__foot">
         <span v-if="resolvedByEngine">共 {{ data.page.total }} 条 · 第 {{ data.page.page }} / {{ data.page.pages }} 页</span>
         <span v-else>共 0 条（引擎未连接）</span>
-        <el-pagination
+        <UiPagination
           v-model:current-page="filters.page"
           :page-size="filters.pageSize"
           :total="data.page.total"
@@ -259,18 +238,16 @@ onMounted(() => void load())
           :disabled="!resolvedByEngine"
         />
       </div>
-
       <section v-if="data?.relay" class="tunnel__relay">
         <h3>公网中继</h3>
         <p>
-          <el-tag :type="data.relay.ok ? 'success' : 'danger'" size="small">{{ data.relay.ok ? '正常' : '有异常' }}</el-tag>
+          <UiTag :type="data.relay.ok ? 'success' : 'danger'" size="small">{{ data.relay.ok ? '正常' : '有异常' }}</UiTag>
           <span class="tunnel__relay-detail">{{ data.relay.detail }}</span>
         </p>
       </section>
     </div>
   </ContentWrap>
 </template>
-
 <style scoped>
 .tunnel { display: flex; flex-direction: column; gap: 14px; }
 .tunnel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }

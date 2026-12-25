@@ -19,6 +19,10 @@
     "!tests",
     "!**/tsconfig.json"
   ],
+  "dependencies": {
+    "@deepseek-ai/cordis": "catalog:runtime",
+    "@zjarlin/plc4x-ts": "workspace:*"
+  },
   "devDependencies": {
     "@types/bun": "catalog:tooling",
     "typescript": "catalog:tooling"

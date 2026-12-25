@@ -1,5 +1,7 @@
 import type { Token } from '@zjarlin/cordis-ext/resolver'
-import type { MessageBoxData } from 'element-plus'
+import type { UiMessageBoxResult } from '@zjarlin/ui-overlay/ui-skin'
+
+export type MessageBoxData = UiMessageBoxResult
 
 export const HOST_MESSAGE: Token<HostMessagePort> = Symbol.for('host:message')
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Picture } from '@element-plus/icons-vue'
+import Icon from '@zjarlin/ui-icon/Icon.vue'
 
 defineOptions({ name: 'BrandIcon' })
 
@@ -32,5 +32,5 @@ watch(list, () => {
 
 <template>
   <img v-if="source" :src="source" :alt="alt" @error="attempt += 1" />
-  <ElIcon v-else :aria-label="alt || undefined" :aria-hidden="!alt"><Picture /></ElIcon>
+  <Icon v-else icon="ep:picture" :aria-label="alt || undefined" :aria-hidden="!alt" />
 </template>

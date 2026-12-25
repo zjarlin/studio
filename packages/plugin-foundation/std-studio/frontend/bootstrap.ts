@@ -10,6 +10,8 @@ import { configureMessages } from '@zjarlin/i18n/messages'
 import './shell.css'
 import App from './App.vue'
 import { contextKey } from './kernel/registry'
+import { UiSkinPlugin } from '@zjarlin/ui-overlay/ui-skin'
+import { registerElementPlusSkin } from '@zjarlin/ui-overlay-adapter-element-plus'
 import auth from './plugins/auth'
 import router from './plugins/router'
 import layout from './plugins/layout'
@@ -38,6 +40,11 @@ export async function mountStudio(root: Context, devToolsReady?: Promise<unknown
   root.effect(() => () => window.removeEventListener('contextmenu', onContextMenu, { capture: true }))
   const navigation = root.get('std:router')!
   const app = createApp(App).provide(contextKey, root).use(navigation).use(ElementPlus, { locale: zhCN })
+  const skins = root.get('std:ui-skins')
+  if (skins) {
+    registerElementPlusSkin(skins)
+    app.use(UiSkinPlugin, { registry: skins })
+  }
   await navigation.isReady()
   app.mount('#app')
 }

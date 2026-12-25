@@ -48,6 +48,7 @@
     "test": "node --test 'tests/**/*.test.mjs'"
   },
   "peerDependencies": {
+    "@zjarlin/ui-overlay": "workspace:*",
     "@deepseek-ai/cordis": "catalog:peer",
     "@purge-icons/generated": "catalog:peer",
     "@zjarlin/config-center": "workspace:*",
@@ -55,7 +56,6 @@
     "@zjarlin/http": "workspace:*",
     "@zjarlin/i18n": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "element-plus": "catalog:peer",
     "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {

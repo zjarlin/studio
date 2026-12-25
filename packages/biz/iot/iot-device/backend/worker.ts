@@ -18,8 +18,8 @@ export {
 export type { PlcProtocol, ResolvedDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
 export { convertPointAddress, pointToPlcTag } from './runtime/address-converter.ts'
 export type { AddressDirection, ConvertedPoint } from './runtime/address-converter.ts'
-export { PlcRuntime } from './runtime/plc-runtime.ts'
-export { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+export { ClientRuntime, DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+export type { ClientAddressResolver, ClientRuntimeOptions } from '@zjarlin/device-client-ts/backend'
 export { supportsInvoke } from '@zjarlin/device-client-ts/backend'
 export type {
   DeviceClient,
@@ -31,7 +31,7 @@ export type {
   DeviceSession,
 } from '@zjarlin/device-client-ts/shared'
 export type { OpcUaCertificateStore } from '@zjarlin/opcua-ts/shared'
-export { COLLECTION_LOCK_KEY, createDeviceClientRuntime, startWorker } from './runtime/worker.ts'
+export { COLLECTION_LOCK_KEY, startWorker } from './runtime/worker.ts'
 export type { StartWorkerOptions, WorkerHandle } from './runtime/worker.ts'
 export type { WorkerOptions } from '../shared/worker-options.ts'
 // `Env` → `WorkerOptions` 的映射与「启动快照 + 刷新端口」同属采集运行时的知识，

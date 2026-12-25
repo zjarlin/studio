@@ -11,6 +11,7 @@ import { bacnetDrivers } from "./bacnet/index.ts"
 import { mtsicsDrivers } from "./mtsics/index.ts"
 import { abDrivers } from "./ab/index.ts"
 import { fanucDrivers } from "./fanuc/index.ts"
+import { canDrivers } from "./can/index.ts"
 
 /**
  * 内置驱动清单。
@@ -32,4 +33,5 @@ export const BUILTIN_DRIVERS: readonly PlcDriver[] = [
   ...mtsicsDrivers,
   ...abDrivers,
   ...fanucDrivers,
+  ...canDrivers,
 ]

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useMessage } from '@zjarlin/ui-ports/host/message'
+import { UiButton, UiAlert, UiForm, UiFormItem, UiInput } from '@zjarlin/ui-overlay'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
@@ -16,7 +18,6 @@ import {
   versionLabelOf
 } from './driver-runtime-view.ts'
 import DriverSourceEditor from './DriverSourceEditor.vue'
-
 /**
  * 源码抽屉：模板、编辑、校验与保存都在这里。
  *
@@ -25,10 +26,8 @@ import DriverSourceEditor from './DriverSourceEditor.vue'
  */
 const props = defineProps<{ canManage: boolean }>()
 const emit = defineEmits<{ success: [] }>()
-
 const service = useService(RuntimeDriverService)
 const message = useMessage()
-
 const visible = ref(false)
 const mode = ref<'create' | 'update'>('create')
 const current = ref<RuntimeDriverVO>()
@@ -44,16 +43,13 @@ const editorRef = ref<{
   markLine: (line: number, message: string) => void
   clearMarkers: () => void
 }>()
-
 let loadToken = 0
-
 const title = computed(() => {
   if (mode.value === 'create') {
     return '新建运行期驱动'
   }
   return current.value === undefined ? '编辑运行期驱动' : `编辑 ${current.value.protocol}`
 })
-
 const validationCurrent = computed(() =>
   validation.value?.valid === true && validatedSource.value === source.value
 )
@@ -63,15 +59,12 @@ const canValidate = computed(() =>
 const canSave = computed(() =>
   canValidate.value && validationCurrent.value
 )
-
 const descriptor = computed<RuntimeDriverDescriptor | undefined>(() =>
   validationCurrent.value ? validation.value?.descriptor : undefined
 )
-
 function diagnosticLine(diagnostic: RuntimeDriverDiagnostic | undefined): number | undefined {
   return diagnostic?.line
 }
-
 /**
  * 源码改动后旧的校验结论立即失效。
  *
@@ -86,11 +79,9 @@ watch(source, (value) => {
   validatedSource.value = ''
   editorRef.value?.clearMarkers()
 })
-
 function errorMessageOf(error: unknown): string {
   return error instanceof Error && error.message.trim() !== '' ? error.message : '请求失败，请稍后重试'
 }
-
 async function open(nextMode: 'create' | 'update', row?: RuntimeDriverVO) {
   mode.value = nextMode
   current.value = row
@@ -134,7 +125,6 @@ async function open(nextMode: 'create' | 'update', row?: RuntimeDriverVO) {
     }
   }
 }
-
 async function validate() {
   if (!canValidate.value) {
     return
@@ -162,7 +152,6 @@ async function validate() {
     validating.value = false
   }
 }
-
 async function save() {
   if (!canSave.value || saving.value) {
     return
@@ -188,14 +177,11 @@ async function save() {
     saving.value = false
   }
 }
-
 function close() {
   visible.value = false
 }
-
 defineExpose({ open })
 </script>
-
 <template>
   <Drawer
     v-model="visible"
@@ -204,14 +190,13 @@ defineExpose({ open })
     :close-on-click-modal="false"
   >
     <div v-loading="loading" class="flex min-h-400px flex-col gap-12px">
-      <ElAlert
+      <UiAlert
         v-if="loadError"
         :title="loadError"
         type="error"
         :closable="false"
         show-icon
       />
-
       <div
         v-if="current"
         class="flex flex-wrap items-center gap-8px text-12px text-[var(--el-text-color-secondary)]"
@@ -227,37 +212,33 @@ defineExpose({ open })
           更新于 {{ formatTime(current.updateTime, 'yyyy-MM-dd HH:mm:ss') }}
         </span>
       </div>
-
-      <ElForm label-position="top">
-        <ElFormItem label="显示名称">
-          <ElInput
+      <UiForm label-position="top">
+        <UiFormItem label="显示名称">
+          <UiInput
             v-model="name"
             maxlength="80"
             show-word-limit
             clearable
             placeholder="可选"
           />
-        </ElFormItem>
-      </ElForm>
-
+        </UiFormItem>
+      </UiForm>
       <div class="flex items-center justify-between gap-12px">
         <div class="text-13px font-500">驱动源码（TypeScript）</div>
         <div class="flex items-center gap-8px text-12px text-[var(--el-text-color-secondary)]">
           <span>{{ source.length }} 字符</span>
-          <ElButton size="small" :disabled="!canValidate" :loading="validating" @click="validate">
+          <UiButton size="small" :disabled="!canValidate" :loading="validating" @click="validate">
             校验源码
-          </ElButton>
+          </UiButton>
         </div>
       </div>
-
       <DriverSourceEditor
         ref="editorRef"
         v-model="source"
         height="min(56vh, 640px)"
         :readonly="loading || !canManage"
       />
-
-      <ElAlert
+      <UiAlert
         v-if="validation && !validation.valid"
         type="error"
         :closable="false"
@@ -270,9 +251,8 @@ defineExpose({ open })
             源代码第 {{ validation.diagnostic.line }} 行
           </div>
         </div>
-      </ElAlert>
-
-      <ElAlert
+      </UiAlert>
+      <UiAlert
         v-else-if="descriptor"
         type="success"
         :closable="false"
@@ -299,9 +279,8 @@ defineExpose({ open })
           </span>
           <span>单帧上限：<b>{{ descriptor.capabilities.maxBytesPerRequest }} 字节</b></span>
         </div>
-      </ElAlert>
-
-      <ElAlert
+      </UiAlert>
+      <UiAlert
         v-else-if="source.trim() === ''"
         type="info"
         :closable="false"
@@ -309,17 +288,16 @@ defineExpose({ open })
         title="源码为空，无法校验"
       />
     </div>
-
     <template #footer>
       <div class="flex items-center justify-between gap-12px">
         <span class="text-12px text-[var(--el-text-color-secondary)]">
           {{ canSave ? '校验通过' : '请先校验源码' }}
         </span>
         <div class="flex items-center gap-8px">
-          <ElButton @click="close">取消</ElButton>
-          <ElButton type="primary" :disabled="!canSave" :loading="saving" @click="save">
+          <UiButton @click="close">取消</UiButton>
+          <UiButton type="primary" :disabled="!canSave" :loading="saving" @click="save">
             保存草稿
-          </ElButton>
+          </UiButton>
         </div>
       </div>
     </template>

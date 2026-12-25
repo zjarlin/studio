@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, useAttrs } from 'vue'
 import type { PropType } from 'vue'
-import { ElButton } from 'element-plus'
-import { Icon } from '@zjarlin/ui-icon/icon'
+import Icon from '@zjarlin/ui-icon/Icon.vue'
+import UiButton from '../ui-button/UiButton.vue'
 
 defineOptions({ name: 'XTextButton' })
 
@@ -54,20 +54,16 @@ const getBindValue = computed(() => {
 </script>
 
 <template>
-  <ElButton link v-bind="getBindValue" @click="onClick">
+  <UiButton class="x-button" link v-bind="getBindValue" @click="onClick">
     <Icon v-if="preIcon" :icon="preIcon" class="x-button__icon mr-[1px]" />
     {{ title ? title : '' }}
     <Icon v-if="postIcon" :icon="postIcon" class="x-button__icon mr-[1px]" />
-  </ElButton>
+  </UiButton>
 </template>
 
-<style lang="scss" scoped>
-:deep(.el-button.is-text) {
-  padding: 8px 4px;
-  margin-left: 0;
-}
-
-:deep(.el-button.is-link) {
+<style scoped>
+.x-button.is-text,
+.x-button.is-link {
   padding: 8px 4px;
   margin-left: 0;
 }

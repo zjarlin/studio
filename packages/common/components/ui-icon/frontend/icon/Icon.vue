@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, unref, watch } from 'vue'
-import { ElIcon } from 'element-plus'
+import { computed, nextTick, onMounted, ref, unref, watch } from 'vue'
 import { iconRenderer } from '@zjarlin/ui-ports/host'
-
 // 与宿主同一套图标管线：`ep:xxx` / 任意 iconify 集合（radix-icons、mdi……）走宿主的
 // iconify 渲染端口，`svg-icon:xxx` 走本地 svg 雪碧图。包内页面因此不再需要宿主
 // `@/components/icon` 的第二份实现。
@@ -16,19 +14,22 @@ defineOptions({ name: 'Icon' })
 const props = withDefaults(
   defineProps<{
     icon?: string
+    /** 兼容以字符串声明图标的调用方；与 `icon` 等价，`icon` 优先。 */
+    name?: string
     color?: string
     size?: number
     svgClass?: string
   }>(),
-  { icon: '', color: undefined, size: 16, svgClass: '' }
+  { icon: '', name: '', color: undefined, size: 16, svgClass: '' }
 )
 
 const elRef = ref<HTMLElement | null>(null)
 
-const isLocal = computed(() => props.icon?.startsWith('svg-icon:'))
+const iconName = computed(() => props.icon || props.name || '')
+const isLocal = computed(() => iconName.value.startsWith('svg-icon:'))
 
 const symbolId = computed(() => {
-  return unref(isLocal) ? `#icon-${props.icon.split('svg-icon:')[1]}` : props.icon
+  return unref(isLocal) ? `#icon-${iconName.value.split('svg-icon:')[1]}` : iconName.value
 })
 
 const getIconifyStyle = computed(() => {
@@ -65,16 +66,19 @@ const updateIcon = async (icon: string) => {
   }
 }
 
+onMounted(() => {
+  void updateIcon(iconName.value)
+})
 watch(
-  () => props.icon,
+  iconName,
   (icon: string) => {
-    updateIcon(icon)
+    void updateIcon(icon)
   }
 )
 </script>
 
 <template>
-  <ElIcon :color="color" :size="size">
+  <span class="ui-icon" :style="{ color, fontSize: `${size}px`, height: '1em' }">
     <svg v-if="isLocal" :class="getSvgClass">
       <use :xlink:href="symbolId" />
     </svg>
@@ -82,5 +86,5 @@ watch(
     <span v-else ref="elRef" :class="$attrs.class" :style="getIconifyStyle">
       <span :class="getSvgClass" :data-icon="symbolId"></span>
     </span>
-  </ElIcon>
+  </span>
 </template>

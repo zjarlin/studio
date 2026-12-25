@@ -1,18 +1,18 @@
 <template>
-    <el-form label-position="top" class="connection-editor">
-        <el-row :gutter="16">
-            <el-col :xs="24" :sm="12"><el-form-item :label="t('iotAssembly.connectionName')"><el-input
-                        v-model="model.name" /></el-form-item></el-col>
-            <el-col :xs="24" :sm="12"><el-form-item :label="t('iotAssembly.protocol')">
-                    <el-input v-if="protocolMode === 'fixed'" :model-value="driver?.name || model.protocolCode"
+    <UiForm label-position="top" class="connection-editor">
+        <UiRow :gutter="16">
+            <UiCol :xs="24" :sm="12"><UiFormItem :label="t('iotAssembly.connectionName')"><UiInput
+                        v-model="model.name" /></UiFormItem></UiCol>
+            <UiCol :xs="24" :sm="12"><UiFormItem :label="t('iotAssembly.protocol')">
+                    <UiInput v-if="protocolMode === 'fixed'" :model-value="driver?.name || model.protocolCode"
                         readonly />
                     <!-- 可换协议时与组件向导共用同一个控件：族 → 系列两级级联。
                          同一份「选哪条协议」的目录在两处各写一张平铺下拉，迟早出现
                          「向导按族分好了、连接页还是一长串」的分叉。 -->
                     <ProtocolSelect v-else :model-value="model.driverId" :drivers="drivers" :show-details="false"
                         @update:model-value="selectDriver" />
-                </el-form-item></el-col>
-        </el-row>
+                </UiFormItem></UiCol>
+        </UiRow>
         <!-- 一种协议一块表单：Modbus 看主机/端口/从站（串口连接换成设备名 + 串口参数），
              S7 看机架/槽位/PDU，三菱看帧头四项，FINS 看节点号。
              字段与取值域全部来自驱动契约（见 ProtocolParameterPanel），页面只决定摆哪儿。 -->
@@ -25,11 +25,11 @@
              两套栅格叠在一起时列宽对不上，看过去像三张不同表单拼的。
              这几个是「怎么采」，不是「怎么连」，所以单独一块、放在连接参数之后。 -->
         <div class="timing-grid">
-            <el-form-item :label="t('iotAssembly.pollInterval')"><el-input-number v-model="model.intervalMillis"
-                    :min="1000" :max="86400000" :step="1000" :controls="false" /></el-form-item>
-            <el-form-item :label="t('iotAssembly.timeout')"><el-input-number v-model="model.timeoutMillis" :min="500"
-                    :max="60000" :step="500" :controls="false" /></el-form-item>
-            <el-form-item :label="t('iotAssembly.collect')"><el-switch v-model="model.enabled" /></el-form-item>
+            <UiFormItem :label="t('iotAssembly.pollInterval')"><UiInputNumber v-model="model.intervalMillis"
+                    :min="1000" :max="86400000" :step="1000" :controls="false" /></UiFormItem>
+            <UiFormItem :label="t('iotAssembly.timeout')"><UiInputNumber v-model="model.timeoutMillis" :min="500"
+                    :max="60000" :step="500" :controls="false" /></UiFormItem>
+            <UiFormItem :label="t('iotAssembly.collect')"><UiSwitch v-model="model.enabled" /></UiFormItem>
         </div>
         <ConnectionOptions v-model="model.connectionString" :driver="driver" :exclude="handledByPanel" />
         <details>
@@ -38,22 +38,23 @@
                  显示给懂协议的人核对（复制拿去 plc4x 命令行、贴进工单）。
                  让人手改这串等于允许绕过所有字段校验，而字段与串不一致时后端的见地
                  只体现在「保存后采不到数」—— 所以这里只读。 -->
-            <el-form-item :label="t('iotAssembly.connectionUri')">
-                <el-input :model-value="model.connectionString" readonly :aria-label="t('iotAssembly.connectionUri')"
+            <UiFormItem :label="t('iotAssembly.connectionUri')">
+                <UiInput :model-value="model.connectionString" readonly :aria-label="t('iotAssembly.connectionUri')"
                     :placeholder="driver?.connectionExample" />
                 <div class="uri-hint">{{ t('iotAssembly.connectionUriHint') }}
-                    <el-button link type="primary" @click="copyUri">{{ t('iotAssembly.copyUri') }}</el-button>
+                    <UiButton link type="primary" @click="copyUri">{{ t('iotAssembly.copyUri') }}</UiButton>
                 </div>
-            </el-form-item>
+            </UiFormItem>
             <SshTunnelPanel v-model="model.connectionString" />
         </details>
-        <el-button v-if="variant === 'existing'" type="danger" plain @click="emit('remove')">{{
+        <UiButton v-if="variant === 'existing'" type="danger" plain @click="emit('remove')">{{
             t('iotAssembly.removeConnection')
-            }}</el-button>
-    </el-form>
+            }}</UiButton>
+    </UiForm>
 </template>
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
+import { UiForm, UiRow, UiCol, UiFormItem, UiInput, UiInputNumber, UiSwitch, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ConnectionConfiguration, DriverDescriptor } from '../shared/types.ts'
@@ -149,9 +150,9 @@ function selectDriver(id: string) {
 async function copyUri() {
     try {
         await navigator.clipboard.writeText(model.value.connectionString)
-        ElMessage.success(t('iotAssembly.copyUriSuccess'))
+        useMessage().success(t('iotAssembly.copyUriSuccess'))
     } catch {
-        ElMessage.error(t('iotAssembly.copyUriFailure'))
+        useMessage().error(t('iotAssembly.copyUriFailure'))
     }
 }
 </script>
@@ -159,7 +160,6 @@ async function copyUri() {
 .connection-editor {
     padding: 12px 0;
 }
-
 /**
  * 与协议面板同一套格子（`auto-fill` + 同一个最小宽度）：
  * `auto-fit` 会在只剩一两格时把它们拉满整行，「参与采集」那一格就会比
@@ -172,12 +172,10 @@ async function copyUri() {
     align-items: start;
     margin-bottom: 18px;
 }
-
 .el-select,
 .el-input-number {
     width: 100%;
 }
-
 .uri-hint {
     display: flex;
     gap: 8px;
@@ -185,13 +183,11 @@ async function copyUri() {
     font-size: 12px;
     color: var(--el-text-color-secondary);
 }
-
 summary {
     cursor: pointer;
     margin-bottom: 16px;
     color: var(--el-text-color-secondary);
 }
-
 details {
     margin-bottom: 16px;
 }

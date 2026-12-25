@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useMessageBox } from '@zjarlin/ui-ports/host/message'
+import { UiButton, UiSelect, UiOption, UiInput, UiEmpty, UiPagination } from '@zjarlin/ui-overlay'
 import CardMatrix from '@zjarlin/ui-compose/card-matrix'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
-import { ElMessageBox } from 'element-plus'
 import { API_MATRIX_PAGE_SIZES, matrixPage } from '../api-matrix.mjs'
 import { useApiLibrary } from '../composables/use-api-library.ts'
 import type { ApiAsset, ApiLibraryPorts } from '../types.ts'
@@ -9,7 +10,6 @@ import ApiAssetCard from './ApiAssetCard.vue'
 import ApiEditDialog from './ApiEditDialog.vue'
 import ApiImportDialog from './ApiImportDialog.vue'
 import CurlImportDialog from './CurlImportDialog.vue'
-
 // 接口库整页：矩阵、搜索、新建、编辑、测试、OpenAPI / curl 导入与删除共用一份资产保存链路。
 // 资产从哪来（项目、应用、工作区）由宿主传入，包只按 API 类型过滤并使用注入的端口落库/调用。
 // 展示成卡片矩阵而不是表格：接口资产的识别点是「方法 + 名称 + URL」这一组短信息，
@@ -18,7 +18,6 @@ import CurlImportDialog from './CurlImportDialog.vue'
 // 模板里直接 `v-for="folder in folders"` 展开的是键值对数组，`folder.id` 恒为 undefined ——
 // 下拉项因此既没有名字也没有值。这里只做一次 `Object.values()`，字典仍是唯一真源。
 const folderList = computed(() => Object.values(folders))
-
 const props = withDefaults(
     defineProps<{
         /** 调用上下文标识；变化时自动关闭对话框并清空草稿。 */
@@ -96,7 +95,6 @@ const {
 const libraryRoot = ref<HTMLElement | null>(null)
 /** 新建文件夹对话框里的待输入名称。 */
 const newFolderName = ref('')
-
 /* --------------------------- Cmd/Ctrl+O 导入 curl ---------------------------
  * 在线 Postman 的肌肉记忆是「Cmd+O 打开一条请求」，这里落到「粘贴 curl 建接口」：
  * 只有一条输入框、粘完直接进表单填方法/地址/头/体，比先点按钮再找入口少两步。
@@ -109,7 +107,6 @@ function shortcutBlocked() {
     // v-show 隐藏时没有 offsetParent：面板在其它页签上也注册着监听，不能抢快捷键。
     return libraryRoot.value?.offsetParent === null
 }
-
 function onShortcut(event: KeyboardEvent) {
     if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return
     if (event.key.toLowerCase() !== 'o') return
@@ -118,11 +115,10 @@ function onShortcut(event: KeyboardEvent) {
     event.preventDefault()
     openCurl()
 }
-
 async function handleNewFolder() {
     if (props.disabled || saving.value) return
     try {
-      const { value: name } = await ElMessageBox.prompt('请输入文件夹名称', '新建文件夹', {
+      const { value: name } = await useMessageBox().prompt('请输入文件夹名称', '新建文件夹', {
         confirmButtonText: '创建',
         cancelButtonText: '取消',
         inputErrorMessage: '文件夹名称不能为空'
@@ -133,13 +129,10 @@ async function handleNewFolder() {
       // 用户点取消或按 Esc
     }
   }
-
 onMounted(() => window.addEventListener('keydown', onShortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
-
 const existing = computed(() => Boolean(form.id))
 const existingCodes = computed(() => apis.value.map((asset) => asset.code))
-
 // 分页只保存「第几页 + 每页几条」两项状态；越界收敛由 matrixPage 负责，
 // 搜索后条目变少时页码会自动落到最后一页，不会留下空矩阵。
 const page = ref(1)
@@ -152,7 +145,6 @@ watch(view, (next) => {
 watch(keyword, () => {
     page.value = 1
 })
-
 // `InstanceType<typeof CardMatrix>` 在这里不成立：`CardMatrix` 是 `generic="T"` 的组件，
 // 它的类型是一个**泛型函数**而不是构造签名，`InstanceType` 的约束
 // （`abstract new (...args: any) => any`）对不上，报 TS2344。
@@ -172,43 +164,42 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     cards.find((card) => card.dataset.assetCode === code)?.scrollIntoView({ block: 'nearest' })
 })
 </script>
-
 <template>
     <section ref="libraryRoot" class="api-library">
         <header class="api-library__header">
             <h2>接口库</h2>
             <div class="api-library__actions">
-                <ElSelect
+                <UiSelect
                 v-model:value="selectedFolderId"
                 placeholder="全部接口"
                 size="small"
                 @change="selectFolder"
                 class="api-library__folder-select"
               >
-                <ElOption label="全部接口" :value="null" />
-                <ElOption label="未分类" value="" />
-                <ElOption
+                <UiOption label="全部接口" :value="null" />
+                <UiOption label="未分类" value="" />
+                <UiOption
                   v-for="folder in folderList"
                   :key="folder.id"
                   :label="folder.name"
                   :value="folder.id"
                 />
-              </ElSelect>
-              <ElButton
+              </UiSelect>
+              <UiButton
                 :disabled="props.disabled || saving"
                 @click="handleNewFolder"
                 size="small"
-              >新建文件夹</ElButton>
-              <ElInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
-                <ElButton v-if="syncAvailable" type="primary" plain
+              >新建文件夹</UiButton>
+              <UiInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
+                <UiButton v-if="syncAvailable" type="primary" plain
                     :loading="syncBusy"
                     :disabled="disabled || saving || syncBusy"
                     title="拉取后端实时 OpenAPI，只新建库里还没有的接口（不改动已存在、不删除）"
-                    @click="syncFromBackend">同步后端 OpenAPI</ElButton>
-                <ElButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</ElButton>
-                <ElButton :disabled="disabled || saving" title="粘贴 curl 新建接口（⌘O / Ctrl+O）" @click="openCurl">粘贴
-                    curl<span class="api-library__shortcut" aria-hidden="true">⌘O</span></ElButton>
-                <ElButton type="primary" :disabled="disabled || saving" @click="openCreate">新建接口</ElButton>
+                    @click="syncFromBackend">同步后端 OpenAPI</UiButton>
+                <UiButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</UiButton>
+                <UiButton :disabled="disabled || saving" title="粘贴 curl 新建接口（⌘O / Ctrl+O）" @click="openCurl">粘贴
+                    curl<span class="api-library__shortcut" aria-hidden="true">⌘O</span></UiButton>
+                <UiButton type="primary" :disabled="disabled || saving" @click="openCreate">新建接口</UiButton>
             </div>
         </header>
         <div class="api-library__summary">
@@ -227,13 +218,13 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
                     @edit="openEdit" @remove="remove"
                     @move="(folderId) => moveToFolder(asset, folderId)" />
             </CardMatrix>
-            <ElEmpty v-else :description="keyword.trim() ? '没有匹配的接口资产' : '还没有接口资产'" />
+            <UiEmpty v-else :description="keyword.trim() ? '没有匹配的接口资产' : '还没有接口资产'" />
         </div>
         <div v-if="view.pageCount > 1" class="api-library__pager">
             <span class="api-library__range">
                 第 {{ view.start }}–{{ view.end }} 条 / 共 {{ view.total }} 条
             </span>
-            <ElPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="API_MATRIX_PAGE_SIZES"
+            <UiPagination v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="API_MATRIX_PAGE_SIZES"
                 :total="view.total" layout="sizes, prev, pager, next" background />
         </div>
         <ApiImportDialog v-model="importVisible" :busy="importBusy" :existing="existingCodes" @commit="importOpenApi" />
@@ -244,7 +235,6 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
             @save="save()" @test="save(true)" @test-logic="runLogicTest()" />
     </section>
 </template>
-
 <style scoped>
 /* 接口库：工具行 / 统计行 / 分页条固定，只有卡片矩阵滚动。
    原来整块 `overflow: auto` —— 接口一多，翻到第二屏时「新建接口」「同步后端 OpenAPI」
@@ -259,13 +249,11 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     padding: 20px;
     overflow: hidden;
 }
-
 .api-library__matrix {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
 }
-
 .api-library__header {
     display: flex;
     flex-wrap: wrap;
@@ -273,13 +261,11 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     justify-content: space-between;
     align-items: center;
 }
-
 .api-library__header h2 {
     margin: 0;
     font-size: 18px;
     font-weight: 600;
 }
-
 .api-library__actions {
     display: flex;
     flex-wrap: wrap;
@@ -287,16 +273,13 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     gap: 6px;
     align-items: center;
 }
-
 .api-library__actions .el-input {
     width: 260px;
     max-width: 100%;
 }
-
 .api-library__actions .el-button {
     margin-left: 0;
 }
-
 .api-library__shortcut {
     margin-left: 6px;
     padding: 0 3px;
@@ -306,7 +289,6 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     line-height: 1.4;
     opacity: 0.7;
 }
-
 .api-library__summary {
     display: flex;
     flex-wrap: wrap;
@@ -314,13 +296,11 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     color: var(--el-text-color-secondary);
     font-size: 11px;
 }
-
 /* 同步摘要要能读完一整句：`flex-wrap` 让它在窄屏上独占一行，而不是把数字挤成两段。 */
 .api-library__sync {
     flex: 1 1 100%;
     color: var(--el-text-color-regular);
 }
-
 .api-library__pager {
     display: flex;
     flex-wrap: wrap;
@@ -329,7 +309,6 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
     justify-content: flex-end;
     align-items: center;
 }
-
 .api-library__range {
     color: var(--el-text-color-secondary);
     font-size: 11px;

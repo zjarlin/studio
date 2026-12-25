@@ -1,10 +1,10 @@
 import Form from './src/Form.vue'
-import type { FormInstance } from 'element-plus'
 import type {
   FormSchema,
   FormSetPropsType,
   Recordable
 } from '@zjarlin/ui-foundation/types/schema'
+import { UiForm } from '@zjarlin/ui-overlay'
 
 export interface FormExpose {
   setValues: (data: Recordable) => void
@@ -14,7 +14,7 @@ export interface FormExpose {
   setSchema: (schemaProps: FormSetPropsType[]) => void
   formModel: Recordable
   // `ComponentRef` 不是全局类型（element-plus 也没导出过它），这里用
-  // element-plus 自己的 `FormInstance`；`ElForm` 的实例就是它。
+  // element-plus 自己的 `FormInstance`；`UiForm` 的实例就是它。
   getElFormRef: () => FormInstance
 }
 

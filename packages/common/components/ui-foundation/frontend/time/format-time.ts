@@ -1,5 +1,4 @@
 import dayjs from 'dayjs'
-import type { TableColumnCtx } from 'element-plus'
 
 /**
  * 日期快捷选项适用于 el-date-picker

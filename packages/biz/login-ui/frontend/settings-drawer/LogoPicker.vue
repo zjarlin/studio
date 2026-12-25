@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
-import { Upload } from '@element-plus/icons-vue'
+import { UiButton } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { appConfig, settings } from '@zjarlin/config-center/host'
 import { t } from '@zjarlin/i18n/messages'
 import AppIcon from './AppIcon.vue'
 import { LogoFileError, logoFileAccept, readLogoFile } from '@zjarlin/ui-foundation/file/logoFile'
+import { onBeforeUnmount, ref } from 'vue'
 
 const emit = defineEmits<{ loading: [value: boolean] }>()
 const fileInput = ref<HTMLInputElement>()
@@ -56,12 +57,12 @@ const resetLogo = () => {
             <div class="logo-picker-actions">
                 <input ref="fileInput" type="file" :accept="logoFileAccept" :aria-label="t('settings.chooseLogo')"
                     :disabled="loading" hidden @change="selectLogo" />
-                <ElButton :icon="Upload" :loading="loading" @click="fileInput?.click()">
+                <UiButton :icon="'ep:upload'" :loading="loading" @click="fileInput?.click()">
                     {{ t(loading ? 'settings.logoLoading' : 'settings.chooseLogo') }}
-                </ElButton>
-                <ElButton text :disabled="loading" @click="resetLogo">
+                </UiButton>
+                <UiButton text :disabled="loading" @click="resetLogo">
                     {{ t('settings.resetLogo') }}
-                </ElButton>
+                </UiButton>
             </div>
         </div>
         <p v-if="errorMessage" class="settings-error" role="alert">{{ errorMessage }}</p>

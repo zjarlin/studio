@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Moon, Sunny } from '@element-plus/icons-vue'
+import { UiButton } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { resolveAssetUrl, settings } from '@zjarlin/config-center/host'
 import { computed, useSlots } from 'vue'
 import type { LoginConfiguration } from '@zjarlin/config-center'
@@ -80,9 +81,9 @@ const split = computed(() => showHero.value && props.configuration.layout === 's
         :class="split ? 'flex-1 px-7 md:px-10' : 'w-full max-w-[452px] rounded-[8px] px-6 sm:px-10 shadow-light'"
       >
         <div v-if="configuration.showThemeToggle || slots.actions" class="login-page-actions absolute right-5 top-5 flex items-center gap-2">
-          <ElButton
+          <UiButton
             v-if="configuration.showThemeToggle"
-            :icon="settings.dark ? Sunny : Moon"
+            :icon="settings.dark ? 'ep:sunny' : 'ep:moon'"
             circle
             text
             :disabled="embedded"

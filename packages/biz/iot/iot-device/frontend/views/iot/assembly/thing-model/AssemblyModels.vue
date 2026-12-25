@@ -12,17 +12,17 @@
                             selected ? `${selected.title} · v${selected.version}` : t('iotModels.none')
                         }}</span>
                 </div>
-                <div class="actions"><el-button :disabled="!selected" @click="exportModel">{{
+                <div class="actions"><UiButton :disabled="!selected" @click="exportModel">{{
                     t('iotModels.export')
-                        }}</el-button><el-button :icon="Upload" @click="importInput?.click()">{{
+                        }}</UiButton><UiButton :icon="'ep:upload'" @click="importInput?.click()">{{
                             t('iotModels.importModel')
-                        }}</el-button><el-button type="primary" @click="editModel()">{{
+                        }}</UiButton><UiButton type="primary" @click="editModel()">{{
                             t('iotModels.create')
-                        }}</el-button></div>
+                        }}</UiButton></div>
                 <input ref="importInput" type="file" accept="application/json,.json,.tm.json" hidden
                     @change="importModelFile" />
             </div>
-            <el-alert v-if="error" :title="error" type="error" :closable="false" />
+            <UiAlert v-if="error" :title="error" type="error" :closable="false" />
             <ModelLibraryTable v-model:query="query" v-model:show-old="showOld" :models="models" :used-ids="usedIds"
                 :selected-id="config.modelId" :loading="loading" @select="selectModel" @edit="editModel"
                 @remove="removeModel" />
@@ -32,8 +32,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { Upload } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiMessage, UiMessageBox, UiButton, UiAlert } from '@zjarlin/ui-overlay'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CoreProtocolPanel from '../authoring/CoreProtocolPanel.vue'
@@ -142,12 +141,12 @@ async function importModelFile(event: Event) {
         editing.value = true
         try {
             parseThingModelRows(text)
-            ElMessage.success(t('iotModels.fileImported'))
+            UiMessage.success(t('iotModels.fileImported'))
         } catch {
-            ElMessage.warning(t('iotModels.fileNeedsFix'))
+            UiMessage.warning(t('iotModels.fileNeedsFix'))
         }
     } catch (cause) {
-        ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+        UiMessage.error(cause instanceof Error ? cause.message : String(cause))
     } finally {
         if (importInput.value) importInput.value.value = ''
     }
@@ -176,7 +175,7 @@ async function selectModel(id: string) {
     ].some((item) => corePoint(item.key))
     if (!sameKey && (hasBindings || config.value.enabled)) {
         try {
-            await ElMessageBox.confirm(t('iotModels.switchConfirm'), t('iotModels.current'), {
+            await UiMessageBox.confirm(t('iotModels.switchConfirm'), t('iotModels.current'), {
                 type: 'warning'
             })
         } catch {
@@ -198,11 +197,11 @@ async function selectModel(id: string) {
 }
 async function removeModel(model: ModelDocument) {
     if (usedIds.value.includes(model.id)) {
-        ElMessage.warning(t('iotModels.draftUsed'))
+        UiMessage.warning(t('iotModels.draftUsed'))
         return
     }
     try {
-        await ElMessageBox.confirm(
+        await UiMessageBox.confirm(
             t('iotModels.removeConfirm', { name: model.title, version: model.version }),
             t('iotModels.remove'),
             { type: 'warning' }
@@ -213,7 +212,7 @@ async function removeModel(model: ModelDocument) {
     try {
         await context.removeModel(model.id)
         await load()
-        ElMessage.success(t('iotModels.removed'))
+        UiMessage.success(t('iotModels.removed'))
     } catch (cause) {
         error.value = cause instanceof Error ? cause.message : String(cause)
     }
@@ -226,7 +225,7 @@ async function publish(key: string, document: string) {
         const selected = await selectModel(model.id)
         closeEditor()
         await load()
-        ElMessage.success(t(selected ? 'iotModels.published' : 'iotModels.publishedOnly'))
+        UiMessage.success(t(selected ? 'iotModels.published' : 'iotModels.publishedOnly'))
     } catch (cause) {
         error.value = cause instanceof Error ? cause.message : String(cause)
     } finally {
@@ -243,7 +242,7 @@ defineExpose({
     load,
     validate: () => {
         if (!editing.value) return true
-        ElMessage.warning(t('iotModels.saveFirst'))
+        UiMessage.warning(t('iotModels.saveFirst'))
         return false
     }
 })

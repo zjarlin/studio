@@ -20,24 +20,26 @@
       :loading="formLoading"
     >
       <template #parentId>
-        <el-tree-select v-model="parentValue" :data="menuTree" :default-expanded-keys="defaultExpandedKeys"
+        <UiTreeSelect v-model="parentValue" :data="menuTree" :default-expanded-keys="defaultExpandedKeys"
           :props="defaultTreeProps" check-strictly node-key="id" />
       </template>
       <template #icon>
         <IconSelect v-model="formData.icon" clearable />
       </template>
     </MetadataForm>
-    <el-skeleton v-else :rows="6" animated />
+    <UiSkeleton v-else :rows="6" animated />
     <template #footer>
       <ResetMenuDefaults v-if="formType === 'update' && formData.id && hasSourceDefaults" :menu-id="formData.id"
         @restored="handleRestored" />
-      <el-button :disabled="formLoading || Boolean(resourceCode && !resourceReady)" type="primary"
-        @click="submitForm">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
+      <UiButton :disabled="formLoading || Boolean(resourceCode && !resourceReady)" type="primary"
+        @click="submitForm">确 定</UiButton>
+      <UiButton @click="dialogVisible = false">取 消</UiButton>
     </template>
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { UiTreeSelect, UiSkeleton, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MenuService } from '@zjarlin/system-user-ui/shared'
 import IconSelect from '@zjarlin/ui-icon/icon-select'
@@ -63,20 +65,16 @@ const resourceCode = ref('')
 const resourceLabel = ref('')
 const resourceParent = ref('/')
 const resourceReady = ref(false)
-
 defineOptions({ name: 'SystemMenuForm' })
-
 const { wsCache } = useCache()
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
-
 const hasSourceDefaults = ref(false)
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref<InstanceType<typeof MetadataForm>>()
-
 const emptyForm = (): MenuFormModel => ({
   id: undefined,
   name: '',
@@ -95,7 +93,6 @@ const emptyForm = (): MenuFormModel => ({
   keepAlive: true,
 })
 const formData = ref<MenuFormModel>(emptyForm())
-
 /**
  * 选择器键一律是字符串：`system_menu.id` 是 19 位 `bigint`，读接口与 `el-tree-select`
  * 的 `node-key` 都按字符串比对；这里若只收 `number`，点节点时值会被静默丢弃，
@@ -108,7 +105,6 @@ const parentValue = computed<string>({
     else formData.value = { ...formData.value, parentId: resolveParentId(value) }
   },
 })
-
 /** 契约投影只取一次。 */
 const option = ref<Record<string, unknown> | null>(null)
 const ensureOption = async () => {
@@ -116,7 +112,6 @@ const ensureOption = async () => {
   const contract = await contractForm.formOption('systemMenu')
   option.value = contract.option as Record<string, unknown>
 }
-
 /** 资源分支：只留「上级」与只读的名称；常规分支按 `type` 决定列显隐。 */
 const hiddenColumns = computed<readonly string[]>(() => {
   if (resourceCode.value) {
@@ -136,7 +131,6 @@ const hiddenColumns = computed<readonly string[]>(() => {
   if (!isButton && !isMenu) hidden.push('permission')
   return hidden
 })
-
 /** 契约管不到的两位：资源分支的名称只读；源码默认值存在时组件地址禁用。 */
 const columnPatch = computed((): ColumnPatch => {
   const patch: ColumnPatch = {}
@@ -160,7 +154,6 @@ const columnPatch = computed((): ColumnPatch => {
   }
   return patch
 })
-
 /** 打开弹窗（常规分支） */
 const open = async (type: 'create' | 'update', id?: number | string, parentId?: number | string) => {
   resourceCode.value = ''
@@ -203,14 +196,12 @@ const open = async (type: 'create' | 'update', id?: number | string, parentId?: 
   await nextTick()
   formRef.value?.clearValidate()
 }
-
 /** 资源页复用上级视图选择器，选项值使用目录绝对路径。 */
 const resourceDirectoryOptions = (nodes: MenuGroupNode[]): TreeNode[] =>
   nodes.flatMap(({ path, name, children }) => {
     const descendants = resourceDirectoryOptions(children ?? [])
     return path ? [{ id: path, name, children: descendants }] : descendants
   })
-
 const openResource = async (code: string, label: string) => {
   if (!runtimeCrud) return
   resourceCode.value = code
@@ -241,13 +232,11 @@ const openResource = async (code: string, label: string) => {
   formRef.value?.clearValidate()
 }
 defineExpose({ open, openResource })
-
 const handleRestored = async () => {
   wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
   emit('success')
   await open('update', formData.value.id)
 }
-
 /** 提交表单 */
 const emit = defineEmits(['success'])
 const submitForm = async () => {
@@ -300,7 +289,6 @@ const submitForm = async () => {
     wsCache.delete(CACHE_KEY.ROLE_ROUTERS)
   }
 }
-
 /** 获取下拉框[上级视图]的数据  */
 const menuTree = ref<TreeNode[]>([])
 const getTree = async () => {

@@ -13,150 +13,150 @@
                 <span class="muted">{{ t('iotAssembly.computed.hint') }}</span>
             </div>
             <div class="actions">
-                <el-input v-model="keyword" :placeholder="t('iotAssembly.computed.search')" clearable size="default"
+                <UiInput v-model="keyword" :placeholder="t('iotAssembly.computed.search')" clearable size="default"
                     class="search" @keyup.enter="reload" @clear="reload" />
-                <el-button :loading="loading" @click="reload">{{ t('iotAssembly.reloadPanel') }}</el-button>
-                <el-button type="primary" :icon="Plus" :disabled="deviceId === ''" @click="openCreate">
+                <UiButton :loading="loading" @click="reload">{{ t('iotAssembly.reloadPanel') }}</UiButton>
+                <UiButton type="primary" :icon="'ep:plus'" :disabled="deviceId === ''" @click="openCreate">
                     {{ t('iotAssembly.computed.create') }}
-                </el-button>
+                </UiButton>
             </div>
         </div>
 
-        <el-alert v-if="context.dirty.value" :title="t('iotAssembly.computed.saveAssemblyFirst')" type="warning"
+        <UiAlert v-if="context.dirty.value" :title="t('iotAssembly.computed.saveAssemblyFirst')" type="warning"
             :closable="false" show-icon />
-        <el-alert v-if="loadError" :title="t('iotAssembly.computed.loadFailed')" :description="loadError" type="error"
+        <UiAlert v-if="loadError" :title="t('iotAssembly.computed.loadFailed')" :description="loadError" type="error"
             :closable="false" show-icon />
 
-        <el-table v-loading="loading" :data="rows" border :empty-text="t('iotAssembly.computed.empty')">
-            <el-table-column prop="title" :label="t('iotAssembly.computed.name')" min-width="150"
+        <UiTable v-loading="loading" :data="rows" border :empty-text="t('iotAssembly.computed.empty')">
+            <UiTableColumn prop="title" :label="t('iotAssembly.computed.name')" min-width="150"
                 show-overflow-tooltip />
-            <el-table-column prop="key" :label="t('iotAssembly.computed.key')" min-width="150"
+            <UiTableColumn prop="key" :label="t('iotAssembly.computed.key')" min-width="150"
                 show-overflow-tooltip />
-            <el-table-column :label="t('iotAssembly.computed.kind')" width="120">
+            <UiTableColumn :label="t('iotAssembly.computed.kind')" width="120">
                 <template #default="{ row }">
-                    <el-tag size="small" :type="kindType(row.kind)">{{ kindLabel(row.kind) }}</el-tag>
+                    <UiTag size="small" :type="kindType(row.kind)">{{ kindLabel(row.kind) }}</UiTag>
                 </template>
-            </el-table-column>
-            <el-table-column :label="t('iotAssembly.computed.inputs')" min-width="180">
+            </UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.computed.inputs')" min-width="180">
                 <template #default="{ row }">
                     <span class="muted">{{ (row.inputs ?? []).join(' + ') || '—' }}</span>
                 </template>
-            </el-table-column>
-            <el-table-column :label="t('iotAssembly.computed.unit')" width="90">
+            </UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.computed.unit')" width="90">
                 <template #default="{ row }">{{ row.unit || '—' }}</template>
-            </el-table-column>
-            <el-table-column :label="t('iotAssembly.computed.lastValue')" min-width="130">
+            </UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.computed.lastValue')" min-width="130">
                 <template #default="{ row }">
                     <span v-if="lastValue(row) === null" class="muted">—</span>
                     <span v-else>{{ lastValue(row) }}</span>
                 </template>
-            </el-table-column>
-            <el-table-column :label="t('iotAssembly.computed.quality')" width="110">
+            </UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.computed.quality')" width="110">
                 <template #default="{ row }">
-                    <el-tag v-if="qualityOf(row)" size="small" :type="qualityOf(row) === 'OK' ? 'success' : 'warning'">
+                    <UiTag v-if="qualityOf(row)" size="small" :type="qualityOf(row) === 'OK' ? 'success' : 'warning'">
                         {{ qualityOf(row) }}
-                    </el-tag>
+                    </UiTag>
                     <span v-else class="muted">—</span>
                 </template>
-            </el-table-column>
-            <el-table-column :label="t('iotAssembly.computed.enabled')" width="90">
+            </UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.computed.enabled')" width="90">
                 <template #default="{ row }">
-                    <el-tag size="small" :type="row.enabled ? 'success' : 'info'">
+                    <UiTag size="small" :type="row.enabled ? 'success' : 'info'">
                         {{ row.enabled ? t('iotAssembly.computed.on') : t('iotAssembly.computed.off') }}
-                    </el-tag>
+                    </UiTag>
                 </template>
-            </el-table-column>
-            <el-table-column :label="t('iotAssembly.operation')" width="150" fixed="right">
+            </UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.operation')" width="150" fixed="right">
                 <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="openEdit(row)">
+                    <UiButton link type="primary" size="small" @click="openEdit(row)">
                         {{ t('iotAssembly.computed.edit') }}
-                    </el-button>
-                    <el-button link type="danger" size="small" @click="remove(row)">
+                    </UiButton>
+                    <UiButton link type="danger" size="small" @click="remove(row)">
                         {{ t('iotAssembly.computed.remove') }}
-                    </el-button>
+                    </UiButton>
                 </template>
-            </el-table-column>
-        </el-table>
+            </UiTableColumn>
+        </UiTable>
 
-        <el-dialog v-model="dialogVisible" :title="editing ? t('iotAssembly.computed.edit') : t('iotAssembly.computed.create')"
+        <UiDialog v-model="dialogVisible" :title="editing ? t('iotAssembly.computed.edit') : t('iotAssembly.computed.create')"
             width="820px" destroy-on-close append-to-body>
-            <el-form label-width="110px" class="computed-form">
-                <el-form-item :label="t('iotAssembly.computed.name')" required>
-                    <el-input v-model="form.title" maxlength="60" show-word-limit />
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.key')" required>
-                    <el-input v-model="form.key" :disabled="editing" maxlength="128"
+            <UiForm label-width="110px" class="computed-form">
+                <UiFormItem :label="t('iotAssembly.computed.name')" required>
+                    <UiInput v-model="form.title" maxlength="60" show-word-limit />
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.key')" required>
+                    <UiInput v-model="form.key" :disabled="editing" maxlength="128"
                         :placeholder="t('iotAssembly.computed.keyPlaceholder')" />
                     <div class="muted form-tip">{{ t('iotAssembly.computed.keyTip') }}</div>
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.kind')" required>
-                    <el-radio-group v-model="form.kind">
-                        <el-radio-button v-for="kind in KINDS" :key="kind" :value="kind">
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.kind')" required>
+                    <UiRadioGroup v-model="form.kind">
+                        <UiRadioButton v-for="kind in KINDS" :key="kind" :value="kind">
                             {{ kindLabel(kind) }}
-                        </el-radio-button>
-                    </el-radio-group>
+                        </UiRadioButton>
+                    </UiRadioGroup>
                     <div class="muted form-tip">{{ kindTip }}</div>
-                </el-form-item>
-                <el-form-item v-if="form.kind === 'WINDOW'" :label="t('iotAssembly.computed.windowSeconds')">
-                    <el-input-number v-model="form.windowSeconds" :min="10" :max="2678400" :step="60"
+                </UiFormItem>
+                <UiFormItem v-if="form.kind === 'WINDOW'" :label="t('iotAssembly.computed.windowSeconds')">
+                    <UiInputNumber v-model="form.windowSeconds" :min="10" :max="2678400" :step="60"
                         :controls="false" />
                     <span class="muted form-tip-inline">{{ t('iotAssembly.computed.windowTip') }}</span>
-                </el-form-item>
-                <el-form-item v-if="form.kind === 'INTEGRAL'" :label="t('iotAssembly.computed.rateWindowSeconds')">
-                    <el-input-number v-model="form.rateWindowSeconds" :min="1" :step="60" :controls="false" />
+                </UiFormItem>
+                <UiFormItem v-if="form.kind === 'INTEGRAL'" :label="t('iotAssembly.computed.rateWindowSeconds')">
+                    <UiInputNumber v-model="form.rateWindowSeconds" :min="1" :step="60" :controls="false" />
                     <span class="muted form-tip-inline">{{ t('iotAssembly.computed.rateTip') }}</span>
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.expression')" required>
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.expression')" required>
                     <div class="expression-box">
                         <ExpressionEditor v-model="form.expression" :keys="availableKeys" />
                     </div>
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.references')">
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.references')">
                     <div class="references">
-                        <el-tag v-for="key in referencedKeys" :key="key" size="small"
-                            :type="availableKeySet.has(key) ? 'success' : 'danger'">{{ key }}</el-tag>
+                        <UiTag v-for="key in referencedKeys" :key="key" size="small"
+                            :type="availableKeySet.has(key) ? 'success' : 'danger'">{{ key }}</UiTag>
                         <span v-if="referencedKeys.length === 0" class="muted">
                             {{ t('iotAssembly.computed.noReference') }}
                         </span>
                     </div>
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.unit')">
-                    <el-input v-model="form.unit" class="short" maxlength="16"
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.unit')">
+                    <UiInput v-model="form.unit" class="short" maxlength="16"
                         :placeholder="t('iotAssembly.computed.unitPlaceholder')" />
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.precision')">
-                    <el-input-number v-model="form.precision" :min="0" :max="6" :controls="false" />
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.precision')">
+                    <UiInputNumber v-model="form.precision" :min="0" :max="6" :controls="false" />
                     <span class="muted form-tip-inline">{{ t('iotAssembly.computed.precisionTip') }}</span>
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.staleMillis')">
-                    <el-input-number v-model="form.staleMillis" :min="0" :step="1000" :controls="false" />
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.staleMillis')">
+                    <UiInputNumber v-model="form.staleMillis" :min="0" :step="1000" :controls="false" />
                     <span class="muted form-tip-inline">{{ t('iotAssembly.computed.staleTip') }}</span>
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.historyPrecision')">
-                    <el-input-number v-model="form.historyPrecision" :min="0" :max="100" :controls="false" />
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.historyPrecision')">
+                    <UiInputNumber v-model="form.historyPrecision" :min="0" :max="100" :controls="false" />
                     <span class="muted form-tip-inline">{{ t('iotAssembly.computed.historyTip') }}</span>
-                </el-form-item>
-                <el-form-item :label="t('iotAssembly.computed.enabled')">
-                    <el-switch v-model="form.enabled" />
-                </el-form-item>
-            </el-form>
+                </UiFormItem>
+                <UiFormItem :label="t('iotAssembly.computed.enabled')">
+                    <UiSwitch v-model="form.enabled" />
+                </UiFormItem>
+            </UiForm>
 
-            <el-divider content-position="left">{{ t('iotAssembly.computed.testTitle') }}</el-divider>
+            <UiDivider content-position="left">{{ t('iotAssembly.computed.testTitle') }}</UiDivider>
             <div class="test-box">
                 <div class="test-inputs">
                     <div v-for="key in referencedKeys" :key="key" class="test-input">
                         <span class="test-key">{{ key }}</span>
-                        <el-input-number v-model="overrides[key]" :controls="false" size="small"
+                        <UiInputNumber v-model="overrides[key]" :controls="false" size="small"
                             :placeholder="t('iotAssembly.computed.useCurrent')" />
                         <template v-if="form.kind === 'WINDOW'">
                             <span class="test-key">{{ t('iotAssembly.computed.testBaseline') }}</span>
-                            <el-input-number v-model="baselineOverrides[key]" :controls="false" size="small"
+                            <UiInputNumber v-model="baselineOverrides[key]" :controls="false" size="small"
                                 :placeholder="t('iotAssembly.computed.testBaselinePlaceholder')" />
                         </template>
                     </div>
                     <div v-if="form.kind === 'INTEGRAL'" class="test-input">
                         <span class="test-key">{{ t('iotAssembly.computed.testDuration') }}</span>
-                        <el-input-number v-model="durationSeconds" :min="1" :max="604800" :controls="false" size="small" />
+                        <UiInputNumber v-model="durationSeconds" :min="1" :max="604800" :controls="false" size="small" />
                         <span class="muted">{{ t('iotAssembly.computed.testDurationTip') }}</span>
                     </div>
                     <span v-if="referencedKeys.length === 0" class="muted">
@@ -164,9 +164,9 @@
                     </span>
                 </div>
                 <div class="test-actions">
-                    <el-button :loading="testing" :disabled="referencedKeys.length === 0" @click="runTest">
+                    <UiButton :loading="testing" :disabled="referencedKeys.length === 0" @click="runTest">
                         {{ t('iotAssembly.computed.test') }}
-                    </el-button>
+                    </UiButton>
                     <span v-if="testResult" class="test-result">
                         <strong>{{ testText }}</strong>
                         <span v-if="testDetail" class="muted test-detail">{{ testDetail }}</span>
@@ -176,18 +176,17 @@
             </div>
 
             <template #footer>
-                <el-button @click="dialogVisible = false">{{ t('iotAssembly.computed.cancel') }}</el-button>
-                <el-button type="primary" :loading="saving" @click="submit">
+                <UiButton @click="dialogVisible = false">{{ t('iotAssembly.computed.cancel') }}</UiButton>
+                <UiButton type="primary" :loading="saving" @click="submit">
                     {{ t('iotAssembly.computed.save') }}
-                </el-button>
+                </UiButton>
             </template>
-        </el-dialog>
+        </UiDialog>
     </div>
 </template>
 
 <script setup lang="ts">
-import { Plus } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiMessage, UiMessageBox, UiInput, UiButton, UiAlert, UiTable, UiTableColumn, UiTag, UiDialog, UiForm, UiFormItem, UiRadioGroup, UiRadioButton, UiInputNumber, UiSwitch, UiDivider } from '@zjarlin/ui-overlay'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
@@ -380,7 +379,7 @@ async function openEdit(row: ComputedPointRow): Promise<void> {
         } satisfies ComputedPointDraft)
         dialogVisible.value = true
     } catch (cause) {
-        ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+        UiMessage.error(cause instanceof Error ? cause.message : String(cause))
     }
 }
 
@@ -430,7 +429,7 @@ async function runTest(): Promise<void> {
 async function submit(): Promise<void> {
     if (deviceId.value === '') return
     if (form.title.trim() === '' || form.key.trim() === '') {
-        ElMessage.warning(t('iotAssembly.computed.titleAndKeyRequired'))
+        UiMessage.warning(t('iotAssembly.computed.titleAndKeyRequired'))
         return
     }
     saving.value = true
@@ -451,13 +450,13 @@ async function submit(): Promise<void> {
             enabled: form.enabled,
             expectedRevision: editing.value ? form.revision : null
         })
-        ElMessage.success(t('iotAssembly.computed.saved'))
+        UiMessage.success(t('iotAssembly.computed.saved'))
         dialogVisible.value = false
         await reload()
         // 实时/历史表按「点位键 → 名称、单位」渲染，改名后要立刻跟上，不必重进页面。
         await props.context.reloadComputedPoints()
     } catch (cause) {
-        ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+        UiMessage.error(cause instanceof Error ? cause.message : String(cause))
     } finally {
         saving.value = false
     }
@@ -465,7 +464,7 @@ async function submit(): Promise<void> {
 
 async function remove(row: ComputedPointRow): Promise<void> {
     try {
-        await ElMessageBox.confirm(
+        await UiMessageBox.confirm(
             t('iotAssembly.computed.removeConfirm', { name: row.title }),
             t('iotAssembly.computed.remove'),
             { type: 'warning' }
@@ -475,11 +474,11 @@ async function remove(row: ComputedPointRow): Promise<void> {
     }
     try {
         await service.remove(deviceId.value, row.id)
-        ElMessage.success(t('iotAssembly.computed.removed'))
+        UiMessage.success(t('iotAssembly.computed.removed'))
         await reload()
         await props.context.reloadComputedPoints()
     } catch (cause) {
-        ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+        UiMessage.error(cause instanceof Error ? cause.message : String(cause))
     }
 }
 

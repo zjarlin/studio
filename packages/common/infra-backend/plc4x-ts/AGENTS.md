@@ -6,7 +6,7 @@
 ## 职责边界
 
 - 本包**只有 Node 两半**：`shared/`（纯类型、纯函数、Zod schema，浏览器也能 import）与
-  `backend/`（Cordis 服务 + 传输层 + 23 个驱动）。**没有前端半边**，不提供 Vue 组件或页面。
+  `backend/`（Cordis 服务 + 传输层 + 26 个驱动）。**没有前端半边**，不提供 Vue 组件或页面。
 - 不做业务：不认识设备表、租户、采集计划、告警规则、组态画面。它是 `studio/lib/biz/iot*`
   的协议底层，不能反向依赖任何 `biz/` 包，也不能引入 `vue` / `element-plus` / `elysia`。
 - 不做调度：什么时候采集由调用方（`lib/biz/iot` 的采集器）决定；本包只负责一次读/写能否成功。
@@ -73,7 +73,7 @@ else console.log(sample.value, sample.timestamp)
 - 扁平 `connect({ driver, host, port, … })` 仍保留（迁移期脚本），与 URI 走同一个 `resolve()`；
   两条入口最终都归一成一条打码 URI，不存在两套语义。
 - 日志、HTTP 回显一律用 `connection.uri`（已打码）或 `redactPlcUri()`；凭据按 PLC4X 惯例放
-  query，只有声明 `supportsAuth` 的驱动接受（当前 23 个现场总线协议都是 `false`）。
+  query，只有声明 `supportsAuth` 的驱动接受（当前 26 个现场总线协议都是 `false`）。
   被接受的凭据下发给 `PlcSessionContext.auth`，**不要**自己再解析一次 query。
 - 入口串必须能吃下这两种真实形状（`tests/uri-entry.test.ts` 逐条守）：
   `plc4x:s7://…`（`plc4x:` 是命名空间，解析前剥掉）与 `fins:udp://…`
@@ -82,7 +82,7 @@ else console.log(sample.value, sample.timestamp)
   不要内联 `${host}:${port}`——`modbus-tcp://::1:502` 不是合法 URL。
 
 完整 API（`create` / `get` / `list` / `close` / `registerTags`、点表语义、错误码、字节序、
-23 个驱动的地址写法、现场排障工具）见 [`README.md`](./README.md)。
+26 个驱动的地址写法、现场排障工具）见 [`README.md`](./README.md)。
 
 ## 生命周期与错误
 

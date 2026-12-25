@@ -2,50 +2,50 @@
     <section ref="root" v-loading="state.busy.value" class="ingestion-panel" :aria-label="t('iotIngestion.title')">
         <header class="section-heading">
             <strong>{{ t('iotIngestion.title') }}</strong>
-            <el-button plain :disabled="!state.ready.value" @click="addConnection">{{
+            <UiButton plain :disabled="!state.ready.value" @click="addConnection">{{
                 t('iotIngestion.addConnection')
-                }}</el-button>
+                }}</UiButton>
         </header>
-        <el-alert v-if="state.failure.value" :title="state.failure.value" type="error" :closable="false" />
+        <UiAlert v-if="state.failure.value" :title="state.failure.value" type="error" :closable="false" />
         <p v-if="!state.connections.value.length && state.ready.value" class="empty-state">
             {{ t('iotIngestion.noConnections') }}
         </p>
         <template v-if="state.connections.value.length">
-            <el-select :model-value="state.selected.value" @update:model-value="selectConnection"
+            <UiSelect :model-value="state.selected.value" @update:model-value="selectConnection"
                 :aria-label="t('iotIngestion.connection')" class="connection-picker">
-                <el-option v-for="(connection, index) in state.connections.value" :key="connection.key"
+                <UiOption v-for="(connection, index) in state.connections.value" :key="connection.key"
                     :value="connection.key" :label="`${index + 1}. ${state.title(connection)}`" />
-            </el-select>
+            </UiSelect>
             <template v-if="active">
                 <div class="context-bar">
                     <span>{{ t('iotIngestion.context') }}</span>
-                    <el-select :model-value="active.capabilityKey || genericKey" :aria-label="t('iotIngestion.codec')"
+                    <UiSelect :model-value="active.capabilityKey || genericKey" :aria-label="t('iotIngestion.codec')"
                         @update:model-value="changeProtocol(active!, $event === genericKey ? null : $event)">
-                        <el-option :label="t('iotIngestion.generic')" :value="genericKey" />
-                        <el-option v-for="item in state.selectableCapabilities.value" :key="item.capabilityKey"
+                        <UiOption :label="t('iotIngestion.generic')" :value="genericKey" />
+                        <UiOption v-for="item in state.selectableCapabilities.value" :key="item.capabilityKey"
                             :value="item.capabilityKey" :label="`${item.displayName} · ${item.transport}`" />
-                        <el-option v-if="active.capabilityKey && !state.isSelectableCapability(active.capabilityKey)"
+                        <UiOption v-if="active.capabilityKey && !state.isSelectableCapability(active.capabilityKey)"
                             :key="active.capabilityKey" :value="active.capabilityKey"
                             :label="`${state.capability(active.capabilityKey)?.displayName || active.capabilityKey} · ${t('iotIngestion.pollingOnly')}`"
                             disabled />
-                    </el-select>
-                    <el-tag v-if="transport" size="small">{{ transport }}</el-tag>
-                    <el-switch v-model="active.status" :active-value="1" :inactive-value="0"
+                    </UiSelect>
+                    <UiTag v-if="transport" size="small">{{ transport }}</UiTag>
+                    <UiSwitch v-model="active.status" :active-value="1" :inactive-value="0"
                         :aria-label="t('iotIngestion.enabled')" />
-                    <el-button type="danger" text @click="state.remove(active)">{{
+                    <UiButton type="danger" text @click="state.remove(active)">{{
                         t('iotIngestion.remove')
-                        }}</el-button>
+                        }}</UiButton>
                 </div>
-                <el-form v-if="state.connectionSchema(active)" label-position="top">
+                <UiForm v-if="state.connectionSchema(active)" label-position="top">
                     <SchemaFields :sample="state.bindingSample.value"
                         :key="`${renderRevision}:${active.key}:${active.capabilityKey}`" v-model="active.configuration"
                         :schema="state.connectionSchema(active)!" :show-errors="showErrors"
                         @validity="invalid[active!.key] = !$event" @draft="draftEdited = true" />
-                </el-form>
-                <el-alert v-else :title="t('iotIngestion.unavailable')" type="error" :closable="false" />
+                </UiForm>
+                <UiAlert v-else :title="t('iotIngestion.unavailable')" type="error" :closable="false" />
                 <header class="section-heading">
                     <strong>{{ t('iotIngestion.mapping') }}</strong>
-                    <el-button plain @click="state.addThing">{{ t('iotIngestion.addMapping') }}</el-button>
+                    <UiButton plain @click="state.addThing">{{ t('iotIngestion.addMapping') }}</UiButton>
                 </header>
                 <p v-if="!state.activeThings.value.length" class="empty-state">
                     {{ t('iotIngestion.noMappings') }}
@@ -54,44 +54,44 @@
                     <div class="context-bar">
                         <template v-if="state.mappingModes(thing).length > 1">
                             <span>{{ t('iotIngestion.mappingMode') }}</span>
-                            <el-select :model-value="state.mappingMode(thing)"
+                            <UiSelect :model-value="state.mappingMode(thing)"
                                 :aria-label="t('iotIngestion.mappingMode')"
                                 @update:model-value="state.setMappingMode(thing, $event)">
-                                <el-option v-for="mode in state.mappingModes(thing)" :key="mode"
+                                <UiOption v-for="mode in state.mappingModes(thing)" :key="mode"
                                     :label="t(`iotIngestion.mode.${mode}`)" :value="mode" />
-                            </el-select>
+                            </UiSelect>
                         </template>
                         <template v-if="state.mappingMode(thing) === 'single'">
-                            <el-select :model-value="String(thing.configuration.thingIdentifier || thing.thingModelId || '') ||
+                            <UiSelect :model-value="String(thing.configuration.thingIdentifier || thing.thingModelId || '') ||
                                 undefined
                                 " filterable :aria-label="t('iotIngestion.model')" :placeholder="t('iotIngestion.selectModel')"
                                 @update:model-value="state.selectModel(thing, $event)">
-                                <el-option v-for="model in state.models.value" :key="model.id" :value="model.id"
+                                <UiOption v-for="model in state.models.value" :key="model.id" :value="model.id"
                                     :label="model.name || model.identifier || String(model.id)" />
-                            </el-select>
+                            </UiSelect>
                         </template>
                         <span v-else class="batch-hint">{{
                             t(`iotIngestion.hint.${state.mappingMode(thing)}`)
                             }}</span>
-                        <el-tag size="small" type="info">{{
+                        <UiTag size="small" type="info">{{
                             state.capability(thing.capabilityKey)?.displayName ||
                             thing.capabilityKey ||
                             t('iotIngestion.generic')
-                            }}</el-tag>
-                        <el-tooltip v-if="state.inheritanceKeys(thing).length" :content="t('iotIngestion.inheritHint')">
+                            }}</UiTag>
+                        <UiTooltip v-if="state.inheritanceKeys(thing).length" :content="t('iotIngestion.inheritHint')">
                             <span class="inherit-toggle">
                                 {{ t('iotIngestion.inheritConnection') }}
-                                <el-switch :model-value="state.isInheriting(thing)"
+                                <UiSwitch :model-value="state.isInheriting(thing)"
                                     @update:model-value="state.setInheritConnection(thing, Boolean($event))" />
                             </span>
-                        </el-tooltip>
-                        <el-button v-if="state.hasSampleMapping.value && state.mappingMode(thing) === 'single'" plain
-                            @click="state.useSampleMapping(thing)">{{ t('iotIngestion.useSampleMapping') }}</el-button>
-                        <el-switch v-model="thing.status" :active-value="1" :inactive-value="0"
+                        </UiTooltip>
+                        <UiButton v-if="state.hasSampleMapping.value && state.mappingMode(thing) === 'single'" plain
+                            @click="state.useSampleMapping(thing)">{{ t('iotIngestion.useSampleMapping') }}</UiButton>
+                        <UiSwitch v-model="thing.status" :active-value="1" :inactive-value="0"
                             :aria-label="t('iotIngestion.enabled')" />
-                        <el-button type="danger" text @click="state.remove(thing)">{{
+                        <UiButton type="danger" text @click="state.remove(thing)">{{
                             t('iotIngestion.remove')
-                            }}</el-button>
+                            }}</UiButton>
                     </div>
                     <span v-if="showErrors && !state.hasModel(thing)" class="field-error" role="alert">{{
                         t(
@@ -100,15 +100,15 @@
                                 : 'iotIngestion.selectModel'
                         )
                         }}</span>
-                    <el-form
+                    <UiForm
                         v-if="state.bindingSchema(thing) && Object.keys(state.bindingSchema(thing)!.properties || {}).length"
                         label-position="top">
                         <SchemaFields :sample="state.bindingSample.value"
                             :key="`${renderRevision}:${thing.key}:${thing.capabilityKey}`" v-model="thing.configuration"
                             :schema="state.bindingSchema(thing)!" :show-errors="showErrors"
                             @validity="invalid[thing.key] = !$event" @draft="onThingDraft(thing)" />
-                    </el-form>
-                    <el-alert v-else-if="!state.bindingSchema(thing)" :title="t('iotIngestion.unavailable')"
+                    </UiForm>
+                    <UiAlert v-else-if="!state.bindingSchema(thing)" :title="t('iotIngestion.unavailable')"
                         type="error" :closable="false" />
                 </div>
                 <ProtocolPreview :key="active.key" :connection="active" :record="record"
@@ -120,19 +120,20 @@
         <div v-for="thing in state.orphanThings.value" :key="thing.key" class="context-bar">
             <span class="field-error">{{ String(thing.configuration.thingIdentifier || thing.thingModelId) }} · {{
                 t('iotIngestion.selectConnection') }}</span>
-            <el-select v-model="thing.localConnectionKey" :aria-label="t('iotIngestion.selectConnection')">
-                <el-option v-for="connection in state.connections.value" :key="connection.key" :value="connection.key"
+            <UiSelect v-model="thing.localConnectionKey" :aria-label="t('iotIngestion.selectConnection')">
+                <UiOption v-for="connection in state.connections.value" :key="connection.key" :value="connection.key"
                     :label="state.title(connection)" />
-            </el-select>
-            <el-button type="danger" text @click="state.remove(thing)">{{
+            </UiSelect>
+            <UiButton type="danger" text @click="state.remove(thing)">{{
                 t('iotIngestion.remove')
-                }}</el-button>
+                }}</UiButton>
         </div>
     </section>
 </template>
 <script setup lang="ts">
+import { UiButton, UiAlert, UiSelect, UiOption, UiTag, UiSwitch, UiForm, UiTooltip } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import type { WorkspaceOwner } from '@zjarlin/ui-compose/detail-workspace-panel/registry'
-import { ElMessage } from 'element-plus'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ProtocolPreview from './ProtocolPreview.vue'
@@ -206,7 +207,7 @@ function canSwitchConnection() {
         )
     ) {
         showErrors.value = true
-        ElMessage.error(t('iotIngestion.validationFailed'))
+        useMessage().error(t('iotIngestion.validationFailed'))
         revealFirstError()
         return false
     }
@@ -236,7 +237,7 @@ function validate() {
     const target = firstProblemConnection()
     const switched = !!target && target !== state.selected.value
     if (switched) state.selected.value = target!
-    ElMessage.error(
+    useMessage().error(
         t(switched ? 'iotIngestion.validationRedirect' : 'iotIngestion.validationFailed')
     )
     revealFirstError()
@@ -265,7 +266,6 @@ onMounted(load)
     gap: 14px;
     min-width: 0;
 }
-
 .section-heading,
 .context-bar {
     display: flex;
@@ -273,24 +273,19 @@ onMounted(load)
     gap: 10px;
     flex-wrap: wrap;
 }
-
 .section-heading {
     justify-content: space-between;
 }
-
 .context-bar {
     padding-bottom: 12px;
 }
-
 .context-bar>.el-select {
     width: min(320px, 100%);
 }
-
 .batch-hint {
     font-size: 12px;
     color: var(--el-text-color-secondary);
 }
-
 .inherit-toggle {
     display: inline-flex;
     align-items: center;
@@ -298,23 +293,19 @@ onMounted(load)
     font-size: 12px;
     color: var(--el-text-color-secondary);
 }
-
 .connection-picker {
     max-width: 480px;
 }
-
 .mapping-card {
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 6px;
     padding: 14px;
 }
-
 .empty-state {
     margin: 0;
     color: var(--el-text-color-secondary);
     font-size: 13px;
 }
-
 .field-error {
     color: var(--el-color-danger);
     font-size: 13px;

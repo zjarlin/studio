@@ -1,12 +1,12 @@
 <template>
-  <el-table-column
+  <UiTableColumn
     v-for="field in numericFields"
     :key="field.key"
     :label="t(`iotAssembly.${field.label}`)"
     width="130"
   >
     <template #default="{ row }"
-      ><el-input-number
+      ><UiInputNumber
         v-if="point(row)"
         v-model="point(row)![field.key]"
         :controls="false"
@@ -15,10 +15,10 @@
         :disabled="field.key === 'quadratic' && !!point(row)!.writeAddress"
         :aria-label="t(`iotAssembly.${field.label}`)"
     /></template>
-  </el-table-column>
-  <el-table-column :label="t('iotAssembly.dictionary')" width="160">
+  </UiTableColumn>
+  <UiTableColumn :label="t('iotAssembly.dictionary')" width="160">
     <template #default="{ row }"
-      ><el-select
+      ><UiSelect
         v-if="point(row)"
         :model-value="dictType(row)"
         clearable
@@ -27,11 +27,12 @@
         :placeholder="t('iotAssembly.dictionaryType')"
         @update:model-value="setDictType(row, $event)"
       >
-        <el-option v-for="type in dictTypes" :key="type" :label="type" :value="type" /> </el-select
+        <UiOption v-for="type in dictTypes" :key="type" :label="type" :value="type" /> </UiSelect
     ></template>
-  </el-table-column>
+  </UiTableColumn>
 </template>
 <script setup lang="ts">
+import { UiTableColumn, UiInputNumber, UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { useI18n } from 'vue-i18n'
 import type { Affordance, PropertyConfiguration } from '../shared/types'
 import type { MappingDraft } from './useModbusMapping'

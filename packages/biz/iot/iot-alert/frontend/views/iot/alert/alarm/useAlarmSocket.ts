@@ -1,5 +1,5 @@
+import { useNotification } from '@zjarlin/ui-ports/host/message'
 import { onScopeDispose, ref, watch, type Ref } from 'vue'
-import { ElNotification } from 'element-plus'
 import { getAccessToken, getTenantId, sessionRevision } from '@zjarlin/system-auth/port'
 import { getSessionState } from '@zjarlin/system-auth/session'
 import {
@@ -11,29 +11,24 @@ import {
   parseAlarmFrame,
   subscribeFrame
 } from './alarmSocket.mjs'
-
 /** 指数退避：1/2/4/8/16/30 秒封顶；登录态有效期间不限次数。 */
 const RETRY_DELAYS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 const HEARTBEAT_INTERVAL = 30_000
-
 interface DesktopAlarmBridge {
   watch: (token: string) => Promise<{ connected: boolean }>
   onEvent: (listener: (text: string) => void) => () => void
 }
-
 declare global {
   interface Window {
     iotPlatformAlarm?: DesktopAlarmBridge
   }
 }
-
 export interface AlarmSocketOptions {
   /** 管理端前缀，例如 `/iot-platform/admin-api`。 */
   apiBase: string
   /** 是否弹窗提醒；关掉只保持订阅（例如运行态展示页）。 */
   notify?: Ref<boolean> | boolean
 }
-
 /**
  * 告警 WebSocket 订阅。
  *
@@ -53,7 +48,6 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
   let cursorKey = alarmCursorKey(getTenantId(), getSessionState().userId)
   let lastEventId: string | undefined = readCursor()
   let lastIdentity = ''
-
   function readCursor(): string | undefined {
     if (typeof sessionStorage === 'undefined') return undefined
     try {
@@ -62,7 +56,6 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
       return undefined
     }
   }
-
   function writeCursor(value: string): void {
     if (typeof sessionStorage === 'undefined') return
     try {
@@ -71,15 +64,12 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
       // 隐私模式下 sessionStorage 可能抛错：游标只影响补发，不影响本帧弹窗。
     }
   }
-
   function refreshCursor(tenant: string | number | undefined): void {
     cursorKey = alarmCursorKey(tenant, getSessionState().userId)
     lastEventId = readCursor()
   }
-
   const notifyEnabled = () =>
     typeof options.notify === 'boolean' ? options.notify : options.notify?.value !== false
-
   // 浏览器直连与桌面主进程转发共用同一段解析/弹窗逻辑，只写一份。
   const showAlarm = (text: string) => {
     const frame = parseAlarmFrame(text)
@@ -104,7 +94,7 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
           message: String(frame.payload.alarmContent ?? frame.payload.content ?? '收到一条通知')
         }
       : alarmNotificationText(frame)
-    ElNotification({
+    useNotification().info({
       title,
       message,
       type: alarmNotificationType(frame.type, frame.payload.alarmLevel),
@@ -112,17 +102,14 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
       position: 'top-right'
     })
   }
-
   const clearTimers = () => {
     if (heartbeat) clearInterval(heartbeat)
     if (retryTimer) clearTimeout(retryTimer)
     heartbeat = null
     retryTimer = null
   }
-
   // 桌面宿主由主进程持有连接：这里只换令牌，不能再开一条直连（CSP 也不允许）。
   const desktop = () => (typeof window === 'undefined' ? undefined : window.iotPlatformAlarm)
-
   const disconnect = () => {
     closedByUser = true
     clearTimers()
@@ -139,7 +126,6 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
     connected.value = false
     activeToken = ''
   }
-
   const connect = () => {
     const token = getAccessToken()
     if (!token) {
@@ -165,7 +151,6 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
     disconnect()
     closedByUser = false
     activeToken = token
-
     let next: WebSocket
     try {
       next = new WebSocket(alarmSocketUrl(options.apiBase, token, undefined, lastEventId))
@@ -174,7 +159,6 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
       return
     }
     socket = next
-
     next.onopen = () => {
       connected.value = true
       retryCount = 0
@@ -183,15 +167,12 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
         if (next.readyState === WebSocket.OPEN) next.send('ping')
       }, HEARTBEAT_INTERVAL)
     }
-
     next.onmessage = ({ data }) => {
       if (typeof data === 'string') showAlarm(data)
     }
-
     next.onerror = () => {
       // 错误之后一定跟随 close，重连统一交给 onclose。
     }
-
     next.onclose = () => {
       clearTimers()
       connected.value = false
@@ -199,7 +180,6 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
       scheduleRetry()
     }
   }
-
   const scheduleRetry = () => {
     if (closedByUser) return
     const delay = RETRY_DELAYS[Math.min(retryCount, RETRY_DELAYS.length - 1)] ?? 30_000
@@ -209,10 +189,8 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
       connect()
     }, delay)
   }
-
   // 桌面主进程转发同一份 app-event 帧，解析与弹窗逻辑和浏览器完全一致。
   const stopBridge = desktop()?.onEvent(showAlarm)
-
   // 登录、退出、切租户都可能换掉令牌或租户；令牌不一致时重建连接。
   // 会话身份（租户 + 修订号）变化立即清零退避计数并切换游标，不再受上一次断线的节奏拖累。
   watch(
@@ -228,11 +206,9 @@ export function useAlarmSocket(options: AlarmSocketOptions) {
     },
     { immediate: true }
   )
-
   onScopeDispose(() => {
     stopBridge?.()
     disconnect()
   })
-
   return { connected, reconnect: connect, disconnect }
 }

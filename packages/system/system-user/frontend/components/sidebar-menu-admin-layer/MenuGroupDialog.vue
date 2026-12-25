@@ -1,11 +1,11 @@
 <template>
   <Dialog v-model="visible" :title="tr('sidebarMenuAdmin.groupTitle')" width="520px">
-    <el-form label-width="96px" @submit.prevent>
-      <el-form-item :label="tr('sidebarMenuAdmin.currentView')">
-        <el-tag>{{ targetLabel }}</el-tag>
-      </el-form-item>
-      <el-form-item v-if="!createGroup" :label="tr('sidebarMenuAdmin.targetGroup')">
-        <el-tree-select
+    <UiForm label-width="96px" @submit.prevent>
+      <UiFormItem :label="tr('sidebarMenuAdmin.currentView')">
+        <UiTag>{{ targetLabel }}</UiTag>
+      </UiFormItem>
+      <UiFormItem v-if="!createGroup" :label="tr('sidebarMenuAdmin.targetGroup')">
+        <UiTreeSelect
           v-model="parentValue"
           :data="groupTree"
           :props="treeProps"
@@ -15,29 +15,30 @@
           class="w-full"
           :placeholder="tr('sidebarMenuAdmin.rootGroup')"
         />
-      </el-form-item>
-      <el-form-item :label="tr('sidebarMenuAdmin.groupMode')">
-        <el-checkbox v-model="createGroup">{{ tr('sidebarMenuAdmin.createGroup') }}</el-checkbox>
-      </el-form-item>
+      </UiFormItem>
+      <UiFormItem :label="tr('sidebarMenuAdmin.groupMode')">
+        <UiCheckbox v-model="createGroup">{{ tr('sidebarMenuAdmin.createGroup') }}</UiCheckbox>
+      </UiFormItem>
       <template v-if="createGroup">
-        <el-form-item :label="tr('sidebarMenuAdmin.groupName')" required>
-          <el-input v-model="groupName" :placeholder="tr('sidebarMenuAdmin.groupName')" />
-        </el-form-item>
-        <el-form-item :label="tr('sidebarMenuAdmin.groupPath')" required>
-          <el-input v-model="groupPath" placeholder="maintenance" />
-        </el-form-item>
+        <UiFormItem :label="tr('sidebarMenuAdmin.groupName')" required>
+          <UiInput v-model="groupName" :placeholder="tr('sidebarMenuAdmin.groupName')" />
+        </UiFormItem>
+        <UiFormItem :label="tr('sidebarMenuAdmin.groupPath')" required>
+          <UiInput v-model="groupPath" placeholder="maintenance" />
+        </UiFormItem>
       </template>
-    </el-form>
+    </UiForm>
     <template #footer>
-      <el-button :disabled="busy" type="primary" @click="submit">确 定</el-button>
-      <el-button @click="visible = false">取 消</el-button>
+      <UiButton :disabled="busy" type="primary" @click="submit">确 定</UiButton>
+      <UiButton @click="visible = false">取 消</UiButton>
     </template>
   </Dialog>
 </template>
 <script lang="ts" setup>
+import { UiForm, UiFormItem, UiTag, UiTreeSelect, UiCheckbox, UiInput, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { createTranslator } from '@zjarlin/i18n/host'
-import { useMessage } from '@zjarlin/ui-ports/host'
 import { toIntText } from '@zjarlin/ui-foundation/value/id'
 import { MenuService, type MenuVO, type MenuWriteForm } from '@zjarlin/system-user-ui/shared'
 import { RuntimeCrudService } from '@zjarlin/runtime-crud-ui/shared'
@@ -50,7 +51,6 @@ import {
 } from './menu-group.mjs'
 import { sidebarMenuAdminMessages } from './messages'
 import type { SidebarMenuTarget } from './types'
-
 /**
  * 「移入分组」弹窗：系统菜单改 `parent_id`，运行期资源改
  * `definition.menu.parentPath`（目录绝对路径）。
@@ -62,12 +62,10 @@ import type { SidebarMenuTarget } from './types'
 const menu = useService(MenuService)
 const runtimeCrud = useService(RuntimeCrudService, { optional: true })
 const message = useMessage()
-
 const translate = createTranslator()
 const zh = sidebarMenuAdminMessages['zh-CN'] as Record<string, string>
 const tr = (key: keyof (typeof sidebarMenuAdminMessages)['zh-CN']): string =>
   translate(key, zh[key])
-
 const visible = ref(false)
 const busy = ref(false)
 const target = ref<SidebarMenuTarget>()
@@ -78,9 +76,7 @@ const createGroup = ref(false)
 const groupName = ref('')
 const groupPath = ref('')
 let rows: MenuVO[] = []
-
 const treeProps = { label: 'name', children: 'children' } as const
-
 const open = async (next: SidebarMenuTarget) => {
   visible.value = true
   busy.value = true
@@ -122,9 +118,7 @@ const open = async (next: SidebarMenuTarget) => {
   }
 }
 defineExpose({ open })
-
 const emit = defineEmits<{ success: [] }>()
-
 const submit = async () => {
   const node = target.value
   if (!node) return
@@ -184,7 +178,6 @@ const submit = async () => {
       groupAbsolutePath = groupPathOf(rows, groupId)
       if (groupAbsolutePath === '') throw new Error(tr('sidebarMenuAdmin.groupSelectRequired'))
     }
-
     if (node.runtimeResource) {
       if (!runtimeCrud) throw new Error('运行期资源服务不可用')
       const parentPath = groupId === '0' ? '' : groupAbsolutePath
@@ -218,13 +211,11 @@ const submit = async () => {
     busy.value = false
   }
 }
-
 /** 新建接口的真实响应是 `modifiedEntity`；夹具可能回 `true`。 */
 function createdMenuId(result: unknown): string | undefined {
   if (!result || typeof result !== 'object') return undefined
   return toIntText((result as { id?: unknown }).id)
 }
-
 /** 目标节点与全部后代编号；目标不是系统菜单行时为空集合。 */
 function subtreeIdsOf(menuId: unknown): Set<string> {
   const root = toIntText(menuId)
@@ -245,11 +236,9 @@ function subtreeIdsOf(menuId: unknown): Set<string> {
   }
   return excluded
 }
-
 function directoryIdsOf(source: readonly MenuVO[]): Set<string> {
   return new Set(source.filter((row) => Number(row.type) === 1).map((row) => String(row.id)))
 }
-
 /** 运行期资源定义里的 `menu.parentPath` → 目录行编号；没有或不存在时回根。 */
 function groupIdOfPath(definitionText: unknown): string {
   try {
@@ -266,7 +255,6 @@ function groupIdOfPath(definitionText: unknown): string {
     return ''
   }
 }
-
 /** 根目录地址统一成以 `/` 开头、不带尾斜杠；空白仍是空串。 */
 function rootPathOf(value: string): string {
   const text = value.trim().replace(/\/+$/, '')

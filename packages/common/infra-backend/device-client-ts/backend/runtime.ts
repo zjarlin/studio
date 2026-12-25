@@ -111,7 +111,12 @@ export class DeviceClientRuntime {
     }
   }
 
-  /** 分派用：这条连接是否归非 plc4x 运行时处理。 */
+  /** 当前仍登记的连接 id（建链与已建好会话的都算）。 */
+  list(): string[] {
+    return [...new Set([...this.managed.keys(), ...this.pending.keys()])].sort()
+  }
+
+  /** 分派用：这条连接是否归运行时处理。 */
   supports(connection: DeviceConnectionLike): boolean {
     return this.clientOf(connection) !== undefined
   }

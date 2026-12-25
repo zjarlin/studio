@@ -1,3 +1,5 @@
+import { useMessage } from '@zjarlin/ui-ports/host/message'
+import { UiButton, UiForm } from '@zjarlin/ui-overlay'
 <template>
   <Dialog v-model="visible" :title="title" :width="width" :scroll="scroll" :max-height="maxHeight">
     <Form
@@ -9,19 +11,19 @@
       :is-col="isCol"
     />
     <template #footer>
-      <ElButton :disabled="loading" @click="visible = false">{{ t('common.cancel') }}</ElButton>
-      <ElButton :disabled="loading" :loading="loading" type="primary" @click="submit">
+      <UiButton :disabled="loading" @click="visible = false">{{ t('common.cancel') }}</UiButton>
+      <UiButton :disabled="loading" :loading="loading" type="primary" @click="submit">
         {{ t('common.ok') }}
-      </ElButton>
+      </UiButton>
     </template>
   </Dialog>
 </template>
 
 <script lang="ts" setup generic="T extends object = Record<string, unknown>">
+import { UiButton } from '@zjarlin/ui-overlay'
 import { computed, nextTick, ref } from 'vue'
-import { ElButton } from 'element-plus'
 import type { FormSchema, Recordable } from '@zjarlin/ui-foundation/types/schema'
-import { useMessage } from '@zjarlin/ui-ports/host'
+
 import { useI18n } from '@zjarlin/i18n/host'
 // 只走表单域的入口，不穿透到 `../form/src/Form.vue`：`FormDialog` 是「弹窗 + 表单」的
 // 组合件，与表单域之间是**包际**关系（`@zjarlin/ui-form-kit/form` 的那几个导出），
@@ -45,7 +47,7 @@ const props = withDefaults(
   defineProps<{
     /** 表单字段定义（`Form` 的 schema）。 */
     schema: FormSchema[]
-    /** 表单校验规则（`ElForm` 的 rules）。 */
+    /** 表单校验规则（`UiForm` 的 rules）。 */
     rules?: Record<string, unknown>
     /** 修改态按 id 取详情；返回值直接回填到表单。 */
     load?: (id: number) => Promise<T> | T
@@ -91,7 +93,7 @@ const title = computed(() => props.title || t('action.' + mode.value))
 /**
  * 回填：先按 schema 整体清空再写详情，最后清掉上一次的校验态。
  *
- * 「清校验态」不是可选项：`ElForm` 的 error 状态挂在字段上，不随 `setValues` 复位。
+ * 「清校验态」不是可选项：`UiForm` 的 error 状态挂在字段上，不随 `setValues` 复位。
  * 少了这一步，上一次「必填为空」的红色提示会留在已经填好值的输入框下面，
  * 看起来像校验规则坏了。
  */

@@ -10,12 +10,12 @@
 -->
 <template>
   <!--
-    外层包一层是有原因的：ElCascader 只透传 `class`，`data-*` 与 `aria-label` 会被丢掉
+    外层包一层是有原因的：UiCascader 只透传 `class`，`data-*` 与 `aria-label` 会被丢掉
     （它内部把手写 attrs 只并进了 wrapper 的 class）。调用方要挂测试钩子、要写无障碍名字，
     都得落在一个稳定元素上 —— 所以由本组件给出这个元素，调用方的 class/属性落在这一层。
   -->
   <span ref="rootRef" class="tree-cascader inline-block w-full" :class="{ 'is-disabled': disabled }">
-    <ElCascader
+    <UiCascader
       ref="cascaderRef"
       class="w-full"
       :model-value="modelValue"
@@ -35,9 +35,9 @@
 </template>
 
 <script setup lang="ts">
+import { UiCascader } from '@zjarlin/ui-overlay'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElCascader } from 'element-plus'
-import type { CascaderOption, CascaderProps } from 'element-plus'
+import type { CascaderOption, CascaderProps } from '@zjarlin/ui-overlay'
 import type { TreeCascaderOption } from './types'
 
 defineOptions({ name: 'TreeCascader' })
@@ -65,7 +65,7 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 /**
- * 无障碍名字只能落在真正可聚焦的 `input` 上：`ElCascader` 不透传 `aria-label`，
+ * 无障碍名字只能落在真正可聚焦的 `input` 上：`UiCascader` 不透传 `aria-label`，
  * 自己拼一个带 `role` 的外壳只会让读屏读到「组」而输入框仍然无名。
  * 这里等它渲染完再把名字写到内部输入框，标签变化也跟着改。
  */

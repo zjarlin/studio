@@ -12,117 +12,115 @@
         <span class="text-14px">
           收件人、渠道与模板只在此配置一次；检测规则与自动化不再重复设置。
         </span>
-        <el-button
+        <UiButton
           v-if="$hasPermi(['POST:/iot/notify-policy/**'])"
           type="primary"
           @click="openForm()"
         >
           <Icon class="mr-5px" icon="ep:plus" />新增策略
-        </el-button>
+        </UiButton>
       </div>
-      <el-table v-loading="loading" :data="list" border>
-        <el-table-column label="策略名称" min-width="160" prop="name" />
-        <el-table-column label="状态" width="90">
+      <UiTable v-loading="loading" :data="list" border>
+        <UiTableColumn label="策略名称" min-width="160" prop="name" />
+        <UiTableColumn label="状态" width="90">
           <template #default="{ row }">
             <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="row.status" />
           </template>
-        </el-table-column>
-        <el-table-column label="匹配条件" min-width="180">
+        </UiTableColumn>
+        <UiTableColumn label="匹配条件" min-width="180">
           <template #default="{ row }">
             {{ formatConditions(row.matchConditions) }}
           </template>
-        </el-table-column>
-        <el-table-column label="渠道组合" min-width="220">
+        </UiTableColumn>
+        <UiTableColumn label="渠道组合" min-width="220">
           <template #default="{ row }">
-            <el-tag
+            <UiTag
               v-for="c in row.channels"
               :key="`${c.level}-${c.channel}`"
               class="mr-4px"
               size="small"
             >
               {{ levelLabel(c.level) }} → {{ channelLabel(c.channel) }}
-            </el-tag>
+            </UiTag>
           </template>
-        </el-table-column>
-        <el-table-column
+        </UiTableColumn>
+        <UiTableColumn
           label="重复间隔(秒)"
           width="120"
           prop="repeatIntervalSeconds"
         />
-        <el-table-column label="操作" width="180" fixed="right">
+        <UiTableColumn label="操作" width="180" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openForm(row)"
-              >编辑</el-button
+            <UiButton link type="primary" @click="openForm(row)"
+              >编辑</UiButton
             >
-            <el-button link type="primary" @click="openPreview(row)"
-              >预览</el-button
+            <UiButton link type="primary" @click="openPreview(row)"
+              >预览</UiButton
             >
-            <el-button link type="danger" @click="handleDelete(row)"
-              >删除</el-button
+            <UiButton link type="danger" @click="handleDelete(row)"
+              >删除</UiButton
             >
           </template>
-        </el-table-column>
-      </el-table>
+        </UiTableColumn>
+      </UiTable>
     </ContentWrap>
-
     <ContentWrap class="mt-10px">
       <div class="mb-10px flex items-center justify-between">
         <span class="text-14px"
           >静默窗口（计划维护期间抑制通知，不改变告警状态）</span
         >
-        <el-button
+        <UiButton
           v-if="$hasPermi(['POST:/iot/notify-policy/**'])"
           type="primary"
           @click="openSilence()"
         >
           <Icon class="mr-5px" icon="ep:plus" />新增静默
-        </el-button>
+        </UiButton>
       </div>
-      <el-table :data="silences" border>
-        <el-table-column label="原因" min-width="160" prop="reason" />
-        <el-table-column label="匹配规则" min-width="180">
+      <UiTable :data="silences" border>
+        <UiTableColumn label="原因" min-width="160" prop="reason" />
+        <UiTableColumn label="匹配规则" min-width="180">
           <template #default="{ row }">{{
             formatMatcher(row.matcher)
           }}</template>
-        </el-table-column>
-        <el-table-column label="开始" min-width="180">
+        </UiTableColumn>
+        <UiTableColumn label="开始" min-width="180">
           <template #default="{ row }">{{
             silenceTimeText(row.startsAt)
           }}</template>
-        </el-table-column>
-        <el-table-column label="结束" min-width="180">
+        </UiTableColumn>
+        <UiTableColumn label="结束" min-width="180">
           <template #default="{ row }">{{
             silenceTimeText(row.endsAt)
           }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
+        </UiTableColumn>
+        <UiTableColumn label="状态" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">
+            <UiTag :type="row.status === 1 ? 'success' : 'info'" size="small">
               {{ row.status === 1 ? "生效" : "已撤销" }}
-            </el-tag>
+            </UiTag>
           </template>
-        </el-table-column>
-        <el-table-column label="操作" width="140" fixed="right">
+        </UiTableColumn>
+        <UiTableColumn label="操作" width="140" fixed="right">
           <template #default="{ row }">
-            <el-button
+            <UiButton
               v-if="row.status === 1"
               link
               type="primary"
               @click="openSilence(row)"
-              >编辑静默</el-button
+              >编辑静默</UiButton
             >
-            <el-button
+            <UiButton
               v-if="row.status === 1"
               link
               type="danger"
               @click="handleRevoke(row)"
-              >撤销</el-button
+              >撤销</UiButton
             >
           </template>
-        </el-table-column>
-      </el-table>
+        </UiTableColumn>
+      </UiTable>
     </ContentWrap>
-
     <Dialog v-model="formVisible" :title="formTitle" width="760px">
       <Form
         ref="formRef"
@@ -132,7 +130,7 @@
         label-width="120px"
       >
         <template #repeatIntervalSeconds>
-          <el-input-number
+          <UiInputNumber
             v-model="form.repeatIntervalSeconds"
             :min="0"
             :max="86400"
@@ -148,32 +146,32 @@
             :key="index"
             class="mb-8px flex items-center gap-8px"
           >
-            <el-select
+            <UiSelect
               v-model="channel.level"
               class="!w-140px"
               placeholder="告警级别"
             >
-              <el-option
+              <UiOption
                 v-for="lv in ALERT_LEVELS"
                 :key="lv.value"
                 :label="lv.label"
                 :value="lv.value"
               />
-            </el-select>
-            <el-select
+            </UiSelect>
+            <UiSelect
               v-model="channel.channel"
               class="!w-160px"
               placeholder="渠道"
               @change="onChannelChange(channel)"
             >
-              <el-option
+              <UiOption
                 v-for="c in NOTIFY_CHANNELS"
                 :key="c.value"
                 :label="c.label"
                 :value="c.value"
               />
-            </el-select>
-            <el-select
+            </UiSelect>
+            <UiSelect
               :model-value="channel.templateCode || ''"
               filterable
               clearable
@@ -188,78 +186,77 @@
               :disabled="channel.channel === 4"
               @update:model-value="channel.templateCode = $event || null"
             >
-              <el-option
+              <UiOption
                 v-for="t in templateOptionsFor(channel)"
                 :key="t.value"
                 :label="t.label"
                 :value="t.value"
               />
-            </el-select>
-            <el-button
+            </UiSelect>
+            <UiButton
               text
               type="danger"
               @click="form.channels.splice(index, 1)"
             >
               <Icon icon="ep:delete" />
-            </el-button>
+            </UiButton>
           </div>
-          <el-button plain type="primary" @click="addChannel">
+          <UiButton plain type="primary" @click="addChannel">
             <Icon class="mr-4px" icon="ep:plus" />添加渠道
-          </el-button>
+          </UiButton>
         </template>
       </Form>
       <template #footer>
-        <el-button @click="formVisible = false">取消</el-button>
-        <el-button :loading="loading" type="primary" @click="submit"
-          >确定</el-button
+        <UiButton @click="formVisible = false">取消</UiButton>
+        <UiButton :loading="loading" type="primary" @click="submit"
+          >确定</UiButton
         >
       </template>
     </Dialog>
-
     <Dialog v-model="previewVisible" title="投递预览" width="760px">
       <div class="mb-12px text-12px text-gray-500">
         用一条模拟事件跑一遍策略解析，只展示会命中哪些渠道、收件人和消息内容，不发送真实通知、不写投递回执。级别需与渠道组合里的级别一致；无结果时检查策略是否启用、规则编码是否匹配、通知组是否有成员。
       </div>
       <Form v-model="preview" :schema="previewFields" inline>
         <template #action>
-          <el-button type="primary" @click="runPreview">解析</el-button>
+          <UiButton type="primary" @click="runPreview">解析</UiButton>
         </template>
       </Form>
-      <el-alert
+      <UiAlert
         v-if="previewResult?.suppressed"
         :title="previewResult.reason || '通知被抑制'"
         type="warning"
       />
-      <el-table
+      <UiTable
         v-else
         :data="previewResult?.plans || []"
         border
         empty-text="没有命中任何投递计划：检查策略是否启用、规则编码与级别是否匹配、通知组是否有成员"
       >
-        <el-table-column label="渠道" prop="channel">
+        <UiTableColumn label="渠道" prop="channel">
           <template #default="{ row }">{{
             channelLabel(row.channel)
           }}</template>
-        </el-table-column>
-        <el-table-column label="收件人" prop="recipient" />
-        <el-table-column label="消息" min-width="260" prop="message" />
-        <el-table-column label="策略 ID" prop="policyId" />
-      </el-table>
+        </UiTableColumn>
+        <UiTableColumn label="收件人" prop="recipient" />
+        <UiTableColumn label="消息" min-width="260" prop="message" />
+        <UiTableColumn label="策略 ID" prop="policyId" />
+      </UiTable>
     </Dialog>
-
     <Dialog v-model="silenceVisible" :title="silenceTitle" width="620px">
       <Form v-model="silence" :schema="silenceFields" label-width="100px" />
       <template #footer>
-        <el-button @click="silenceVisible = false">取消</el-button>
-        <el-button :loading="loading" type="primary" @click="submitSilence"
-          >确定</el-button
+        <UiButton @click="silenceVisible = false">取消</UiButton>
+        <UiButton :loading="loading" type="primary" @click="submitSilence"
+          >确定</UiButton
         >
       </template>
     </Dialog>
   </AlertWorkflow>
 </template>
-
 <script setup lang="ts">
+import { UiButton, UiTable, UiTableColumn, UiTag, UiInputNumber, UiSelect, UiOption, UiAlert } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { DICT_TYPE } from "@zjarlin/system-dict-ui/dict";
 import type { EntityId } from "@zjarlin/grm-db-core";
 import { useService } from "@zjarlin/cordis-ext/frontend/vue";
@@ -278,21 +275,17 @@ import {
 import { stringIdsOf } from "../notify-identifiers.ts";
 import { silenceTimeText } from "./silence-time.ts";
 import type { PolicyDraft } from "./types.ts";
-
 import { AlertWorkflow } from "@zjarlin/iot-alert-ui/alert-center";
 import type { FormSchema } from "@zjarlin/ui-foundation/types";
 import { Form, type FormExpose } from "@zjarlin/ui-form-kit/form";
 import { ref, computed, onMounted } from "vue";
-
 defineOptions({ name: "NotifyPolicyPage" });
-
 const policyService = useService(NotifyPolicyService);
 const groupService = useService(NotifyGroupService);
 const message = useMessage();
 const loading = ref(false);
 const list = ref<NotifyPolicy[]>([]);
 const silences = ref<SilenceView[]>([]);
-
 const formVisible = ref(false);
 const formRef = ref<FormExpose>();
 const form = ref<PolicyDraft>(emptyPolicy());
@@ -311,7 +304,6 @@ const editingMatcher = ref<Record<string, unknown>>({});
 const silenceTitle = computed(() =>
   editingSilenceId.value ? "编辑静默窗口" : "新增静默窗口",
 );
-
 // 候选项：规则编码 + 通知组 + 各渠道模板。编辑历史策略时，把已选但不在候选里的值补进去，避免回显丢失。
 const ruleChoices = ref<Array<{ ruleCode: string; name: string }>>([]);
 const groupChoices = ref<Array<{ id: string; name: string }>>([]);
@@ -339,7 +331,6 @@ const groupIdOptions = computed(() => {
   }
   return options;
 });
-
 const policyFields = computed<FormSchema[]>(() => [
   {
     field: "name",
@@ -398,7 +389,6 @@ const policyFields = computed<FormSchema[]>(() => [
   },
   { field: "channels", label: "渠道组合" },
 ]);
-
 const previewFields: FormSchema[] = [
   {
     field: "eventId",
@@ -420,7 +410,6 @@ const previewFields: FormSchema[] = [
   },
   { field: "action", formItemProps: { labelWidth: "0px" } },
 ];
-
 const silenceFields = computed<FormSchema[]>(() => [
   {
     field: "reason",
@@ -466,7 +455,6 @@ const silenceFields = computed<FormSchema[]>(() => [
     },
   },
 ]);
-
 /** 按渠道返回模板下拉项；提交值带前缀（sms:/mail:/notify:），与后端 templateContent 的路由一致。 */
 function templateOptionsFor(channel: NotifyPolicyChannel) {
   const prefix = TEMPLATE_PREFIX[channel.channel];
@@ -487,7 +475,6 @@ function templateOptionsFor(channel: NotifyPolicyChannel) {
   }
   return options;
 }
-
 const previewVisible = ref(false);
 const preview = ref({
   eventId: `preview-${Date.now()}`,
@@ -496,11 +483,9 @@ const preview = ref({
   tenantId: undefined as EntityId | null | undefined,
 });
 const previewResult = ref<ResolveResult | null>(null);
-
 const rules = {
   name: [{ required: true, message: "请输入策略名称", trigger: "blur" }],
 };
-
 function emptyPolicy(): PolicyDraft {
   return {
     name: "",
@@ -509,18 +494,16 @@ function emptyPolicy(): PolicyDraft {
     channels: [],
     ruleCodes: [],
     groupIds: [],
-    // Form 的 initModel 会把缺失字段补成 ''；ElInputNumber 只收 Number/Null，
+    // Form 的 initModel 会把缺失字段补成 ''；UiInputNumber 只收 Number/Null，
     // 空字符串会触发 Vue prop 类型告警。显式给 null，让「不重复提醒」走同一分支。
     repeatIntervalSeconds: null,
   };
 }
-
 function levelLabel(level: number): string {
   return (
     ALERT_LEVELS.find((item) => item.value === level)?.label ?? String(level)
   );
 }
-
 function formatMatcher(matcher: Record<string, unknown> | undefined): string {
   if (!matcher || Object.keys(matcher).length === 0) return "全部告警";
   return Object.entries(matcher)
@@ -531,24 +514,20 @@ function formatMatcher(matcher: Record<string, unknown> | undefined): string {
     )
     .join("，");
 }
-
 function channelLabel(channel: number): string {
   return (
     NOTIFY_CHANNELS.find((item) => item.value === channel)?.label ??
     String(channel)
   );
 }
-
 function ruleNameOf(code: string): string {
   const hit = ruleChoices.value.find((item) => item.ruleCode === code);
   return hit ? hit.name : `${code}（历史值）`;
 }
-
 function groupNameOf(id: string): string {
   const hit = groupChoices.value.find((item) => item.id === String(id));
   return hit ? hit.name : `#${id}（历史值）`;
 }
-
 function formatConditions(conditions: Record<string, unknown>): string {
   if (!conditions || Object.keys(conditions).length === 0) return "全部告警";
   return Object.entries(conditions)
@@ -562,7 +541,6 @@ function formatConditions(conditions: Record<string, unknown>): string {
     })
     .join("，");
 }
-
 async function loadList() {
   loading.value = true;
   try {
@@ -571,11 +549,9 @@ async function loadList() {
     loading.value = false;
   }
 }
-
 async function loadSilences() {
   silences.value = await policyService.silences();
 }
-
 function openForm(row?: NotifyPolicy) {
   // 只浅复制表单会改动的层级。`structuredClone()` / JSON 往返都不能用于整份策略：
   // `match` 等任意 JSON 子树里的 19 位整数是保真标记，复制会丢原文或直接抛错。
@@ -599,7 +575,6 @@ function openForm(row?: NotifyPolicy) {
   formRef.value?.getElFormRef()?.clearValidate();
   void loadChoices();
 }
-
 async function loadChoices() {
   // 三组候选项独立加载：任一接口失败只影响自己那一个下拉，不再像 Promise.all 那样全盘清空。
   await Promise.allSettled([
@@ -628,18 +603,15 @@ async function loadChoices() {
     ),
   ]);
 }
-
 function onChannelChange(channel: NotifyPolicyChannel) {
   // 切换渠道后旧模板编码属于另一张表，清空避免错配。
   channel.templateCode = null;
 }
-
 function addChannel() {
   // templateCode 留空时站内信直接用 ${alarmContent}（规则告警正文）；
   // 显式选 alarm_notify 效果相同：resolve 会把 {{content}} 渲染成同一份正文。
   form.value.channels.push({ level: 3, channel: 3, templateCode: null });
 }
-
 function buildConditions(): Record<string, unknown> {
   const conditions: Record<string, unknown> = { ...form.value.matchConditions };
   if (form.value.ruleCodes.length)
@@ -650,7 +622,6 @@ function buildConditions(): Record<string, unknown> {
   else delete conditions.groupIds;
   return conditions;
 }
-
 async function submit() {
   const valid = await formRef.value
     ?.getElFormRef()
@@ -678,14 +649,12 @@ async function submit() {
     loading.value = false;
   }
 }
-
 async function handleDelete(row: NotifyPolicy) {
   await message.confirm(`确认删除策略「${row.name}」？`);
   await policyService.delete(row.id!);
   message.success("已删除");
   await loadList();
 }
-
 function openPreview(row?: NotifyPolicy) {
   // 用策略自己的规则编码与租户构造模拟事件：此前硬编码 'preview'，
   // 与策略里的 ruleCodes 必然不匹配，预览永远「暂无数据」。
@@ -700,7 +669,6 @@ function openPreview(row?: NotifyPolicy) {
   previewResult.value = null;
   previewVisible.value = true;
 }
-
 async function runPreview() {
   previewResult.value = await policyService.resolve({
     eventId: preview.value.eventId,
@@ -715,7 +683,6 @@ async function runPreview() {
     },
   });
 }
-
 function openSilence(row?: SilenceView) {
   editingSilenceId.value = row?.id ?? null;
   // 浅复制一层即可：页面只改 `ruleCode`，其余 matcher 子树保持原文标记。
@@ -730,7 +697,6 @@ function openSilence(row?: SilenceView) {
     : { reason: "", startsAt: "", endsAt: "", ruleCode: "" };
   silenceVisible.value = true;
 }
-
 async function submitSilence() {
   if (!silence.value.reason) {
     message.warning("请填写静默原因");
@@ -764,14 +730,12 @@ async function submitSilence() {
     loading.value = false;
   }
 }
-
 async function handleRevoke(row: { id: EntityId }) {
   await message.confirm("确认撤销该静默窗口？");
   await policyService.revokeSilence(row.id);
   message.success("已撤销");
   await loadSilences();
 }
-
 onMounted(() => {
   loadList();
   loadSilences();

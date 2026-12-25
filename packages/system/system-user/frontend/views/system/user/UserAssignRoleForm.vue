@@ -1,27 +1,27 @@
 <template>
   <Dialog v-model="dialogVisible" title="分配角色">
-    <el-form ref="formRef" v-loading="formLoading" :model="formData" label-width="80px">
-      <el-form-item label="用户名称">
-        <el-input v-model="formData.username" :disabled="true" />
-      </el-form-item>
-      <el-form-item label="用户昵称">
-        <el-input v-model="formData.nickname" :disabled="true" />
-      </el-form-item>
-      <el-form-item label="角色">
-        <el-select v-model="formData.roleIds" multiple placeholder="请选择角色">
-          <el-option v-for="item in roleList" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-      </el-form-item>
-    </el-form>
+    <UiForm ref="formRef" v-loading="formLoading" :model="formData" label-width="80px">
+      <UiFormItem label="用户名称">
+        <UiInput v-model="formData.username" :disabled="true" />
+      </UiFormItem>
+      <UiFormItem label="用户昵称">
+        <UiInput v-model="formData.nickname" :disabled="true" />
+      </UiFormItem>
+      <UiFormItem label="角色">
+        <UiSelect v-model="formData.roleIds" multiple placeholder="请选择角色">
+          <UiOption v-for="item in roleList" :key="item.id" :label="item.name" :value="item.id" />
+        </UiSelect>
+      </UiFormItem>
+    </UiForm>
     <template #footer>
-      <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
-      <el-button @click="dialogVisible = false">取 消</el-button>
+      <UiButton :disabled="formLoading" type="primary" @click="submitForm">确 定</UiButton>
+      <UiButton @click="dialogVisible = false">取 消</UiButton>
     </template>
   </Dialog>
 </template>
 <script lang="ts" setup>
-
-
+import { UiForm, UiFormItem, UiInput, UiSelect, UiOption, UiButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import {  PermissionService, RoleService } from '@zjarlin/system-user-ui/shared'
 import type { RoleVO } from '@zjarlin/system-user-ui/shared'
@@ -30,12 +30,9 @@ import type { UserVO } from '@zjarlin/system-user-ui/shared'
 // 后者的 `permission` 成员已在 2026-11-29 移除。`role` 仍是旧聚合成员（本批范围外）。
 const role = useService(RoleService)
 const permission = useService(PermissionService)
-
 defineOptions({ name: 'SystemUserAssignRoleForm' })
-
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
-
 const dialogVisible = ref(false) // 弹窗的是否展示
 const formLoading = ref(false) // 表单的加载中：1）修改时的数据加载；2）提交的按钮禁用
 const formData = ref({
@@ -48,7 +45,6 @@ const formData = ref({
 })
 const formRef = ref() // 表单 Ref
 const roleList = ref([] as RoleVO[]) // 角色的列表
-
 /** 打开弹窗 */
 const open = async (row: UserVO) => {
   dialogVisible.value = true
@@ -68,7 +64,6 @@ const open = async (row: UserVO) => {
   roleList.value = await role.getSimpleRoleList()
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗
-
 /** 提交表单 */
 const emit = defineEmits(['success']) // 定义 success 事件，用于操作成功后的回调
 const submitForm = async () => {
@@ -91,7 +86,6 @@ const submitForm = async () => {
     formLoading.value = false
   }
 }
-
 /** 重置表单 */
 const resetForm = () => {
   formData.value = {

@@ -21,6 +21,7 @@
     "@deepseek-ai/cordis": "4.1.0",
     "@deepseek-ai/cosmokit": "1.9.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
+    "@smallwei/avue": "3.10.0",
     "@vue/devtools-core": "8.2.1",
     "@vue/devtools-kit": "8.2.1",
     "@vue/devtools-shared": "8.2.1",
@@ -40,8 +41,9 @@
     "@zjarlin/system-job": "workspace:*",
     "@zjarlin/system-runtime-crud": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-overlay-adapter-element-plus": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "@smallwei/avue": "3.10.0",
     "deep-chat": "2.5.1",
     "fflate": "0.8.3",
     "lru-cache": "11.6.0",
@@ -165,5 +167,15 @@
     "sdk": {
       "@zjarlin/plugin-sdk": "0.1.5"
     }
-  }
+  },
+  "files": [
+    "package.json",
+    "frontend",
+    "shared",
+    "backend",
+    "migrations",
+    "scripts",
+    "!tests",
+    "!**/tsconfig.json"
+  ]
 }

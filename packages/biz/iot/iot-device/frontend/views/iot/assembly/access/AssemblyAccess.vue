@@ -8,11 +8,11 @@
         <div class="heading">
             <div class="heading-actions">
                 <!-- 同级设备已经接好线、只差这台时，从「组件」页点一次拷贝比手抄地址快。 -->
-                <el-button v-if="!setup.visible.value && context.kind === 'device'" :icon="CopyDocument" plain
-                    @click="copyVisible = true">{{ t('iotAssembly.copyButton') }}</el-button>
-                <el-button v-if="!setup.visible.value" type="primary" plain
+                <UiButton v-if="!setup.visible.value && context.kind === 'device'" :icon="'ep:copy-document'" plain
+                    @click="copyVisible = true">{{ t('iotAssembly.copyButton') }}</UiButton>
+                <UiButton v-if="!setup.visible.value" type="primary" plain
                     :disabled="!context.drivers.value.length || !unboundCount || !slots.length" @click="setup.open()">{{
-                        t('iotAssembly.addConnection') }}</el-button>
+                        t('iotAssembly.addConnection') }}</UiButton>
             </div>
         </div>
         <ConnectionWizard v-if="setup.visible.value" :slots="setup.slots.value" :drivers="context.drivers.value"
@@ -25,9 +25,9 @@
         </ConnectionWizard>
         <!-- 没有任何实例：新语义下能力只能来自组件，没有组件就没有可绑的点位。
              迁移完成后（见「组件」页的迁移提示）本体槽位也不再出现，所以这里是正常状态。 -->
-        <el-empty v-else-if="!slots.length" :description="t('iotAssembly.noInstances')">
-            <el-button type="primary" plain @click="goComponents">{{ t('iotAssembly.goComponents') }}</el-button>
-        </el-empty>
+        <UiEmpty v-else-if="!slots.length" :description="t('iotAssembly.noInstances')">
+            <UiButton type="primary" plain @click="goComponents">{{ t('iotAssembly.goComponents') }}</UiButton>
+        </UiEmpty>
         <div v-else class="access-body">
             <AccessInstanceList :model-value="activeSlot" :slots="slotViews" :label="t('iotAssembly.accessInstances')"
                 @update:model-value="selectSlot" />
@@ -36,7 +36,7 @@
                     <AccessConnectionCard :connection="currentConnection" :connections="config.connections"
                         :drivers="context.drivers.value" :protocol="current.protocol" @bind="bindConnection"
                         @update="updateConnection" @remove="removeConnection" />
-                    <el-alert v-if="current.protocol && !currentConnection" type="info" :closable="false"
+                    <UiAlert v-if="current.protocol && !currentConnection" type="info" :closable="false"
                         :title="t('iotAssembly.pointsNeedConnection')" />
                     <template v-else-if="currentConnection">
                         <ModbusMappingTable v-if="modbus" ref="pointsRef" :properties="instanceProperties"
@@ -64,8 +64,7 @@
     </div>
 </template>
 <script setup lang="ts">
-import { CopyDocument } from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiMessage, UiMessageBox, UiButton, UiEmpty, UiAlert } from '@zjarlin/ui-overlay'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ProtocolIngestionPanel } from '../../ingestion/public.ts'
@@ -154,7 +153,7 @@ async function removeConnection() {
     if (!target) return
     const shared = sharedCount(target.id)
     try {
-        await ElMessageBox.confirm(
+        await UiMessageBox.confirm(
             shared > 1
                 ? t('iotAssembly.removeSharedConnectionConfirm', { name: target.name, count: shared })
                 : t('iotAssembly.removeConnectionConfirm', { name: target.name }),
@@ -174,12 +173,12 @@ defineExpose({
         if (setup.visible.value && setup.stage.value === 'configure') {
             // 向导还开着，这条连接还没有落进 `config.connections`：说「缺 IP」会把人指到
             // 一个还没生成的表单上去，这里只说「先完成向导」。
-            ElMessage.error(t('iotAssembly.incompleteConnection'))
+            UiMessage.error(t('iotAssembly.incompleteConnection'))
             return false
         }
         const broken = invalidConnection(config.value.connections)
         if (broken) {
-            ElMessage.error(t(invalidConnectionMessageKey(broken)))
+            UiMessage.error(t(invalidConnectionMessageKey(broken)))
             return false
         }
         if (ingestionRef.value?.dirty) {

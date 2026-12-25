@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiButton } from '@zjarlin/ui-overlay'
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LoginCard from '@zjarlin/login-ui/card'
@@ -59,9 +60,9 @@ async function login({ user, tenant, password }: LoginCardCredentials) {
         </header>
       </template>
       <template #footer>
-        <ElButton v-if="!embedded && anonymousAvailable" text size="small" @click="continueAnonymous">
+        <UiButton v-if="!embedded && anonymousAvailable" text size="small" @click="continueAnonymous">
           暂不登录，继续使用
-        </ElButton>
+        </UiButton>
       </template>
     </LoginCard>
   </main>

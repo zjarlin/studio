@@ -11,7 +11,10 @@ export const CANVAS_EVENT_TYPES = [
   'CHANGE',
   'ENTER',
   'LEAVE',
-  'TIMER'
+  'TIMER',
+  // 源码图元组件 `emit(name, ...args)` 回传的自定义事件：`payload.event` 是组件声明的事件名，
+  // 绑定里按事件名匹配。它不是指针事件，只是把组件自己的事件接进同一条动作通道。
+  'COMPONENT_EVENT'
 ]
 
 /**

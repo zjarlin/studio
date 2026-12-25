@@ -166,6 +166,9 @@ export const PROTOCOL_ALIASES: Readonly<Record<string, string>> = {
   logix: "ab-eth",
   focas: "fanuc",
   "fanuc-focas": "fanuc",
+  // CAN 原始帧：现场常见写法是写 `can`（接网关/串口），传输段决定变体。
+  canbus: "can-tcp",
+  "can-bus": "can-tcp",
   // PLC4X 给 OPC UA 的规范 scheme 是 `opc.tcp://`（点号是 scheme 的一部分，合法）。
   // 本包现在没有 OPC UA 驱动（它在 `@zjarlin/opcua-ts` 里），但别名先收：
   // 否则将来 `plc.register(opcuaDriver)` 之后，社区写法 `opc.tcp://…` 仍然会被
@@ -207,6 +210,9 @@ const TRANSPORT_QUALIFIED_PROTOCOLS: Readonly<Record<string, string>> = {
   "dlt645:serial": "dlt645",
   "cjt188:tcp": "cjt188-over-tcp",
   "cjt188:serial": "cjt188",
+  "can:tcp": "can-tcp",
+  "can:udp": "can-udp",
+  "can:serial": "can",
 }
 
 /**

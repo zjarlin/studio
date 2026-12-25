@@ -1,3 +1,4 @@
+import { UiButton } from '@zjarlin/ui-overlay'
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -130,7 +131,7 @@ describe('mobileScreen：源码声明 → 菜单声明', () => {
   it('按钮不会因为页面上有 mobileScreen 跟着变 true', () => {
     const catalog = host({
       'Field/task/index.vue': `<template><div v-meta="{ parentName: '现场作业', parent: '/field', name: '现场任务', mobileScreen: true }">
-        <el-button v-meta:id="'submit'" v-if="$hasPermi(['field:task:submit'])">提交</el-button>
+        <UiButton v-meta:id="'submit'" v-if="$hasPermi(['field:task:submit'])">提交</UiButton>
       </div></template>`,
     })
     const button = catalog.menus.find((menu) => menu.type === 3)

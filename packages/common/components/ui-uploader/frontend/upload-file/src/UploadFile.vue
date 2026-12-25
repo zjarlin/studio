@@ -1,6 +1,6 @@
 <template>
   <div v-if="!disabled" class="upload-file">
-    <el-upload
+    <UiUpload
       ref="uploadRef"
       v-model:file-list="fileList"
       :action="uploadUrl"
@@ -20,10 +20,10 @@
       class="upload-file-uploader mb-[5px]"
       name="file"
     >
-      <el-button type="primary">
-        <UploadFilled />
+      <UiButton type="primary">
+        <Icon name="ep:upload-filled" />
         选取文件
-      </el-button>
+      </UiButton>
       <template v-if="isShowTip" #tip>
         <div style="font-size: 8px">
           大小不超过 <b style="color: #f56c6c">{{ fileSize }}MB</b>
@@ -36,7 +36,7 @@
         <div class="flex items-center">
           <span>{{ row.file.name }}</span>
           <div class="ml-10px">
-            <el-link
+            <UiLink
               :href="row.file.url"
               :underline="false"
               download
@@ -44,14 +44,14 @@
               type="primary"
             >
               下载
-            </el-link>
+            </UiLink>
           </div>
           <div class="ml-10px">
-            <el-button link type="danger" @click="handleRemove(row.file)"> 删除</el-button>
+            <UiButton link type="danger" @click="handleRemove(row.file)"> 删除</UiButton>
           </div>
         </div>
       </template>
-    </el-upload>
+    </UiUpload>
   </div>
 
   <!-- 上传操作禁用时 -->
@@ -59,22 +59,21 @@
     <div v-for="(file, index) in fileList" :key="index" class="flex items-center file-list-item border border-dashed border-[var(--el-border-color-darker)] rounded-[8px]">
       <span>{{ file.name }}</span>
       <div class="ml-10px">
-        <el-link :href="file.url" :underline="false" download target="_blank" type="primary">
+        <UiLink :href="file.url" :underline="false" download target="_blank" type="primary">
           下载
-        </el-link>
+        </UiLink>
       </div>
     </div>
   </div>
 </template>
 <script lang="ts" setup>
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
-import { ElMessage } from 'element-plus'
-import type { UploadInstance, UploadProps, UploadRawFile, UploadUserFile } from 'element-plus'
-import { UploadFilled } from '@element-plus/icons-vue'
+import { UiMessage, UiUpload, UiButton, UiLink, type UploadInstance, type UploadProps, type UploadRawFile, type UploadUserFile } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { ref, watch } from 'vue'
 import { isString } from '@zjarlin/ui-foundation/value/is'
 import { useUpload } from './useUpload'
-import type { UploadFile as ElUploadFile } from 'element-plus/es/components/upload/src/upload'
+import type { UploadFile as UiUploadFile } from '@zjarlin/ui-overlay'
 
 defineOptions({ name: 'UploadFile' })
 
@@ -103,7 +102,7 @@ const { uploadUrl, httpRequest } = useUpload(props.directory)
 // 文件上传之前判断
 const beforeUpload: UploadProps['beforeUpload'] = (file: UploadRawFile) => {
   if (fileList.value.length >= props.limit) {
-    ElMessage.error(`上传文件数量不能超过${props.limit}个!`)
+    UiMessage.error(`上传文件数量不能超过${props.limit}个!`)
     return false
   }
   let fileExtension = ''
@@ -116,14 +115,14 @@ const beforeUpload: UploadProps['beforeUpload'] = (file: UploadRawFile) => {
   })
   const isLimit = file.size < props.fileSize * 1024 * 1024
   if (!isImg) {
-    ElMessage.error(`文件格式不正确, 请上传${props.fileType.join('/')}格式!`)
+    UiMessage.error(`文件格式不正确, 请上传${props.fileType.join('/')}格式!`)
     return false
   }
   if (!isLimit) {
-    ElMessage.error(`上传文件大小不能超过${props.fileSize}MB!`)
+    UiMessage.error(`上传文件大小不能超过${props.fileSize}MB!`)
     return false
   }
-  ElMessage.success('正在上传文件，请稍候...')
+  UiMessage.success('正在上传文件，请稍候...')
   uploadNumber.value++
 }
 // 处理上传的文件发生变化
@@ -132,7 +131,7 @@ const beforeUpload: UploadProps['beforeUpload'] = (file: UploadRawFile) => {
 // }
 // 文件上传成功
 const handleFileSuccess: UploadProps['onSuccess'] = (res: any): void => {
-  ElMessage.success('上传成功')
+  UiMessage.success('上传成功')
   // 删除自身
   const body = res as { data: string }
   const index = fileList.value.findIndex(
@@ -149,14 +148,14 @@ const handleFileSuccess: UploadProps['onSuccess'] = (res: any): void => {
 }
 // 文件数超出提示
 const handleExceed: UploadProps['onExceed'] = (): void => {
-  ElMessage.error(`上传文件数量不能超过${props.limit}个!`)
+  UiMessage.error(`上传文件数量不能超过${props.limit}个!`)
 }
 // 上传错误提示
 const excelUploadError: UploadProps['onError'] = (): void => {
-  ElMessage.error('导入数据失败，请您重新上传！')
+  UiMessage.error('导入数据失败，请您重新上传！')
 }
 // 删除上传文件
-const handleRemove = (file: ElUploadFile) => {
+const handleRemove = (file: UiUploadFile) => {
   const index = fileList.value.map((f) => f.name).indexOf(file.name)
   if (index > -1) {
     fileList.value.splice(index, 1)

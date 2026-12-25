@@ -1,6 +1,6 @@
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 兼容被直接提取的上游请求方法；调用方可显式提供返回类型。
-import { ElMessage } from 'element-plus'
 import { appConfig } from '@zjarlin/config-center/host'
 import { getServiceOptional } from '@zjarlin/cordis-ext/resolver'
 import {
@@ -23,7 +23,6 @@ import {
 import { sessionTenantDrifted } from '../../shared/session.mjs'
 import { createSessionRefresher } from '../account/session-refresh.mjs'
 export { sessionStorageKey } from '../session.ts'
-
 /**
  * 请求客户端**首次用到时才建**，不能在模块求值期建。
  *
@@ -48,7 +47,6 @@ export { sessionStorageKey } from '../session.ts'
  */
 const fetcher = (input: string, init: RequestInit): Promise<Response> =>
   (getServiceOptional(HOST_NETWORK_FETCH) ?? globalThis.fetch)(input, init)
-
 /** 演示数据端口按请求惰性解析，允许独立预览不装配演示数据。 */
 const demoTransport = (): DemoTransport => ({
   request: (method, options) => {
@@ -59,7 +57,6 @@ const demoTransport = (): DemoTransport => ({
     return transport.request(method, options)
   }
 })
-
 const createClient = () =>
   createRequestClient({
     // 端口类型允许宿主扩展自定义模式（`AppConfigLike.dataMode`），但传输层只认这两种；
@@ -79,10 +76,8 @@ const createClient = () =>
     tenantDrifted: sessionTenantDrifted,
     demo: demoTransport()
   })
-
 let client: RequestClient | undefined
 let clientSignature: string | undefined
-
 /** 配置中心更新 apiBase 或 dataMode 后，下一次请求自动切换传输客户端。 */
 const getClient = (): RequestClient => {
   const signature = JSON.stringify({
@@ -97,7 +92,6 @@ const getClient = (): RequestClient => {
   clientSignature = signature
   return created
 }
-
 const invoke = async <T>(method: keyof RequestClient, options: RequestOptions): Promise<T> => {
   const requestSession = sessionRevision.value
   try {
@@ -123,7 +117,7 @@ const invoke = async <T>(method: keyof RequestClient, options: RequestOptions): 
       const stale = hasSession()
       if (stale && requestSession === sessionRevision.value) {
         invalidateSession()
-        ElMessage.error(error instanceof Error ? error.message : '请求失败，请重试。')
+        useMessage().error(error instanceof Error ? error.message : '请求失败，请重试。')
       }
       throw error
     }
@@ -138,14 +132,13 @@ const invoke = async <T>(method: keyof RequestClient, options: RequestOptions): 
     const drifted = (error as { tenantDrift?: boolean }).tenantDrift === true
     if (drifted && hasSession() && requestSession === sessionRevision.value) {
       invalidateSession()
-      ElMessage.error(error instanceof Error ? error.message : '登录已失效，请重新登录。')
+      useMessage().error(error instanceof Error ? error.message : '登录已失效，请重新登录。')
       throw error
     }
-    ElMessage.error(error instanceof Error ? error.message : '请求失败，请重试。')
+    useMessage().error(error instanceof Error ? error.message : '请求失败，请重试。')
     throw error
   }
 }
-
 const request = {
   get: <T = any>(options: RequestOptions) => invoke<T>('get', options),
   post: <T = any>(options: RequestOptions) => invoke<T>('post', options),
@@ -156,5 +149,4 @@ const request = {
   upload: <T = any>(options: RequestOptions) => invoke<T>('upload', options),
   raw: (options: RequestOptions) => invoke<Response>('raw', options)
 }
-
 export default request

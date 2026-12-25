@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { UiFormItem, UiCheckboxGroup, UiCheckbox, UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { DICT_TYPE, getIntDictOptions } from '@zjarlin/system-dict-ui/dict'
 import type { TemplateOption } from '../../../../../shared/index.ts'
 
@@ -35,28 +36,28 @@ const has = (type: number) => props.receiveTypes.includes(type)
 </script>
 
 <template>
-  <el-form-item label="接收方式" prop="receiveTypes">
+  <UiFormItem label="接收方式" prop="receiveTypes">
     <div class="w-100%">
-      <el-checkbox-group
+      <UiCheckboxGroup
         :model-value="receiveTypes"
         @update:model-value="emit('update:receiveTypes', $event as number[])"
       >
-        <el-checkbox
+        <UiCheckbox
           v-for="dict in getIntDictOptions(DICT_TYPE.IOT_ALERT_RECEIVE_TYPE)"
           :key="dict.value"
           :label="dict.label"
           :value="dict.value"
           border
         />
-      </el-checkbox-group>
+      </UiCheckboxGroup>
       <div v-if="has(4)" class="mt-6px text-12px text-gray-500">
         WebSocket 是平台的实时通道：告警触发时向已登录用户的浏览器与桌面端弹窗提醒，不需要配置模板。
       </div>
     </div>
-  </el-form-item>
+  </UiFormItem>
 
-  <el-form-item v-if="has(1)" label="短信模板" prop="smsTemplateCode">
-    <el-select
+  <UiFormItem v-if="has(1)" label="短信模板" prop="smsTemplateCode">
+    <UiSelect
       :model-value="smsTemplateCode"
       class="w-100%"
       clearable
@@ -65,17 +66,17 @@ const has = (type: number) => props.receiveTypes.includes(type)
       placeholder="请选择短信模板"
       @update:model-value="emit('update:smsTemplateCode', $event as string | undefined)"
     >
-      <el-option
+      <UiOption
         v-for="template in smsTemplates"
         :key="template.code"
         :label="formatTemplateLabel(template)"
         :value="template.code"
       />
-    </el-select>
-  </el-form-item>
+    </UiSelect>
+  </UiFormItem>
 
-  <el-form-item v-if="has(2)" label="邮件模板" prop="mailTemplateCode">
-    <el-select
+  <UiFormItem v-if="has(2)" label="邮件模板" prop="mailTemplateCode">
+    <UiSelect
       :model-value="mailTemplateCode"
       class="w-100%"
       clearable
@@ -84,17 +85,17 @@ const has = (type: number) => props.receiveTypes.includes(type)
       placeholder="请选择邮件模板"
       @update:model-value="emit('update:mailTemplateCode', $event as string | undefined)"
     >
-      <el-option
+      <UiOption
         v-for="template in mailTemplates"
         :key="template.code"
         :label="formatTemplateLabel(template)"
         :value="template.code"
       />
-    </el-select>
-  </el-form-item>
+    </UiSelect>
+  </UiFormItem>
 
-  <el-form-item v-if="has(3)" label="站内信模板" prop="notifyTemplateCode">
-    <el-select
+  <UiFormItem v-if="has(3)" label="站内信模板" prop="notifyTemplateCode">
+    <UiSelect
       :model-value="notifyTemplateCode"
       class="w-100%"
       clearable
@@ -103,12 +104,12 @@ const has = (type: number) => props.receiveTypes.includes(type)
       placeholder="请选择站内信模板"
       @update:model-value="emit('update:notifyTemplateCode', $event as string | undefined)"
     >
-      <el-option
+      <UiOption
         v-for="template in notifyTemplates"
         :key="template.code"
         :label="formatTemplateLabel(template)"
         :value="template.code"
       />
-    </el-select>
-  </el-form-item>
+    </UiSelect>
+  </UiFormItem>
 </template>

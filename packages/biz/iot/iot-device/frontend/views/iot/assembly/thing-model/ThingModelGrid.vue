@@ -5,22 +5,22 @@
 <template>
   <div class="model-grid">
     <div class="grid-toolbar">
-      <el-button size="small" :icon="Plus" @click="emit('add')">{{ addLabel }}</el-button>
+      <UiButton size="small" :icon="'ep:plus'" @click="emit('add')">{{ addLabel }}</UiButton>
       <div class="grid-toolbar__ops">
-        <el-button size="small" :icon="Top" :disabled="!selected" @click="emit('move', selected!, -1)"
-          >上移</el-button
+        <UiButton size="small" :icon="'ep:top'" :disabled="!selected" @click="emit('move', selected!, -1)"
+          >上移</UiButton
         >
-        <el-button size="small" :icon="Bottom" :disabled="!selected" @click="emit('move', selected!, 1)"
-          >下移</el-button
+        <UiButton size="small" :icon="'ep:bottom'" :disabled="!selected" @click="emit('move', selected!, 1)"
+          >下移</UiButton
         >
-        <el-button
+        <UiButton
           size="small"
           type="danger"
           plain
-          :icon="Delete"
+          :icon="'ep:delete'"
           :disabled="!selected"
           @click="emit('remove', selected!)"
-          >删除</el-button
+          >删除</UiButton
         >
       </div>
     </div>
@@ -48,7 +48,8 @@ import { AgGridVue } from 'ag-grid-vue3'
 import type { ColDef, GridApi, RowSelectionOptions } from 'ag-grid-community'
 import './agGridSetup.ts'
 import { nextTick, ref, toRaw, watch } from 'vue'
-import { Plus, Top, Bottom, Delete } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiButton } from '@zjarlin/ui-overlay'
 
 const props = defineProps<{
   /** 当前表的列定义，由调用方按属性 / 动作 / 事件给出。 */

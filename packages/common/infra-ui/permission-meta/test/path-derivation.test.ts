@@ -385,6 +385,7 @@ describe('页面身份：不再强制 v-meta:id', () => {
 
 describe('路由记录名：由 defineOptions 推导，不手写', () => {
   const sfc = (name: string, metaText: string) => `<script setup lang="ts">
+import { UiButton, UiRadioButton, UiCheckboxButton, UiButtonGroup, UiDropdown, UiDropdownMenu, UiDropdownItem, UiTooltip } from '@zjarlin/ui-overlay'
 defineOptions({ name: '${name}' })
 </script>
 ${page(metaText)}`
@@ -453,7 +454,7 @@ ${page(metaText)}`
 
   it('目录与按钮没有路由名：componentName 为空串', () => {
     const catalog = catalogOf({
-      'Repair/faultList/index.vue': `<template><div v-meta="{ directory: true, name: '维修管理' }"><el-button @click="handleAdd">新增</el-button></div></template>`,
+      'Repair/faultList/index.vue': `<template><div v-meta="{ directory: true, name: '维修管理' }"><UiButton @click="handleAdd">新增</UiButton></div></template>`,
     })
     expect(catalog.menus.every((menu) => menu.componentName === '')).toBe(true)
   })
@@ -463,8 +464,8 @@ describe('按钮：文案即名字，v-meta 全省', () => {
     it('只要是个 el-button 就自动进权限管理：名字取插槽文案', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button @click="handleAdd">新增</el-button>
-        <el-button type="danger" @click="handleDelete">删除</el-button>`),
+        <UiButton @click="handleAdd">新增</UiButton>
+        <UiButton type="danger" @click="handleDelete">删除</UiButton>`),
     })
     const actions = ofType(catalog, 3)
     expect(actions.map((menu) => menu.name)).toEqual(['新增', '删除'])
@@ -479,8 +480,8 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('v-hasPermi 的权限码落库；一个按钮可以要求多个权限码（换行分隔）', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
-        <el-button v-hasPermi="['a:b:c', 'd:e:f']" @click="handleAudit">审核</el-button>`),
+        <UiButton v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</UiButton>
+        <UiButton v-hasPermi="['a:b:c', 'd:e:f']" @click="handleAudit">审核</UiButton>`),
     })
     const actions = catalog.menus.filter((menu) => menu.type === 3)
     expect(actions.find((menu) => menu.name === '新增')?.permission).toBe('inspection:route:add')
@@ -490,8 +491,8 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('权限码不是身份：两个按钮共用同一权限码也不合并', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button v-hasPermi="['DELETE:/x/**']" @click="handleBatchDelete">批量删除</el-button>
-        <el-button v-hasPermi="['DELETE:/x/**']" @click="handleDelete(row.id)">删除</el-button>`),
+        <UiButton v-hasPermi="['DELETE:/x/**']" @click="handleBatchDelete">批量删除</UiButton>
+        <UiButton v-hasPermi="['DELETE:/x/**']" @click="handleDelete(row.id)">删除</UiButton>`),
     })
     const actions = catalog.menus.filter((menu) => menu.type === 3)
     expect(actions.map((menu) => menu.metaId)).toEqual(['demo:p#btn-pi-liang-shan-chu', 'demo:p#btn-shan-chu'])
@@ -501,15 +502,15 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('同一页同名按钮用 @click 区分，且与文件里先后顺序无关', () => {
     const forward = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button @click="openForm('create')">新增</el-button>
-        <el-button @click="openForm('update', row.id)">编辑</el-button>
-        <el-button @click="openForm('update', scope.row.id)">编辑</el-button>`),
+        <UiButton @click="openForm('create')">新增</UiButton>
+        <UiButton @click="openForm('update', row.id)">编辑</UiButton>
+        <UiButton @click="openForm('update', scope.row.id)">编辑</UiButton>`),
     }).menus.filter((menu) => menu.type === 3)
     const backward = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button @click="openForm('update', scope.row.id)">编辑</el-button>
-        <el-button @click="openForm('update', row.id)">编辑</el-button>
-        <el-button @click="openForm('create')">新增</el-button>`),
+        <UiButton @click="openForm('update', scope.row.id)">编辑</UiButton>
+        <UiButton @click="openForm('update', row.id)">编辑</UiButton>
+        <UiButton @click="openForm('create')">新增</UiButton>`),
     }).menus.filter((menu) => menu.type === 3)
     const ids = (list: typeof forward) => list.map((menu) => menu.metaId).sort()
     expect(ids(forward)).toEqual(ids(backward))
@@ -529,8 +530,8 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('文案与 @click 都相同的重复按钮只采集一次', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button @click="handleAdd">新增</el-button>
-        <el-button @click="handleAdd">新增</el-button>`),
+        <UiButton @click="handleAdd">新增</UiButton>
+        <UiButton @click="handleAdd">新增</UiButton>`),
     })
     expect(catalog.menus.filter((menu) => menu.type === 3)).toHaveLength(1)
   })
@@ -538,9 +539,9 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('插值文案不猜，跳过；纯图标按钮也跳过', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button @click="handleAdd">{{ t('common.add') }}</el-button>
-        <el-button @click="handleDelete"><Icon icon="ep:delete" /></el-button>
-        <el-button @click="handleOk">确定</el-button>`),
+        <UiButton @click="handleAdd">{{ t('common.add') }}</UiButton>
+        <UiButton @click="handleDelete"><Icon icon="ep:delete" /></UiButton>
+        <UiButton @click="handleOk">确定</UiButton>`),
     })
     expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['确定'])
   })
@@ -548,10 +549,10 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('嵌套元素与图标不影响文案；空白折叠', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button @click="handleAdd">
+        <UiButton @click="handleAdd">
           <Icon class="mr-5px" icon="ep:plus" />
           新增配置
-        </el-button>`),
+        </UiButton>`),
     })
     expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['新增配置'])
   })
@@ -559,11 +560,11 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('el-radio-button / el-checkbox-button 不采集；只有 el-button 算按钮', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-radio-button label="day">日</el-radio-button>
-        <el-checkbox-button label="all">全选</el-checkbox-button>
-        <el-button-group>
-          <el-button @click="handlePrev">上一页</el-button>
-        </el-button-group>`),
+        <UiRadioButton label="day">日</UiRadioButton>
+        <UiCheckboxButton label="all">全选</UiCheckboxButton>
+        <UiButtonGroup>
+          <UiButton @click="handlePrev">上一页</UiButton>
+        </UiButtonGroup>`),
     })
     expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['上一页'])
   })
@@ -571,7 +572,7 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('页面标 button: false 时整页不采集按钮', () => {
     const catalog = catalogOf({
       'p/index.vue': `<template><div v-meta="{ parentName: '巡检管理', name: '巡检路线', button: false }">
-        <el-button @click="handleAdd">新增</el-button></div></template>`,
+        <UiButton @click="handleAdd">新增</UiButton></div></template>`,
     })
     expect(catalog.menus.filter((menu) => menu.type === 3)).toHaveLength(0)
   })
@@ -589,8 +590,8 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('el-button 上的 v-meta 是覆盖值：同一个按钮只产出一行（不重复采集）', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button v-hasPermi="['x:y:delete']" v-meta="{ name: '删除' }" @click="handleDelete">删除</el-button>
-        <el-button @click="handleAdd">新增</el-button>`),
+        <UiButton v-hasPermi="['x:y:delete']" v-meta="{ name: '删除' }" @click="handleDelete">删除</UiButton>
+        <UiButton @click="handleAdd">新增</UiButton>`),
     })
     const actions = ofType(catalog, 3)
     // 负样本：把 `marked` 循环里的 `if (isButtonTag(...)) continue` 去掉 → 这里会变成 4 行。
@@ -602,8 +603,8 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('插值文案的按钮：手写 name 就能采，只写 permission 仍跳过（名字不能猜）', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-button v-meta="{ name: '导出', permission: 'x:y:export' }" @click="handleExport">{{ label }}</el-button>
-        <el-button v-hasPermi="['x:y:audit']" @click="handleAudit">{{ label }}</el-button>`),
+        <UiButton v-meta="{ name: '导出', permission: 'x:y:export' }" @click="handleExport">{{ label }}</UiButton>
+        <UiButton v-hasPermi="['x:y:audit']" @click="handleAudit">{{ label }}</UiButton>`),
     })
     const actions = ofType(catalog, 3)
     expect(actions.map((menu) => menu.name)).toEqual(['导出'])
@@ -613,8 +614,8 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('button: false 只关自动采集：手写 v-meta 的按钮照采', () => {
     const catalog = catalogOf({
       'p/index.vue': `<template><div v-meta="{ parentName: '巡检管理', name: '巡检路线', button: false }">
-        <el-button @click="handleAdd">新增</el-button>
-        <el-button v-meta="{ name: '导出' }" @click="handleExport">{{ label }}</el-button></div></template>`,
+        <UiButton @click="handleAdd">新增</UiButton>
+        <UiButton v-meta="{ name: '导出' }" @click="handleExport">{{ label }}</UiButton></div></template>`,
     })
     expect(catalog.menus.filter((menu) => menu.type === 3).map((menu) => menu.name)).toEqual(['导出'])
   })
@@ -622,22 +623,22 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('el-button 上的 v-meta 声明 page / directory 直接报错', () => {
     expect(() =>
       catalogOf({
-        'p/index.vue': BUTTONS(`<el-button v-meta="{ page: true, name: '新增' }" @click="handleAdd">新增</el-button>`),
+        'p/index.vue': BUTTONS(`<UiButton v-meta="{ page: true, name: '新增' }" @click="handleAdd">新增</UiButton>`),
       }),
-    ).toThrow(/el-button 上的 v-meta 只用来覆盖按钮字段/)
+    ).toThrow(/UiButton 上的 v-meta 只用来覆盖按钮字段/)
   })
 
   it('包装组件（el-dropdown）上的权限码下放给里面唯一的按钮', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-dropdown v-hasPermi="['system:user:update-password', 'system:permission:assign-user-role']">
-          <el-button type="primary" link>更多</el-button>
+        <UiDropdown v-hasPermi="['system:user:update-password', 'system:permission:assign-user-role']">
+          <UiButton type="primary" link>更多</UiButton>
           <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="reset">重置密码</el-dropdown-item>
-            </el-dropdown-menu>
+            <UiDropdownMenu>
+              <UiDropdownItem command="reset">重置密码</UiDropdownItem>
+            </UiDropdownMenu>
           </template>
-        </el-dropdown>`),
+        </UiDropdown>`),
     })
     const actions = ofType(catalog, 3)
     // 按钮名字仍是插槽文案；权限码来自包装组件（运行期它就把整棵子树一起藏起来）。
@@ -648,9 +649,9 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('按钮自己写了 v-hasPermi 时，包装组件的权限码不覆盖它', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-dropdown v-hasPermi="['outer:code']">
-          <el-button v-hasPermi="['inner:code']">更多</el-button>
-        </el-dropdown>`),
+        <UiDropdown v-hasPermi="['outer:code']">
+          <UiButton v-hasPermi="['inner:code']">更多</UiButton>
+        </UiDropdown>`),
     })
     expect(ofType(catalog, 3)[0]?.permission).toBe('inner:code')
   })
@@ -658,9 +659,9 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('包装组件的 v-meta 并进唯一按钮：一行，名字与权限码都取包装层', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-dropdown v-meta="{ name: '更多操作' }" v-hasPermi="['outer:code']">
-          <el-button link>更多</el-button>
-        </el-dropdown>`),
+        <UiDropdown v-meta="{ name: '更多操作' }" v-hasPermi="['outer:code']">
+          <UiButton link>更多</UiButton>
+        </UiDropdown>`),
     })
     const actions = ofType(catalog, 3)
     // 负样本：不把包装层 v-meta 并进按钮 → 这里会多出一行「更多操作」。
@@ -671,9 +672,9 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('包装层与按钮都写了 v-meta：按钮自己的字段赢（就近优先）', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-dropdown v-meta="{ name: '更多操作', permission: 'outer:code' }">
-          <el-button link v-meta="{ name: '更多' }">更多</el-button>
-        </el-dropdown>`),
+        <UiDropdown v-meta="{ name: '更多操作', permission: 'outer:code' }">
+          <UiButton link v-meta="{ name: '更多' }">更多</UiButton>
+        </UiDropdown>`),
     })
     const actions = ofType(catalog, 3)
     expect(actions).toHaveLength(1)
@@ -683,11 +684,11 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('嵌套包装：两层各写一个字段，里层赢，仍只出一行', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-dropdown v-meta="{ name: '更多操作', permission: 'outer:code' }">
-          <el-tooltip v-meta="{ name: '更多' }">
-            <el-button link>更多</el-button>
-          </el-tooltip>
-        </el-dropdown>`),
+        <UiDropdown v-meta="{ name: '更多操作', permission: 'outer:code' }">
+          <UiTooltip v-meta="{ name: '更多' }">
+            <UiButton link>更多</UiButton>
+          </UiTooltip>
+        </UiDropdown>`),
     })
     const actions = ofType(catalog, 3)
     expect(actions).toHaveLength(1)
@@ -697,10 +698,10 @@ describe('按钮：文案即名字，v-meta 全省', () => {
   it('包装层写了 v-meta 但包了多个按钮：不合并，包装层自己仍是一行', () => {
     const catalog = catalogOf({
       'p/index.vue': BUTTONS(`
-        <el-dropdown v-meta="{ name: '更多操作' }">
-          <el-button @click="a">更多</el-button>
-          <el-button @click="b">设置</el-button>
-        </el-dropdown>`),
+        <UiDropdown v-meta="{ name: '更多操作' }">
+          <UiButton @click="a">更多</UiButton>
+          <UiButton @click="b">设置</UiButton>
+        </UiDropdown>`),
     })
     expect(ofType(catalog, 3).map((menu) => menu.name)).toEqual(['更多操作', '更多', '设置'])
   })
@@ -710,10 +711,10 @@ describe('按钮：文案即名字，v-meta 全省', () => {
     const root = host(
       {
         'p/index.vue': BUTTONS(`
-        <el-dropdown v-hasPermi="['x:y:z']">
-          <el-button @click="a">更多</el-button>
-          <el-button @click="b">设置</el-button>
-        </el-dropdown>`),
+        <UiDropdown v-hasPermi="['x:y:z']">
+          <UiButton @click="a">更多</UiButton>
+          <UiButton @click="b">设置</UiButton>
+        </UiDropdown>`),
       },
       { withPinyin: true },
     )
@@ -732,7 +733,7 @@ import MenuManagement from './MenuManagement.vue'
 </script>
 <template><MenuManagement v-meta="{ page: true, name: '视图管理' }" /></template>`,
         'system/menu/MenuManagement.vue': `<template><div>
-          <el-button v-hasPermi="['system:menu:create']">新增</el-button></div></template>`,
+          <UiButton v-hasPermi="['system:menu:create']">新增</UiButton></div></template>`,
       },
       { withPinyin: true },
     )
@@ -749,7 +750,7 @@ import MenuManagement from './MenuManagement.vue'
     const root = host(
       {
         'reports/export/index.vue': `<template><div>
-          <el-button v-if="$hasPermi(['report:export:download'])" @click="exportExcel">导出</el-button></div></template>`,
+          <UiButton v-if="$hasPermi(['report:export:download'])" @click="exportExcel">导出</UiButton></div></template>`,
       },
       { withPinyin: true },
     )
@@ -762,7 +763,7 @@ import MenuManagement from './MenuManagement.vue'
     const root = host(
       {
         'reports/export/index.vue': `<template><div>
-          <Auth permi="report:export:download"><el-button @click="exportExcel">导出</el-button></Auth></div></template>`,
+          <Auth permi="report:export:download"><UiButton @click="exportExcel">导出</UiButton></Auth></div></template>`,
       },
       { withPinyin: true },
     )
@@ -775,7 +776,7 @@ import MenuManagement from './MenuManagement.vue'
     const root = host(
       {
         'reports/export/index.vue': `<template><div>
-          <el-button v-hasPermi="['report:export:download']">导出</el-button></div></template>`,
+          <UiButton v-hasPermi="['report:export:download']">导出</UiButton></div></template>`,
       },
       { withPinyin: true },
     )
@@ -794,8 +795,8 @@ const handleAdd = () => {}
 const handleDelete = () => {}
 </script>
 <template><div>
-  <el-button v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</el-button>
-  <el-button v-hasPermi="['inspection:route:remove']" @click="handleDelete">删除</el-button>
+  <UiButton v-hasPermi="['inspection:route:add']" @click="handleAdd">新增</UiButton>
+  <UiButton v-hasPermi="['inspection:route:remove']" @click="handleDelete">删除</UiButton>
 </div></template>`,
     })
     const page = catalog.menus.find((menu) => menu.type === 2)
@@ -819,11 +820,11 @@ import RouteWorkspace from './RouteWorkspace.vue'
 </script>
 <template><div>
   <RouteWorkspace v-meta="{ page: true, parentName: '巡检管理', name: '巡检路线' }" />
-  <el-button @click="handleExport">导出</el-button>
+  <UiButton @click="handleExport">导出</UiButton>
 </div></template>`,
       'pages/route/RouteWorkspace.vue': `<template><div>
-  <el-button @click="handleAdd">新增</el-button>
-  <el-button @click="handleDelete">删除</el-button>
+  <UiButton @click="handleAdd">新增</UiButton>
+  <UiButton @click="handleDelete">删除</UiButton>
 </div></template>`,
     })
     expect(
@@ -864,7 +865,7 @@ import RouteWorkspace from './RouteWorkspace.vue'
 </script>
 <template><RouteWorkspace v-meta="{ parentName: '巡检管理', name: '巡检路线' }" /></template>`,
       'pages/route/RouteWorkspace.vue': `<template><div v-meta="{ page: true, name: '巡检工作台' }">
-  <el-button @click="handleAdd">新增</el-button>
+  <UiButton @click="handleAdd">新增</UiButton>
 </div></template>`,
     })
     const pages = catalog.menus.filter((menu) => menu.type === 2)
@@ -880,7 +881,7 @@ import RouteWorkspace from './RouteWorkspace.vue'
 import ContentWrap from '@ui-kit/components/high-level/content-wrap.vue'
 </script>
 <template><ContentWrap v-meta="{ parentName: '巡检管理', name: '巡检路线' }">
-  <el-button @click="handleAdd">新增</el-button>
+  <UiButton @click="handleAdd">新增</UiButton>
 </ContentWrap></template>`,
     })
     const page = catalog.menus.find((menu) => menu.type === 2)
@@ -892,7 +893,7 @@ import ContentWrap from '@ui-kit/components/high-level/content-wrap.vue'
   it('没有页面锚点的文件不采集按钮（组件内部实现不进菜单）', () => {
     const catalog = catalogOf({
       'components/BizAddBtn.vue': `<template><div>
-        <el-button @click="handleAdd">新增</el-button></div></template>`,
+        <UiButton @click="handleAdd">新增</UiButton></div></template>`,
     })
     expect(catalog.menus).toEqual([])
   })
@@ -910,27 +911,27 @@ describe('权限门：v-if / <Auth permi> 都要能把权限码采集进目录',
       .map((menu) => [menu.name, menu.permission])
 
   it('v-if="$hasPermi([...])" 与 v-hasPermi 采到同一个权限码', () => {
-    expect(gate(`<el-button v-if="$hasPermi(['x:y:z'])" @click="handleAdd">新增</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-if="$hasPermi(['x:y:z'])" @click="handleAdd">新增</UiButton>`)).toEqual([
       ['新增', 'x:y:z'],
     ])
     // 负样本：采集器不认 v-if 时这里会是 ['新增', '']（存量改写后权限码整页丢失）。
-    expect(gate(`<el-button v-hasPermi="['x:y:z']" @click="handleAdd">新增</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-hasPermi="['x:y:z']" @click="handleAdd">新增</UiButton>`)).toEqual([
       ['新增', 'x:y:z'],
     ])
   })
 
   it('多个权限码保持数组原样，按行拼接', () => {
-    expect(gate(`<el-button v-if="$hasPermi(['a:b:c', 'd:e:f'])" @click="handleAudit">审核</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-if="$hasPermi(['a:b:c', 'd:e:f'])" @click="handleAudit">审核</UiButton>`)).toEqual([
       ['审核', 'a:b:c\nd:e:f'],
     ])
   })
 
   it('与业务条件相与：业务条件不影响「按钮需要什么权限」', () => {
-    expect(gate(`<el-button v-if="ok && $hasPermi(['x:y:add'])" @click="handleAdd">新增</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-if="ok && $hasPermi(['x:y:add'])" @click="handleAdd">新增</UiButton>`)).toEqual([
       ['新增', 'x:y:add'],
     ])
     // 反向顺序同样成立（改写时权限条件可能在前也可能在后）。
-    expect(gate(`<el-button v-if="$hasPermi(['x:y:add']) && ok" @click="handleAdd">新增</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-if="$hasPermi(['x:y:add']) && ok" @click="handleAdd">新增</UiButton>`)).toEqual([
       ['新增', 'x:y:add'],
     ])
   })
@@ -938,8 +939,8 @@ describe('权限门：v-if / <Auth permi> 都要能把权限码采集进目录',
   it('v-else-if 上的权限门同样落码', () => {
     expect(
       gate(`
-        <el-button v-if="readonly" @click="handleView">查看</el-button>
-        <el-button v-else-if="$hasPermi(['DELETE:/x/**'])" @click="handleDelete">删除</el-button>`),
+        <UiButton v-if="readonly" @click="handleView">查看</UiButton>
+        <UiButton v-else-if="$hasPermi(['DELETE:/x/**'])" @click="handleDelete">删除</UiButton>`),
     ).toEqual([
       ['查看', ''],
       ['删除', 'DELETE:/x/**'],
@@ -947,42 +948,42 @@ describe('权限门：v-if / <Auth permi> 都要能把权限码采集进目录',
   })
 
   it('角色门不产生权限码；但会与权限门并存采集', () => {
-    expect(gate(`<el-button v-if="$hasRole(['admin'])" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
-    expect(gate(`<el-button v-if="$hasPermi(['x:y:add']) && $hasRole(['admin'])" @click="handleAdd">新增</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-if="$hasRole(['admin'])" @click="handleAdd">新增</UiButton>`)).toEqual([['新增', '']])
+    expect(gate(`<UiButton v-if="$hasPermi(['x:y:add']) && $hasRole(['admin'])" @click="handleAdd">新增</UiButton>`)).toEqual([
       ['新增', 'x:y:add'],
     ])
   })
 
   it('多余括号不影响识别', () => {
-    expect(gate(`<el-button v-if="($hasPermi(['GET:/d/**']))" @click="handleView">查看</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-if="($hasPermi(['GET:/d/**']))" @click="handleView">查看</UiButton>`)).toEqual([
       ['查看', 'GET:/d/**'],
     ])
   })
 
   it('读不出确切语义的写法一律放弃，绝不猜码', () => {
     // `||`：有可能是「任一权限即可」，也可能是「无权限也能看」，不猜。
-    expect(gate(`<el-button v-if="$hasPermi(['x:y:z']) || isAdmin" @click="handleAdd">新增</el-button>`)).toEqual([
+    expect(gate(`<UiButton v-if="$hasPermi(['x:y:z']) || isAdmin" @click="handleAdd">新增</UiButton>`)).toEqual([
       ['新增', ''],
     ])
     // 取反：语义是「没有这个权限才显示」，当成需要该权限正好相反。
-    expect(gate(`<el-button v-if="!$hasPermi(['x:y:z'])" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
+    expect(gate(`<UiButton v-if="!$hasPermi(['x:y:z'])" @click="handleAdd">新增</UiButton>`)).toEqual([['新增', '']])
     // 变量实参：静态读不出来。
-    expect(gate(`<el-button v-if="$hasPermi(codes)" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
+    expect(gate(`<UiButton v-if="$hasPermi(codes)" @click="handleAdd">新增</UiButton>`)).toEqual([['新增', '']])
   })
 
   it('纯业务条件（没有权限函数）不产生权限码', () => {
-    expect(gate(`<el-button v-if="row.status === 1" @click="handleAdd">新增</el-button>`)).toEqual([['新增', '']])
+    expect(gate(`<UiButton v-if="row.status === 1" @click="handleAdd">新增</UiButton>`)).toEqual([['新增', '']])
   })
 
   it('<Auth permi> 一行属性同时喂运行时门与元数据登记', () => {
-    expect(gate(`<Auth permi="x:y:z"><el-button @click="handleAdd">新增</el-button></Auth>`)).toEqual([
+    expect(gate(`<Auth permi="x:y:z"><UiButton @click="handleAdd">新增</UiButton></Auth>`)).toEqual([
       ['新增', 'x:y:z'],
     ])
-    expect(gate(`<Auth :permi="['a:b:c', 'd:e:f']"><el-button @click="handleAudit">审核</el-button></Auth>`)).toEqual([
+    expect(gate(`<Auth :permi="['a:b:c', 'd:e:f']"><UiButton @click="handleAudit">审核</UiButton></Auth>`)).toEqual([
       ['审核', 'a:b:c\nd:e:f'],
     ])
     // 变量实参读不出来就只登记按钮、不带权限码。
-    expect(gate(`<Auth :permi="codes"><el-button @click="handleAdd">新增</el-button></Auth>`)).toEqual([['新增', '']])
+    expect(gate(`<Auth :permi="codes"><UiButton @click="handleAdd">新增</UiButton></Auth>`)).toEqual([['新增', '']])
   })
 
   it('<Auth> 与 v-meta.permission 并存时以手写 permission 为准', () => {
@@ -993,22 +994,22 @@ describe('权限门：v-if / <Auth permi> 都要能把权限码采集进目录',
 
   it('<template v-if="$hasPermi(...)"> 把权限码下放给里面唯一的按钮', () => {
     expect(
-      gate(`<template v-if="$hasPermi(['GET:/g/**'])"><el-button @click="handleExport">导出</el-button></template>`),
+      gate(`<template v-if="$hasPermi(['GET:/g/**'])"><UiButton @click="handleExport">导出</UiButton></template>`),
     ).toEqual([['导出', 'GET:/g/**']])
   })
 
   it('包装组件用 v-if 而不是指令时，权限码同样下放', () => {
     expect(
       gate(`
-        <el-dropdown v-if="$hasPermi(['system:user:update-password'])">
-          <el-button link>更多</el-button>
-        </el-dropdown>`),
+        <UiDropdown v-if="$hasPermi(['system:user:update-password'])">
+          <UiButton link>更多</UiButton>
+        </UiDropdown>`),
     ).toEqual([['更多', 'system:user:update-password']])
   })
 
   it('同一个按钮既有 v-if 权限门又有 v-meta.permission：手写的赢，且不重复', () => {
     expect(
-      gate(`<el-button v-if="$hasPermi(['a:b:c'])" v-meta="{ name: '新增', permission: 'x:y:z' }" @click="handleAdd">新增</el-button>`),
+      gate(`<UiButton v-if="$hasPermi(['a:b:c'])" v-meta="{ name: '新增', permission: 'x:y:z' }" @click="handleAdd">新增</UiButton>`),
     ).toEqual([['新增', 'x:y:z']])
   })
 })

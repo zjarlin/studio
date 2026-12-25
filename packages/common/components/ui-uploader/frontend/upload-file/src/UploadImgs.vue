@@ -1,6 +1,6 @@
 <template>
   <div class="upload-box">
-    <el-upload
+    <UiUpload
       v-model:file-list="fileList"
       :accept="fileType.join(',')"
       :action="uploadUrl"
@@ -18,7 +18,7 @@
     >
       <div class="upload-empty">
         <slot name="empty">
-          <Plus />
+          <Icon name="ep:plus" />
           <!-- <span>请上传图片</span> -->
         </slot>
       </div>
@@ -26,34 +26,31 @@
         <img :src="file.url" class="upload-image" />
         <div class="upload-handle" @click.stop>
           <div class="handle-icon" @click="imagePreview(file.url!)">
-            <ZoomIn />
+            <Icon name="ep:zoom-in" />
             <span>查看</span>
           </div>
           <div v-if="!disabled" class="handle-icon" @click="handleRemove(file)">
-            <Delete />
+            <Icon name="ep:delete" />
             <span>删除</span>
           </div>
         </div>
       </template>
-    </el-upload>
+    </UiUpload>
     <div class="el-upload__tip leading-[15px] text-center">
       <slot name="tip"></slot>
     </div>
   </div>
 </template>
 <script lang="ts" setup>
-import type { UploadFile, UploadProps, UploadUserFile } from 'element-plus'
-import { ElMessage, ElNotification } from 'element-plus'
-import { Delete, Plus, ZoomIn } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiUpload, type UploadProps, type UploadUserFile, type UploadFile } from '@zjarlin/ui-overlay'
+import { useMessage, useNotification } from '@zjarlin/ui-ports/host/message'
 import { ref, watch } from 'vue'
 import { createImageViewer } from '@zjarlin/ui-data-view/image-viewer'
-
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { useUpload } from './useUpload'
 import type { UploadImageFileType, UploadImgsEmits } from './types'
-
 defineOptions({ name: 'UploadImgs' })
-
 // 查看图片
 const imagePreview = (imgUrl: string) => {
   createImageViewer({
@@ -61,7 +58,6 @@ const imagePreview = (imgUrl: string) => {
     urlList: [imgUrl]
   })
 }
-
 const props = defineProps({
   modelValue: propTypes.oneOfType<string | string[]>([String, Array<String>]).isRequired,
   drag: propTypes.bool.def(true), // 是否支持拖拽上传 ==> 非必传（默认为 true）
@@ -74,9 +70,7 @@ const props = defineProps({
   borderradius: propTypes.string.def('8px'), // 组件边框圆角 ==> 非必传（默认为 8px）
   directory: propTypes.string.def(undefined) // 上传目录 ==> 非必传（默认为 undefined）
 })
-
 const { uploadUrl, httpRequest } = useUpload(props.directory)
-
 const fileList = ref<UploadUserFile[]>([])
 const uploadNumber = ref<number>(0)
 const uploadList = ref<UploadUserFile[]>([])
@@ -88,13 +82,13 @@ const beforeUpload: UploadProps['beforeUpload'] = (rawFile) => {
   const imgSize = rawFile.size / 1024 / 1024 < props.fileSize
   const imgType = props.fileType
   if (!imgType.includes(rawFile.type as UploadImageFileType))
-    ElNotification({
+    useNotification().warning({
       title: '温馨提示',
       message: '上传图片不符合所需的格式！',
       type: 'warning'
     })
   if (!imgSize)
-    ElNotification({
+    useNotification().warning({
       title: '温馨提示',
       message: `上传图片大小不能超过 ${props.fileSize}M！`,
       type: 'warning'
@@ -102,10 +96,9 @@ const beforeUpload: UploadProps['beforeUpload'] = (rawFile) => {
   uploadNumber.value++
   return imgType.includes(rawFile.type as UploadImageFileType) && imgSize
 }
-
 const emit = defineEmits<UploadImgsEmits>()
 const uploadSuccess: UploadProps['onSuccess'] = (res: any): void => {
-  ElMessage.success('上传成功')
+  useMessage().success('上传成功')
   // 删除自身
   const body = res as { data: string }
   const index = fileList.value.findIndex(
@@ -120,7 +113,6 @@ const uploadSuccess: UploadProps['onSuccess'] = (res: any): void => {
     emitUpdateModelValue()
   }
 }
-
 // 监听模型绑定值变动
 watch(
   () => props.modelValue,
@@ -129,7 +121,6 @@ watch(
       fileList.value = [] // fix：处理掉缓存，表单重置后上传组件的内容并没有重置
       return
     }
-
     fileList.value = [] // 保障数据为空
     fileList.value.push(
       ...(val as string[]).map((url) => ({ name: url.substring(url.lastIndexOf('/') + 1), url }))
@@ -152,60 +143,52 @@ const handleRemove = (uploadFile: UploadFile) => {
     fileList.value.map((file) => file.url!)
   )
 }
-
 // 图片上传错误提示
 const uploadError = () => {
-  ElNotification({
+  useNotification().error({
     title: '温馨提示',
     message: '图片上传失败，请您重新上传！',
     type: 'error'
   })
 }
-
 // 文件数超出提示
 const handleExceed = () => {
-  ElNotification({
+  useNotification().warning({
     title: '温馨提示',
     message: `当前最多只能上传 ${props.limit} 张图片，请移除后上传！`,
     type: 'warning'
   })
 }
 </script>
-
 <style lang="scss" scoped>
 .is-error {
   .upload {
     :deep(.el-upload--picture-card),
     :deep(.el-upload-dragger) {
       border: 1px dashed var(--el-color-danger) !important;
-
       &:hover {
         border-color: var(--el-color-primary) !important;
       }
     }
   }
 }
-
 :deep(.disabled) {
   .el-upload--picture-card,
   .el-upload-dragger {
     cursor: not-allowed;
     background: var(--el-disabled-bg-color) !important;
     border: 1px dashed var(--el-border-color-darker);
-
     &:hover {
       border-color: var(--el-border-color-darker) !important;
     }
   }
 }
-
 .upload-box {
   .no-border {
     :deep(.el-upload--picture-card) {
       border: none !important;
     }
   }
-
   :deep(.upload) {
     .el-upload-dragger {
       display: flex;
@@ -217,17 +200,14 @@ const handleExceed = () => {
       overflow: hidden;
       border: 1px dashed var(--el-border-color-darker);
       border-radius: v-bind(borderradius);
-
       &:hover {
         border: 1px dashed var(--el-color-primary);
       }
     }
-
     .el-upload-dragger.is-dragover {
       background-color: var(--el-color-primary-light-9);
       border: 2px dashed var(--el-color-primary) !important;
     }
-
     .el-upload-list__item,
     .el-upload--picture-card {
       width: v-bind(width);
@@ -235,13 +215,11 @@ const handleExceed = () => {
       background-color: transparent;
       border-radius: v-bind(borderradius);
     }
-
     .upload-image {
       width: 100%;
       height: 100%;
       object-fit: contain;
     }
-
     .upload-handle {
       position: absolute;
       top: 0;
@@ -256,7 +234,6 @@ const handleExceed = () => {
       transition: var(--el-transition-duration-fast);
       align-items: center;
       justify-content: center;
-
       .handle-icon {
         display: flex;
         flex-direction: column;
@@ -264,18 +241,15 @@ const handleExceed = () => {
         justify-content: center;
         padding: 0 6%;
         color: aliceblue;
-
         .el-icon {
           margin-bottom: 15%;
           font-size: 140%;
         }
-
         span {
           font-size: 100%;
         }
       }
     }
-
     .el-upload-list__item {
       &:hover {
         .upload-handle {
@@ -283,7 +257,6 @@ const handleExceed = () => {
         }
       }
     }
-
     .upload-empty {
       display: flex;
       flex-direction: column;
@@ -291,13 +264,11 @@ const handleExceed = () => {
       font-size: 12px;
       line-height: 30px;
       color: var(--el-color-info);
-
       .el-icon {
         font-size: 28px;
         color: var(--el-text-color-secondary);
       }
     }
   }
-
 }
 </style>

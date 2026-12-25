@@ -12,7 +12,7 @@
         @confirm="(item, tables) => emit('confirm', item, tables)"
       />
     </div>
-    <el-button
+    <UiButton
       v-if="showGoBottom"
       class="ai-agent-messages__go-bottom"
       circle
@@ -21,11 +21,12 @@
       @click="scrollToBottom(true)"
     >
       ↓
-    </el-button>
+    </UiButton>
   </div>
 </template>
 
 <script setup lang="ts">
+import { UiButton } from '@zjarlin/ui-overlay'
 import { nextTick, ref, watch } from 'vue'
 import ChatMessageItem from './ChatMessageItem.vue'
 import type { ChatMessage } from './types'

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon } from '@zjarlin/ui-overlay'
 import { NavigationMenu, type NavigationItem, type NavigationMove } from '@zjarlin/navigation/menu'
 
 /**
@@ -17,7 +18,7 @@ const props = withDefaults(defineProps<{
   showLogo?: boolean
   uniqueOpened?: boolean
   navigationLabel: string
-  iconFor: (name?: string) => Component | undefined
+  iconFor: (name?: string) => string | undefined
   canDrag?: (item: NavigationItem) => boolean
   canDrop?: (move: NavigationMove) => boolean
 }>(), {
@@ -51,9 +52,9 @@ const emit = defineEmits<{
         @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"
       >
         <template #icon="{ item }">
-          <ElIcon :size="16">
-            <component :is="props.iconFor(item.icon)" />
-          </ElIcon>
+          <UiIcon :size="16">
+            <Icon :icon="props.iconFor(item.icon)" />
+          </UiIcon>
         </template>
       </NavigationMenu>
     </nav>

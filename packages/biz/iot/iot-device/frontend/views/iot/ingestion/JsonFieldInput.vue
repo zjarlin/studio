@@ -1,6 +1,6 @@
 <template>
   <div class="json-field">
-    <el-input
+    <UiInput
       v-model="draft"
       type="textarea"
       :rows="3"
@@ -12,6 +12,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { UiInput } from '@zjarlin/ui-overlay'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isRecord } from './schema'

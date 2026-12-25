@@ -16,14 +16,14 @@
       用户看到「还没有产品」会去建产品，建完还是空的，只会以为数据丢了。
     -->
   <div v-if="!service" class="assets-unavailable">
-    <el-empty description="「物联网产品与设备」未启用" :image-size="96">
+    <UiEmpty description="「物联网产品与设备」未启用" :image-size="96">
       <span class="assets-pane__hint text-muted text-[12px]">
         这个页面的取数与保存由该功能包提供，它当前没有装配。
       </span>
       <span class="assets-pane__hint text-muted text-[12px]"
         >请在右上角「插件市场」里装上它，再回到这一页。</span
       >
-    </el-empty>
+    </UiEmpty>
   </div>
   <div
     v-else
@@ -46,23 +46,24 @@
         <div class="assets-pane__head-actions flex items-center gap-[8px]">
           <!--
               工具按钮由别的功能包贡献（组件库属于「装配」包）：装上去就有，卸掉就消失，
-              本包不需要 import 它，也就不再被它绑死。渲染顺序已由贡献点的 `order` 排好。
+              本包不需要 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import 它，也就不再被它绑死。渲染顺序已由贡献点的 `order` 排好。
             -->
           <component
             :is="tool.component"
             v-for="tool in workspaceTools"
             :key="tool.id"
           />
-          <el-button
+          <UiButton
             type="primary"
             plain
             size="small"
             @click="openProduct('create')"
           >
-            <el-icon class="mr-5px">
-              <Plus /> </el-icon
+            <UiIcon class="mr-5px">
+              <Icon name="ep:plus" /> </UiIcon
             >新增产品
-          </el-button>
+          </UiButton>
         </div>
       </header>
       <div class="assets-pane__filters flex flex-nowrap gap-[8px] mb-[12px]">
@@ -73,7 +74,7 @@
           :options="productCategoryTree"
           aria-label="按产品分类筛选"
         />
-        <el-input
+        <UiInput
           v-model="productKeyword"
           class="min-w-0 flex-[1_1_100px]"
           clearable
@@ -83,15 +84,15 @@
           @clear="reloadProducts"
         />
         <!-- 分类是产品的筛选字段，不是独立菜单：维护入口与筛选器同一行，不进第二行。 -->
-        <el-button
+        <UiButton
           class="assets-pane__filter-link shrink-0 w-[24px] h-[24px] p-0 text-muted hover:text-primary"
           text
-          :icon="Setting"
+          :icon="'ep:setting'"
           aria-label="管理产品分类"
           @click="openCategory('product')"
         />
       </div>
-      <el-scrollbar
+      <UiScrollbar
         v-loading="productLoading"
         class="assets-pane__body flex-[1_1_auto] min-h-0"
       >
@@ -107,17 +108,17 @@
           {{ productMatchedTotal }} 个，请用搜索缩小范围
         </div>
         <!-- 与右栏一致：筛掉的和本来就没有是两件事，给的下一步也不同。 -->
-        <el-empty
+        <UiEmpty
           v-if="!productRows.length && productFiltered"
           description="没有符合筛选的产品"
           :image-size="72"
         >
-          <el-button size="small" @click="clearProductFilters"
-            >清空筛选条件</el-button
+          <UiButton size="small" @click="clearProductFilters"
+            >清空筛选条件</UiButton
           >
-        </el-empty>
+        </UiEmpty>
         <!-- 头部已有「新增产品」，空态不再放第二个按钮。 -->
-        <el-empty
+        <UiEmpty
           v-else-if="!productRows.length"
           description="还没有产品"
           :image-size="72"
@@ -125,8 +126,8 @@
           <span class="assets-pane__hint text-muted text-[12px]"
             >用右上角「新增产品」创建第一个</span
           >
-        </el-empty>
-        <el-tree
+        </UiEmpty>
+        <UiTree
           v-if="productRows.length"
           ref="productTreeRef"
           :data="productRows"
@@ -182,9 +183,9 @@
                   :aria-label="`编辑产品 ${data.name}`"
                   @click.stop="editProductNode(data)"
                 >
-                  <el-icon :size="14">
-                    <Edit />
-                  </el-icon>
+                  <UiIcon :size="14">
+                    <Icon name="ep:edit" />
+                  </UiIcon>
                 </button>
                 <button
                   type="button"
@@ -193,15 +194,15 @@
                   :aria-label="`删除产品 ${data.name}`"
                   @click.stop="removeProductNode(data)"
                 >
-                  <el-icon :size="14">
+                  <UiIcon :size="14">
                     <Delete />
-                  </el-icon>
+                  </UiIcon>
                 </button>
               </span>
             </span>
           </template>
-        </el-tree>
-      </el-scrollbar>
+        </UiTree>
+      </UiScrollbar>
     </section>
 
     <section
@@ -233,17 +234,17 @@
             >{{ deviceCountText }}</span
           >
         </div>
-        <el-button
+        <UiButton
           type="primary"
           plain
           size="small"
           :disabled="!productId"
           @click="createDeviceUnderProduct()"
         >
-          <el-icon class="mr-5px">
-            <Plus /> </el-icon
+          <UiIcon class="mr-5px">
+            <Icon name="ep:plus" /> </UiIcon
           >新增设备
-        </el-button>
+        </UiButton>
       </header>
       <div class="assets-pane__filters flex flex-nowrap gap-[8px] mb-[12px]">
         <!--
@@ -251,20 +252,20 @@
                   ONLINE / OFFLINE / HEARTBEAT_LOST / DATA_ABNORMAL，不是 common_status。
                   清空后省略参数，后端按原口径返回全部连接状态。
                 -->
-        <el-select
+        <UiSelect
           v-model="deviceConnectionStatus"
           class="assets-pane__status-filter flex-[0_0_116px] w-[116px]"
           clearable
           placeholder="全部状态"
           aria-label="按连接状态筛选"
         >
-          <el-option
+          <UiOption
             v-for="item in deviceConnectionOptions"
             :key="item.value"
             :label="item.label"
             :value="item.value"
           />
-        </el-select>
+        </UiSelect>
         <!-- 与产品栏同一个级联器：换的只是数据源与筛选归属，控件实现不复制。 -->
         <TreeCascader
           v-model="deviceCategoryId"
@@ -272,7 +273,7 @@
           :options="deviceCategoryTree"
           aria-label="按设备分类筛选"
         />
-        <el-input
+        <UiInput
           v-model="deviceKeyword"
           class="min-w-0 flex-[1_1_100px]"
           clearable
@@ -281,15 +282,15 @@
           @keyup.enter="reloadDevices"
           @clear="reloadDevices"
         />
-        <el-button
+        <UiButton
           class="assets-pane__filter-link shrink-0 w-[24px] h-[24px] p-0 text-muted hover:text-primary"
           text
-          :icon="Setting"
+          :icon="'ep:setting'"
           aria-label="管理设备分类"
           @click="openCategory('device')"
         />
       </div>
-      <el-empty
+      <UiEmpty
         v-if="!productId"
         class="assets-pane__blank flex-[1_1_auto] min-h-0"
         description="先在左侧选择一个产品"
@@ -298,23 +299,23 @@
         <span class="assets-pane__hint text-muted text-[12px]"
           >选中产品后，这里显示它名下的设备</span
         >
-      </el-empty>
+      </UiEmpty>
       <!-- 筛选命中 0 与「真的没有设备」是两件事：前者要给清空筛选，后者才是新增。 -->
-      <el-empty
+      <UiEmpty
         v-else-if="!deviceLoading && !deviceTotal && deviceFiltered"
         class="assets-pane__blank flex-[1_1_auto] min-h-0"
         description="没有符合条件的设备"
         :image-size="88"
       >
-        <el-button size="small" @click="clearDeviceFilters"
-          >清空筛选条件</el-button
+        <UiButton size="small" @click="clearDeviceFilters"
+          >清空筛选条件</UiButton
         >
-      </el-empty>
+      </UiEmpty>
       <!--
         这里不再放「新增第一台设备」：头部「新增设备」常驻，空态重复一次就是两个入口。
         空态只负责说明「为什么是空的」，动作交给唯一入口。
       -->
-      <el-empty
+      <UiEmpty
         v-else-if="!deviceLoading && !deviceTotal"
         class="assets-pane__blank flex-[1_1_auto] min-h-0"
         description="该产品下还没有设备"
@@ -323,7 +324,7 @@
         <span class="assets-pane__hint text-muted text-[12px]"
           >用右上角「新增设备」把它加到这个产品下</span
         >
-      </el-empty>
+      </UiEmpty>
       <!--
               批量操作只在当前页内成立：选中集合随「换产品 / 换筛选 / 翻页」清空，
               避免用户勾了第 1 页、翻到第 3 页后按一次删除却把看不见的行也删掉。
@@ -336,7 +337,7 @@
           class="assets-pane__bulk-count text-muted text-[12px] tabular-nums"
           >已选 {{ checkedDeviceIds.length }} 台</span
         >
-        <el-button
+        <UiButton
           size="small"
           type="danger"
           plain
@@ -344,13 +345,13 @@
           :loading="batchRemoving"
           @click="removeCheckedDevices"
         >
-          <el-icon class="mr-5px">
-            <Delete /> </el-icon
+          <UiIcon class="mr-5px">
+            <Delete /> </UiIcon
           >批量删除
-        </el-button>
+        </UiButton>
       </div>
       <!-- 首次进入时还没有行，但加载指示要在表格里出现，否则右栏是一片空白。 -->
-      <el-table
+      <UiTable
         v-if="deviceRows.length || deviceLoading"
         ref="deviceTableRef"
         v-loading="deviceLoading"
@@ -360,8 +361,8 @@
         row-key="id"
         @selection-change="onDeviceSelectionChange"
       >
-        <el-table-column type="selection" width="46" />
-        <el-table-column label="设备名称" min-width="170" show-overflow-tooltip>
+        <UiTableColumn type="selection" width="46" />
+        <UiTableColumn label="设备名称" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="device-name">{{ row.name }}</span>
             <small
@@ -370,14 +371,14 @@
               >{{ row.serialNumber }}</small
             >
           </template>
-        </el-table-column>
+        </UiTableColumn>
         <!--
                   列名只能是「最后上线」：数据源是 onlineTime（库注释：最后上线时间）。
                   activeTime 是设备激活时间、offlineTime 是最后离线时间，都不能顶替；
                   真正的「最后上报时刻」要读采集点位的最近采样，属于后端补字段，
                   本轮不拿别的列伪装。
                 -->
-        <el-table-column label="最后上线" min-width="150" show-overflow-tooltip>
+        <UiTableColumn label="最后上线" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">
             <span
               class="device-last-online text-muted tabular-nums text-[12px]"
@@ -386,28 +387,28 @@
               {{ formatDeviceTime(row.onlineTime) || "—" }}
             </span>
           </template>
-        </el-table-column>
-        <el-table-column label="启用状态" width="88" align="center">
+        </UiTableColumn>
+        <UiTableColumn label="启用状态" width="88" align="center">
           <template #default="{ row }">
-            <el-tag
+            <UiTag
               v-if="deviceStatusTag(row.status).text"
               size="small"
               :type="deviceStatusTag(row.status).type"
             >
               {{ deviceStatusTag(row.status).text }}
-            </el-tag>
+            </UiTag>
           </template>
-        </el-table-column>
-        <el-table-column label="采集启用" width="84" align="center">
+        </UiTableColumn>
+        <UiTableColumn label="采集启用" width="84" align="center">
           <template #default="{ row }">
-            <el-tag
+            <UiTag
               size="small"
               :type="overviewOf(row).enabled ? 'success' : 'info'"
             >
               {{ overviewOf(row).enabled ? "已启用" : "未启用" }}
-            </el-tag>
+            </UiTag>
           </template>
-        </el-table-column>
+        </UiTableColumn>
         <!--
                   连接状态与启用状态是两件事：前者来自 deviceStatus（运行时写入的
                   ONLINE / OFFLINE / HEARTBEAT_LOST / DATA_ABNORMAL 四态），后者来自
@@ -416,23 +417,23 @@
                   这里必须与筛选下拉同源：下拉筛 device_status，列也读 deviceStatus，
                   用 deviceConnectionStatusTag 渲染——两者都只认那四个大写枚举。
                 -->
-        <el-table-column label="连接状态" width="100" align="center">
+        <UiTableColumn label="连接状态" width="100" align="center">
           <template #default="{ row }">
-            <el-tag
+            <UiTag
               v-if="deviceConnectionStatusTag(row.deviceStatus).text"
               size="small"
               :type="deviceConnectionStatusTag(row.deviceStatus).type"
             >
               {{ deviceConnectionStatusTag(row.deviceStatus).text }}
-            </el-tag>
+            </UiTag>
           </template>
-        </el-table-column>
-        <el-table-column label="最近采样" min-width="150" show-overflow-tooltip>
+        </UiTableColumn>
+        <UiTableColumn label="最近采样" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{
             formatSampledAt(overviewOf(row).lastSampledAt)
           }}</template>
-        </el-table-column>
-        <el-table-column label="点位/异常" width="100" align="center">
+        </UiTableColumn>
+        <UiTableColumn label="点位/异常" width="100" align="center">
           <template #default="{ row }">
             {{ overviewOf(row).pointCount }} /
             <span
@@ -445,10 +446,10 @@
               {{ overviewOf(row).abnormalPointCount }}
             </span>
           </template>
-        </el-table-column>
-        <el-table-column label="告警" min-width="130" align="center">
+        </UiTableColumn>
+        <UiTableColumn label="告警" min-width="130" align="center">
           <template #default="{ row }">
-            <el-tag
+            <UiTag
               v-for="item in overviewOf(row).alarmLevels"
               :key="item.level"
               size="small"
@@ -456,30 +457,30 @@
               :type="alarmTag(item.level).type"
             >
               {{ alarmTag(item.level).text }} ×{{ item.count }}
-            </el-tag>
+            </UiTag>
             <span
               v-if="overviewOf(row).alarmLevels.length === 0"
               class="text-gray-400"
               >-</span
             >
           </template>
-        </el-table-column>
+        </UiTableColumn>
         <!--
           行内只常驻「编辑」「删除」这两个基础动作。
           物模型、连接、点位、试读都已经在「编辑」工作台里：行上再放一份就是重复入口，
           两个地方都能点，用户还要判断哪个才是正路。
         -->
-        <el-table-column label="操作" width="110" align="right">
+        <UiTableColumn label="操作" width="110" align="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="run('edit', row)"
-              >编辑</el-button
+            <UiButton link type="primary" @click="run('edit', row)"
+              >编辑</UiButton
             >
-            <el-button link type="danger" @click="run('delete', row)"
-              >删除</el-button
+            <UiButton link type="danger" @click="run('delete', row)"
+              >删除</UiButton
             >
           </template>
-        </el-table-column>
-      </el-table>
+        </UiTableColumn>
+      </UiTable>
       <!-- 空态下分页条没有信息量，只会让人以为还有下一页。 -->
       <Pagination
         v-if="deviceTotal > 0"
@@ -497,7 +498,7 @@
       产品分类 / 设备分类是筛选维度，不是独立菜单：维护入口只在筛选器旁边这一处。
       抽屉直接复用生成页组件，分类维护与生成页保持同一份实现。
     -->
-    <el-drawer
+    <UiDrawer
       v-model="category.visible"
       :title="category.title"
       size="340px"
@@ -514,27 +515,13 @@
           category.kind === 'product' ? productCategoryId : deviceCategoryId
         "
       />
-    </el-drawer>
+    </UiDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  watch,
-} from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
-import IotProductDetail from "./product/ProductDetail.vue";
-import CategoryManager from "./category/CategoryManager.vue";
-
-import IotDeviceDetail from "./device/DeviceDetail.vue";
-import TreeCascader from "@zjarlin/ui-form-kit/tree-cascader";
-import { Delete, Edit, Plus, Setting } from "@element-plus/icons-vue";
+import { UiEmpty, UiButton, UiIcon, UiInput, UiScrollbar, UiTree, UiSelect, UiOption, UiTable, UiTableColumn, UiTag, UiDrawer, UiMessage, UiMessageBox } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { useService } from "@zjarlin/cordis-ext/frontend/vue";
 import { useWorkspaceTools } from "@zjarlin/ui-compose/detail-workspace-panel/registry";
 import {
@@ -791,7 +778,7 @@ function clearDeviceSelection() {
 async function removeCheckedDevices() {
   if (!service.value || !checkedDeviceIds.value.length) return;
   const ids = [...checkedDeviceIds.value];
-  const confirmed = await ElMessageBox.confirm(
+  const confirmed = await UiMessageBox.confirm(
     `删除选中的 ${ids.length} 台设备？历史数据保留。`,
     "批量删除设备",
   ).then(
@@ -802,7 +789,7 @@ async function removeCheckedDevices() {
   batchRemoving.value = true;
   try {
     await service.value.deleteIotDeviceList(ids);
-    ElMessage.success(`已删除 ${ids.length} 台设备`);
+    UiMessage.success(`已删除 ${ids.length} 台设备`);
     await loadDevices();
     // 删除可能把当前页删空（例如最后一页整页删掉）。用后端返回的总数判断，
     // 不再拿「总数减本次数量」预估 —— 别的会话可能同时删了行，预估会停在空页。
@@ -1019,9 +1006,9 @@ async function handleDeviceSaved(savedId?: EntityId) {
         productId: product,
         expectedRevision: view.revision,
       });
-      ElMessage.success("设备已创建并归入该产品");
+      UiMessage.success("设备已创建并归入该产品");
     } catch (error: any) {
-      ElMessage.warning(
+      UiMessage.warning(
         `设备已创建，但归入产品失败：${error?.message ?? "请在装配页手动选择产品"}`,
       );
     }
@@ -1032,7 +1019,7 @@ async function handleDeviceSaved(savedId?: EntityId) {
 async function removeProduct(subject: { id: string; name: string }) {
   if (!service.value) return;
   // 取消确认不是失败：吞掉 MessageBox 的 reject，避免按钮直连时抛未处理异常。
-  const confirmed = await ElMessageBox.confirm(
+  const confirmed = await UiMessageBox.confirm(
     `删除产品“${subject.name}”？其下的设备会保留。`,
     "删除产品",
   ).then(
@@ -1041,13 +1028,13 @@ async function removeProduct(subject: { id: string; name: string }) {
   );
   if (!confirmed) return;
   await service.value.deleteIotProduct(subject.id);
-  ElMessage.success("产品已删除");
+  UiMessage.success("产品已删除");
   await loadProducts();
 }
 
 async function removeDevice(row: Record<string, any>) {
   if (!service.value) return;
-  const confirmed = await ElMessageBox.confirm(
+  const confirmed = await UiMessageBox.confirm(
     `删除设备“${row.name}”？历史数据保留。`,
     "删除设备",
   ).then(
@@ -1056,7 +1043,7 @@ async function removeDevice(row: Record<string, any>) {
   );
   if (!confirmed) return;
   await service.value.deleteIotDevice(row.id);
-  ElMessage.success("设备已删除");
+  UiMessage.success("设备已删除");
   await loadDevices();
 }
 
@@ -1113,7 +1100,7 @@ watch(service, (next) => {
 </script>
 
 <style scoped>
-/* composition-allow: ElTree 没有「节点内容行高」的 prop；产品行要放名称 + 副行 + 两个动作，
+/* composition-allow: UiTree 没有「节点内容行高」的 prop；产品行要放名称 + 副行 + 两个动作，
    只能从树节点内容选择器覆盖。原子类够不到 Element Plus 的内部节点。 */
 :deep(.el-tree-node__content) {
   height: auto;

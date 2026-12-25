@@ -7,48 +7,48 @@
     <div class="heading">
       <strong>{{ t('iotSetup.effectiveModel') }}</strong>
       <span class="spacer" />
-      <el-button size="small" :icon="Refresh" :loading="loading" @click="load">
+      <UiButton size="small" :icon="'ep:refresh'" :loading="loading" @click="load">
         {{ t('iotSetup.effectiveModelReload') }}
-      </el-button>
-      <el-button
+      </UiButton>
+      <UiButton
         size="small"
         type="primary"
         plain
-        :icon="View"
+        :icon="'ep:view'"
         :disabled="!document"
         @click="preview = true"
       >
         {{ t('iotSetup.effectiveModelPreview') }}
-      </el-button>
-      <el-button size="small" :icon="Download" :disabled="!document" @click="download">
+      </UiButton>
+      <UiButton size="small" :icon="'ep:download'" :disabled="!document" @click="download">
         {{ t('iotSetup.effectiveModelExport') }}
-      </el-button>
+      </UiButton>
     </div>
-    <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
+    <UiAlert v-if="error" :title="error" type="error" :closable="false" show-icon />
     <div class="summary">
-      <el-tag size="small" type="info" effect="light" round>{{
+      <UiTag size="small" type="info" effect="light" round>{{
         t('iotSetup.effectiveProperties', { count: counts.properties })
-      }}</el-tag>
-      <el-tag size="small" type="info" effect="light" round>{{
+      }}</UiTag>
+      <UiTag size="small" type="info" effect="light" round>{{
         t('iotSetup.effectiveActions', { count: counts.actions })
-      }}</el-tag>
-      <el-tag size="small" type="info" effect="light" round>{{
+      }}</UiTag>
+      <UiTag size="small" type="info" effect="light" round>{{
         t('iotSetup.effectiveEvents', { count: counts.events })
-      }}</el-tag>
+      }}</UiTag>
       <span class="note">{{ t('iotSetup.effectiveModelHint') }}</span>
     </div>
-    <el-dialog
+    <UiDialog
       v-model="preview"
       :title="t('iotSetup.effectiveModel')"
       width="min(880px, 96vw)"
       append-to-body
     >
       <pre class="document">{{ document }}</pre>
-    </el-dialog>
+    </UiDialog>
   </section>
 </template>
 <script setup lang="ts">
-import { Download, Refresh, View } from '@element-plus/icons-vue'
+import { UiButton, UiAlert, UiTag, UiDialog } from '@zjarlin/ui-overlay'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyContext } from '../shared/useAssembly'

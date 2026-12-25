@@ -1,68 +1,64 @@
 <template>
     <!-- 搜索工作栏 -->
     <ContentWrap>
-        <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px" label-width="68px">
-            <el-form-item label="视图名称" prop="name">
-                <el-input v-model="queryParams.name" class="!w-240px" clearable placeholder="请输入视图名称"
+        <UiForm ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px" label-width="68px">
+            <UiFormItem label="视图名称" prop="name">
+                <UiInput v-model="queryParams.name" class="!w-240px" clearable placeholder="请输入视图名称"
                     @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item>
-                <el-button @click="handleQuery">
+            </UiFormItem>
+            <UiFormItem>
+                <UiButton @click="handleQuery">
                     <Icon class="mr-5px" icon="ep:search" />
                     搜索
-                </el-button>
-                <el-button @click="resetQuery">
+                </UiButton>
+                <UiButton @click="resetQuery">
                     <Icon class="mr-5px" icon="ep:refresh" />
                     重置
-                </el-button>
-                <el-button v-if="$hasPermi(['system:menu:create'])" plain type="primary" @click="openForm('create')">
+                </UiButton>
+                <UiButton v-if="$hasPermi(['system:menu:create'])" plain type="primary" @click="openForm('create')">
                     <Icon class="mr-5px" icon="ep:plus" />
                     新增
-                </el-button>
-                <el-button plain type="danger" @click="toggleExpandAll">
+                </UiButton>
+                <UiButton plain type="danger" @click="toggleExpandAll">
                     <Icon class="mr-5px" icon="ep:sort" />
                     展开/折叠
-                </el-button>
-                <el-button plain @click="refreshMenu">
+                </UiButton>
+                <UiButton plain @click="refreshMenu">
                     <Icon class="mr-5px" icon="ep:refresh" />
                     刷新视图缓存
-                </el-button>
-            </el-form-item>
-        </el-form>
+                </UiButton>
+            </UiFormItem>
+        </UiForm>
     </ContentWrap>
-
     <!-- 列表 -->
     <ContentWrap>
-        <el-auto-resizer>
+        <UiAutoResizer>
             <template #default="{ width }">
-                <el-table-v2 v-model:expanded-row-keys="expandedRowKeys" :columns="columns" :data="list"
+                <UiTableV2 v-model:expanded-row-keys="expandedRowKeys" :columns="columns" :data="list"
                     :expand-column-key="columns[0].key" :height="1000" :width="width" fixed row-key="id" />
             </template>
-        </el-auto-resizer>
+        </UiAutoResizer>
     </ContentWrap>
-
     <!-- 表单弹窗：添加/修改 -->
     <MenuForm ref="formRef" @success="getList" />
 </template>
 <script lang="tsx" setup>
-
-
+import { UiForm, UiFormItem, UiInput, UiButton, UiTag, UiSwitch, UiAutoResizer, UiTableV2 } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
+import { UiTag, UiSwitch, UiButton } from '@zjarlin/ui-overlay'
+import { UiButton } from '@zjarlin/ui-overlay'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MenuService } from '@zjarlin/system-user-ui/shared'
 import { listToTree } from '@zjarlin/tree-kit/shared'
 import { Icon } from '@zjarlin/ui-icon/icon'
 import { CACHE_KEY, checkPermi, useCache } from '@zjarlin/ui-ports/host'
 import type { MenuVO } from '@zjarlin/system-user-ui/shared'
-import { ElButton, ElSwitch, ElTag, TableV2FixedDir } from 'element-plus'
 import type { VNode } from 'vue'
 import MenuForm from './MenuForm.vue'
 import { menuVisibleOf, menuVisiblePatch } from './menu-visible.mjs'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const menuService = useService(MenuService)
-
 defineOptions({ name: 'SystemMenu' })
-
-
 // 虚拟列表表格
 const columns = [
     {
@@ -123,19 +119,19 @@ const columns = [
             const shown = menuVisibleOf(rowData)
             if (!checkPermi(['system:menu:update'])) {
                 return shown ? (
-                    <ElTag size="small" type="success">
+                    <UiTag size="small" type="success">
                         显示
-                    </ElTag>
+                    </UiTag>
                 ) : (
-                    <ElTag size="small" type="info">
+                    <UiTag size="small" type="info">
                         隐藏
-                    </ElTag>
+                    </UiTag>
                 )
             }
             // 有权限的人直接在这里切 —— 这条写的是 `visible`，与导航读的是同一列。
             // 旧界面把开关挂在 `status` 上，于是「打开了却不出现」（2083 地区管理的原症状）。
             return (
-                <ElSwitch
+                <UiSwitch
                     model-value={shown}
                     loading={menuVisibleUpdating[rowData.id]}
                     class="ml-4px"
@@ -153,32 +149,31 @@ const columns = [
         cellRenderer: ({ rowData }) => {
             // 定义按钮列表
             const buttons: VNode[] = []
-
             // 检查权限并添加按钮
             if (checkPermi(['system:menu:update'])) {
                 buttons.push(
-                    <ElButton key="edit" link type="primary" onClick={() => openForm('update', rowData.id)}>
+                    <UiButton key="edit" link type="primary" onClick={() => openForm('update', rowData.id)}>
                         修改
-                    </ElButton>
+                    </UiButton>
                 )
             }
             if (checkPermi(['system:menu:create'])) {
                 buttons.push(
-                    <ElButton
+                    <UiButton
                         key="create"
                         link
                         type="primary"
                         onClick={() => openForm('create', undefined, rowData.id)}
                     >
                         新增
-                    </ElButton>
+                    </UiButton>
                 )
             }
             if (checkPermi(['system:menu:delete'])) {
                 buttons.push(
-                    <ElButton key="delete" link type="danger" onClick={() => handleDelete(rowData.id)}>
+                    <UiButton key="delete" link type="danger" onClick={() => handleDelete(rowData.id)}>
                         删除
-                    </ElButton>
+                    </UiButton>
                 )
             }
             // 如果没有权限，返回 null
@@ -190,11 +185,9 @@ const columns = [
         }
     }
 ]
-
 const { wsCache } = useCache()
 const { t } = useI18n() // 国际化
 const message = useMessage() // 消息弹窗
-
 const loading = ref(true) // 列表的加载中
 const list = ref<any[]>([]) // 列表的数据
 const queryParams = reactive({
@@ -203,10 +196,8 @@ const queryParams = reactive({
 const queryFormRef = ref() // 搜索的表单
 const isExpandAll = ref(false) // 是否展开，默认全部折叠
 const refreshTable = ref(true) // 重新渲染表格状态
-
 // 添加展开行控制
 const expandedRowKeys = ref<Array<number | string>>([])
-
 /** 查询列表 */
 const getList = async () => {
     loading.value = true
@@ -217,25 +208,21 @@ const getList = async () => {
         loading.value = false
     }
 }
-
 /** 搜索按钮操作 */
 const handleQuery = () => {
     getList()
 }
-
 /** 重置按钮操作 */
 const resetQuery = () => {
     queryFormRef.value.resetFields()
     handleQuery()
 }
-
 /** 添加/修改操作 */
 const formRef = ref()
 // 编号一律按字符串透传（`system_menu.id` 是 `BIGINT`，19 位编号过 `Number` 会丢位）。
 const openForm = (type: string, id?: number | string, parentId?: number | string) => {
     formRef.value.open(type, id, parentId)
 }
-
 /** 展开/折叠操作 */
 const toggleExpandAll = () => {
     if (!isExpandAll.value) {
@@ -247,7 +234,6 @@ const toggleExpandAll = () => {
     }
     isExpandAll.value = !isExpandAll.value
 }
-
 /** 刷新视图缓存按钮操作 */
 const refreshMenu = async () => {
     try {
@@ -259,7 +245,6 @@ const refreshMenu = async () => {
         location.reload()
     } catch { }
 }
-
 /** 删除按钮操作 */
 const handleDelete = async (id: number | string) => {
     try {
@@ -272,7 +257,6 @@ const handleDelete = async (id: number | string) => {
         await getList()
     } catch { }
 }
-
 /**
  * 切换「导航栏显示」（`visible`）。
  *
@@ -301,7 +285,6 @@ const handleVisibleChanged = async (row: MenuVO, value: unknown) => {
         menuVisibleUpdating.value[row.id] = false
     }
 }
-
 /** 初始化 **/
 onMounted(() => {
     getList()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Icon } from '@zjarlin/ui-icon/icon'
+import Icon from '@zjarlin/ui-icon/Icon.vue'
 import { clampToViewport } from './position.mjs'
 import type { ContextMenuItem } from './types'
 

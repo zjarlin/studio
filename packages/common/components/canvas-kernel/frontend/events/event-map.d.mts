@@ -9,6 +9,7 @@ export type CanvasEventType =
   | 'ENTER'
   | 'LEAVE'
   | 'TIMER'
+  | 'COMPONENT_EVENT'
 
 export const CANVAS_EVENT_TYPES: CanvasEventType[]
 export const NATIVE_EVENT_TYPES: string[]

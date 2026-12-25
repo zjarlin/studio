@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { Upload } from '@element-plus/icons-vue'
+import { UiButton } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { service } from '../../kernel/registry'
 import AppMark from '../../AppMark.vue'
 import type { Settings } from './index'
 import { DEFAULT_LOGO } from './brand'
 import { LogoFileError, logoFileAccept, readLogoFile } from './logoFile'
+import { ref } from 'vue'
 
 const settings = service<Settings>('std:settings')
 const fileInput = ref<HTMLInputElement>()
@@ -50,10 +51,10 @@ const resetLogo = () => {
           hidden
           @change="selectLogo"
         />
-        <ElButton :icon="Upload" :loading="loading" @click="fileInput?.click()">
+        <UiButton :icon="'ep:upload'" :loading="loading" @click="fileInput?.click()">
           {{ loading ? '读取中…' : '选择本机图片' }}
-        </ElButton>
-        <ElButton text :disabled="loading" @click="resetLogo">恢复默认图标</ElButton>
+        </UiButton>
+        <UiButton text :disabled="loading" @click="resetLogo">恢复默认图标</UiButton>
       </div>
     </div>
     <p class="logo-picker-hint">支持 SVG、PNG、JPEG、WebP、ICO，大小不超过 1 MB。</p>

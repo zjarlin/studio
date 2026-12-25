@@ -1,6 +1,6 @@
 // 表单 schema 类型住在 `@zjarlin/ui-foundation/types/schema`（原 ui-kit `frontend/types/schema.ts`，已迁走）。
 import type { FormSchema } from '@zjarlin/ui-foundation/types/schema'
-import { ElRadio, ElRadioButton } from 'element-plus'
+import { UiRadio, UiRadioButton } from '@zjarlin/ui-overlay'
 import { defineComponent } from 'vue'
 
 export const useRenderRadio = () => {
@@ -8,7 +8,7 @@ export const useRenderRadio = () => {
     // 如果有别名，就取别名
     const labelAlias = item?.componentProps?.optionsAlias?.labelField
     const valueAlias = item?.componentProps?.optionsAlias?.valueField
-    const Com = (item.component === 'Radio' ? ElRadio : ElRadioButton) as ReturnType<
+    const Com = (item.component === 'Radio' ? UiRadio : UiRadioButton) as ReturnType<
       typeof defineComponent
     >
     return item?.componentProps?.options?.map((option) => {

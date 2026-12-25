@@ -13,7 +13,7 @@
 <template>
   <section ref="rootRef" class="protocol-select" :aria-label="label">
     <!--
-      宽度必须落在外层 `div` 上：`ElCascader` 的根节点不吃父组件的 scoped 属性
+      宽度必须落在外层 `div` 上：`UiCascader` 的根节点不吃父组件的 scoped 属性
       （它不继承 attrs），`.picker[data-v-…]` 永远匹配不到，结果是整行 1100px 宽 ——
       一个下拉占满弹窗，看起来像表单坏了。
 
@@ -22,7 +22,7 @@
       编出来的节点会让人以为这条连接用的是当前目录里的某一个，保存时又对不上。
     -->
     <div class="picker">
-      <el-input
+      <UiInput
         v-if="unavailable"
         :model-value="modelValue"
         readonly
@@ -30,8 +30,8 @@
         :aria-label="label"
       >
         <template #append>{{ t('iotSetup.protocolUnavailable') }}</template>
-      </el-input>
-      <el-cascader
+      </UiInput>
+      <UiCascader
         v-else
         ref="cascaderRef"
         :model-value="modelValue"
@@ -53,9 +53,8 @@
   </section>
 </template>
 <script setup lang="ts">
+import { UiInput, UiCascader } from '@zjarlin/ui-overlay'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { ElCascader } from 'element-plus'
-import type { CascaderOption, CascaderProps } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import type { DriverDescriptor } from '../shared/types'
 import {
@@ -78,13 +77,13 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const { t } = useI18n()
 
-/** 无障碍名落在外层 `section` 上（`ElCascader` 不透传 `aria-label`）。 */
+/** 无障碍名落在外层 `section` 上（`UiCascader` 不透传 `aria-label`）。 */
 const label = computed(() => t('iotSetup.protocol'))
 const rootRef = ref<HTMLElement>()
 const cascaderRef = ref<{ togglePopperVisible?: (visible?: boolean) => void }>()
 
 /**
- * 无障碍名字只能落在真正可聚焦的 `input` 上：`ElCascader` 不透传 `aria-label`，
+ * 无障碍名字只能落在真正可聚焦的 `input` 上：`UiCascader` 不透传 `aria-label`，
  * 只挂在外层 `section` 上读屏会读到「组」而输入框仍然无名。与 ui-kit 的
  * `TreeCascader` 同一处置：渲染后把名字写进内部输入框，标签变化也跟着改。
  */
@@ -228,7 +227,7 @@ function filterMethod(node: { data: unknown }, keyword: string): boolean {
 /**
  * 打开面板时把输入框里已有的路径选中。
  *
- * `ElCascader` 单选模式下 `filterable` 的输入框同时充当回显：已有值时点开面板，
+ * `UiCascader` 单选模式下 `filterable` 的输入框同时充当回显：已有值时点开面板，
  * 光标落在「Modbus / TCP」末尾，直接键入搜 `rtu` 会拼成「Modbus / TCPrtu」，
  * 候选一条都没有 —— 用户看到的是「搜索坏了」，其实是没清空。全选之后键入即替换，
  * 与地址栏的行为一致；不选值时什么都不做。
@@ -261,7 +260,7 @@ function onChange(value: unknown) {
   width: min(100%, 420px);
 }
 /*
- * `ElCascader` 自己带 `display: inline-block`，不写这条时外层 div 是 420px、控件仍是
+ * `UiCascader` 自己带 `display: inline-block`，不写这条时外层 div 是 420px、控件仍是
  * 200px 的默认宽 —— 看着像没生效，其实只是没传到控件上。
  */
 .picker :deep(.el-cascader) {

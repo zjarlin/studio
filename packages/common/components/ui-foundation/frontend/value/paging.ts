@@ -1,9 +1,10 @@
+import { UiPagination } from '@zjarlin/ui-overlay'
 /**
  * 分页总数收敛。
  *
  * 后端 `PageResult.total` 在 Kotlin 侧是 `Long` 且序列化成**字符串**（雪花 ID / 大表计数
  * 越过 `Number.MAX_SAFE_INTEGER` 后仍要精确），所以前端拿到的 `total` 可能同时是
- * `number`、`'9223372036854775807'` 或 `undefined`。Element Plus 的 `ElPagination`
+ * `number`、`'9223372036854775807'` 或 `undefined`。Element Plus 的 `UiPagination`
  * 用 `typeof v !== 'number'` 判「这个 prop 没传」：字符串 `total` 会让它走
  * `assertValidUsage` 的失败分支，`console.warn` 一句「使用了一些已被废弃的用法」并
  * 直接 `return null` —— 症状是**分页条整块消失**，而不是显示错误的页数。

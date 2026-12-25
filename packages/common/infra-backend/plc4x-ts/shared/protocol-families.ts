@@ -122,6 +122,15 @@ export const PLC_PROTOCOL_FAMILIES: readonly PlcProtocolFamily[] = [
     variants: [{ protocol: "fanuc", series: "CNC status · TCP" }],
   },
   {
+    id: "can",
+    label: "CAN 总线",
+    variants: [
+      { protocol: "can-tcp", series: "原始帧 · TCP" },
+      { protocol: "can-udp", series: "原始帧 · UDP" },
+      { protocol: "can", series: "原始帧 · 串口" },
+    ],
+  },
+  {
     id: "dlt645",
     label: "DL/T 645 电能表",
     // 表计协议与 PLC 的区别只在「一总线多表」：表号在点位地址里，连接对应一条物理总线。

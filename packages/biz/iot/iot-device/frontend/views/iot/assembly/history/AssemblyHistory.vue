@@ -6,26 +6,26 @@
                 <span>{{ t('iotAssembly.historyWindow') }}</span>
             </div>
             <div class="history-actions">
-                <el-select v-model="propertyKey" clearable :aria-label="t('iotAssembly.historyProperty')"
+                <UiSelect v-model="propertyKey" clearable :aria-label="t('iotAssembly.historyProperty')"
                     :placeholder="t('iotAssembly.historyAllProperties')" class="property-select">
-                    <el-option v-for="key in propertyOptions" :key="key" :label="key" :value="key" />
-                </el-select>
-                <el-select v-model="preset" :aria-label="t('iotAssembly.historyRange')" class="range-select"
+                    <UiOption v-for="key in propertyOptions" :key="key" :label="key" :value="key" />
+                </UiSelect>
+                <UiSelect v-model="preset" :aria-label="t('iotAssembly.historyRange')" class="range-select"
                     @change="onPresetChange">
-                    <el-option v-for="item in presetOptions" :key="item.value" :label="item.label"
+                    <UiOption v-for="item in presetOptions" :key="item.value" :label="item.label"
                         :value="item.value" />
-                    <el-option :label="t('iotAssembly.historyCustomRange')" value="custom" />
-                </el-select>
-                <el-date-picker v-if="preset === 'custom'" v-model="custom" type="datetimerange"
+                    <UiOption :label="t('iotAssembly.historyCustomRange')" value="custom" />
+                </UiSelect>
+                <UiDatePicker v-if="preset === 'custom'" v-model="custom" type="datetimerange"
                     :start-placeholder="t('iotAssembly.historyRange')" :end-placeholder="t('iotAssembly.historyRange')"
                     value-format="x" class="range-picker" />
-                <el-button :loading="loading" @click="refresh">{{ t('iotAssembly.reload') }}</el-button>
+                <UiButton :loading="loading" @click="refresh">{{ t('iotAssembly.reload') }}</UiButton>
             </div>
         </div>
         <span v-if="preset === 'custom'" class="range-hint">{{ t('iotAssembly.historyCustomHint') }}</span>
-        <el-alert v-if="rangeError" :title="t('iotAssembly.historyRangeInvalid')" :description="rangeError"
+        <UiAlert v-if="rangeError" :title="t('iotAssembly.historyRangeInvalid')" :description="rangeError"
             type="warning" :closable="false" show-icon />
-        <el-alert v-if="error" :title="t('iotAssembly.historyFailed')" :description="error" type="error"
+        <UiAlert v-if="error" :title="t('iotAssembly.historyFailed')" :description="error" type="error"
             :closable="false" show-icon />
         <AssemblySamples v-loading="loading" :context="context" :rows="rows"
             :first-row="(page.pageNo - 1) * page.pageSize + 1" :empty-text="t('iotAssembly.historyEmpty')" />
@@ -34,6 +34,7 @@
 </template>
 
 <script setup lang="ts">
+import { UiSelect, UiOption, UiDatePicker, UiButton, UiAlert } from '@zjarlin/ui-overlay'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AssemblySamples from '../observations/AssemblySamples.vue'

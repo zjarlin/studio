@@ -62,6 +62,8 @@
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/platform-logger": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
     "vue": "catalog:peer"
   },

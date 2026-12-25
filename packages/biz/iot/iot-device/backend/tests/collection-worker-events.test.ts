@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import type {
+  ClientRuntime,
   DeviceClientRuntime,
   DeviceEvent,
   DeviceEventSubscription,
@@ -12,7 +13,6 @@ import {
 import type { AssemblyView, ConnectionConfiguration, EventBinding, ModelDocument, PropertyConfiguration } from '../../shared/assembly.ts'
 import { CollectionWorker } from '../runtime/collection-worker.ts'
 import type { AssemblyViewService } from '../service/assembly-view-service.ts'
-import type { PlcRuntime } from '../runtime/plc-runtime.ts'
 import type {
   ActiveAssembly,
   AppendObservedEventResult,
@@ -227,7 +227,7 @@ function harness(options: {
   /** 接管 worker 的睡眠计时，用可控时钟验证退避；只等待而不真正阻塞。 */
   readonly delay?: (millis: number, signal: AbortSignal) => Promise<void>
   /** 记录协议会话关闭来源与连接编号，验证自行结束的任务没有泄漏连接。 */
-  readonly onClose?: (runtime: 'device' | 'plc', connectionId: string) => void
+  readonly onClose?: (runtime: 'device', connectionId: string) => void
   /** 建订阅时直接抛错；用于区分永久配置错误与瞬时重试。 */
   readonly subscribeError?: Error
 }): Harness & { readonly readCalls: { count: number }; readonly subscribeAttempts: () => number } {
@@ -296,17 +296,14 @@ function harness(options: {
       return target
     },
   } as unknown as AssemblyViewService
-  const closeAndMaybeFail = async (runtime: 'device' | 'plc', connectionId: string): Promise<void> => {
-    closeAttempts.push(`${runtime}:${connectionId}`)
-    options.onClose?.(runtime, connectionId)
+  const closeAndMaybeFail = async (connectionId: string): Promise<void> => {
+    closeAttempts.push(`device:${connectionId}`)
+    options.onClose?.('device', connectionId)
     if (closeFailuresRemaining > 0) {
       closeFailuresRemaining -= 1
-      throw new Error(`${runtime} close failed`)
+      throw new Error(`device close failed`)
     }
   }
-  const plc = {
-    close: async (connectionId: string) => { await closeAndMaybeFail('plc', connectionId) },
-  } as unknown as PlcRuntime
   const devices = {
     supports: (connection: ConnectionConfiguration) => connection.driverId === 'opcua',
     supportsEvents: () => options.supportsEvents ?? true,
@@ -345,9 +342,10 @@ function harness(options: {
         closed,
       }
     },
-    close: async (connectionId: string) => { await closeAndMaybeFail('device', connectionId) },
+    close: async (connectionId: string) => { await closeAndMaybeFail(connectionId) },
   } as unknown as DeviceClientRuntime
-  const worker = new CollectionWorker(views, store, plc, devices, {
+  const runtime = { devices } as unknown as ClientRuntime
+  const worker = new CollectionWorker(views, store, runtime, {
     tickIntervalMs: 0,
     maxRetries: 1,
     ...(options.eventQueueLimit === undefined ? {} : { eventQueueLimit: options.eventQueueLimit }),
@@ -415,7 +413,6 @@ describe('CollectionWorker 事件订阅', () => {
         return target
       },
     } as unknown as AssemblyViewService
-    const plc = { close: async () => undefined } as unknown as PlcRuntime
     const eventCalls: EventCall[] = []
     const devices = {
       supports: () => true,
@@ -438,7 +435,8 @@ describe('CollectionWorker 事件订阅', () => {
       },
       close: async () => undefined,
     } as unknown as DeviceClientRuntime
-    const worker = new CollectionWorker(views, store, plc, devices, { tickIntervalMs: 0 })
+    const runtime = { devices } as unknown as ClientRuntime
+    const worker = new CollectionWorker(views, store, runtime, { tickIntervalMs: 0 })
     await worker.tick()
     const originalWarn = console.warn
     console.warn = () => undefined
@@ -995,7 +993,7 @@ describe('CollectionWorker 事件订阅', () => {
       // 让落库异常走完 collect → finally → 退休集合的现实路径。
       await Bun.sleep(50)
       await worker.dispose()
-      expect(closed).toEqual(['device:c-opcua', 'plc:c-opcua'])
+      expect(closed).toEqual(['device:c-opcua'])
     } finally {
       await worker.dispose()
     }
@@ -1007,12 +1005,9 @@ describe('CollectionWorker 事件订阅', () => {
     await waitFor(() => readCalls.count === 1, '轮询读取进入协议')
 
     await worker.dispose()
-    expect(closeAttempts).toEqual(['device:c-opcua', 'plc:c-opcua'])
+    expect(closeAttempts).toEqual(['device:c-opcua'])
     await worker.dispose()
-    expect(closeAttempts).toEqual([
-      'device:c-opcua', 'plc:c-opcua',
-      'device:c-opcua', 'plc:c-opcua',
-    ])
+    expect(closeAttempts).toEqual(['device:c-opcua', 'device:c-opcua'])
   })
 
   test('协议读取永不落定时 dispose 仍有界返回，迟到结果不再落库', async () => {

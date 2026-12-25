@@ -5,8 +5,8 @@ export type { LoginCardCredentials, LoginCardLabels }
 </script>
 
 <script setup lang="ts">
-import { Lock, OfficeBuilding, User } from '@element-plus/icons-vue'
-import { ElAlert, ElButton, ElForm, ElFormItem, ElInput } from 'element-plus'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiAlert, UiButton, UiForm, UiFormItem, UiInput } from '@zjarlin/ui-overlay'
 import { computed, ref } from 'vue'
 
 const props = withDefaults(defineProps<{
@@ -88,41 +88,41 @@ defineExpose({ clearPassword: () => { password.value = '' } })
 <template>
     <section :class="['login-card', { 'login-card-embedded': embedded }]">
         <slot name="header" />
-        <ElForm
+        <UiForm
             class="login-form"
             :size="embedded ? 'default' : 'large'"
             label-position="top"
             @submit.prevent="submit"
         >
-            <ElFormItem :label="text.user">
-                <ElInput
+            <UiFormItem :label="text.user">
+                <UiInput
                     v-model="user"
-                    :prefix-icon="User"
+                    :prefix-icon="'ep:user'"
                     :placeholder="text.userPlaceholder"
                     autocomplete="username"
                 />
-            </ElFormItem>
-            <ElFormItem v-if="showTenant" :label="text.tenant">
-                <ElInput
+            </UiFormItem>
+            <UiFormItem v-if="showTenant" :label="text.tenant">
+                <UiInput
                     v-model="tenant"
-                    :prefix-icon="OfficeBuilding"
+                    :prefix-icon="'ep:office-building'"
                     :placeholder="text.tenantPlaceholder"
                     autocomplete="organization"
                 />
-            </ElFormItem>
-            <ElFormItem :label="text.password">
-                <ElInput
+            </UiFormItem>
+            <UiFormItem :label="text.password">
+                <UiInput
                     v-model="password"
                     :aria-label="user === 'admin' ? text.adminPasswordPlaceholder : text.password"
                     type="password"
                     show-password
-                    :prefix-icon="Lock"
+                    :prefix-icon="'ep:lock'"
                     :placeholder="user === 'admin' ? text.adminPasswordPlaceholder : text.passwordPlaceholder"
                     autocomplete="current-password"
                 />
-            </ElFormItem>
-            <ElAlert v-if="error" :title="error" type="error" :closable="false" class="login-error" />
-            <ElButton
+            </UiFormItem>
+            <UiAlert v-if="error" :title="error" type="error" :closable="false" class="login-error" />
+            <UiButton
                 native-type="submit"
                 class="w-full"
                 type="primary"
@@ -130,8 +130,8 @@ defineExpose({ clearPassword: () => { password.value = '' } })
                 :loading="busy"
             >
                 {{ text.submit }}
-            </ElButton>
-        </ElForm>
+            </UiButton>
+        </UiForm>
         <footer class="login-footer">
             <button type="button" class="login-switch" @click="showTenant = !showTenant">
                 {{ showTenant ? text.defaultTenant : text.multiTenant }}

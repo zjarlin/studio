@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { UiIcon, UiAlert, UiButton, UiSkeleton } from '@zjarlin/ui-overlay'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDown } from '@element-plus/icons-vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { menuModeForViewport } from './menuMode'
 import { isHeaderOverlay, isHeaderVisible } from './headerVisibility'
 import ShellColumnsSidebar from './ShellColumnsSidebar.vue'
@@ -380,7 +381,7 @@ watch(() => settings.autoHideHeader, () => {
             title="展开顶部工具条"
             @click="expandHeader"
           >
-            <ElIcon><ArrowDown /></ElIcon>
+            <UiIcon><Icon name="ep:arrow-down" /></UiIcon>
           </button>
           <div v-show="headerVisible" class="shell-header-content">
             <ShellHeader
@@ -411,10 +412,10 @@ watch(() => settings.autoHideHeader, () => {
           <Contribution v-if="!props.bare && entry.slot !== 'header'" :entry="entry" />
         </template>
         <main id="content" ref="content" class="min-h-0 flex-1 overflow-auto">
-          <ElAlert v-if="error" type="error" :closable="false">
-            {{ error }} <ElButton @click="refresh()">重试</ElButton>
-          </ElAlert>
-          <ElSkeleton v-if="pending && (!pages.has('') || route.path !== '/')" :rows="5" animated />
+          <UiAlert v-if="error" type="error" :closable="false">
+            {{ error }} <UiButton @click="refresh()">重试</UiButton>
+          </UiAlert>
+          <UiSkeleton v-if="pending && (!pages.has('') || route.path !== '/')" :rows="5" animated />
           <div v-else-if="!pages.size" class="grid min-h-full place-items-center text-sm text-[var(--el-text-color-regular)]">
             正在装载业务插件…
           </div>

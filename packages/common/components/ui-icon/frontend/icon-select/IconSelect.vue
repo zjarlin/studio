@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElOption, ElSelect } from 'element-plus'
+import { UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { Icon } from '../icon'
 import { iconOptions } from '../icon/icons'
 // 文案走宿主端口：包内不 import 应用壳的 `@/hooks/web/useI18n`。
@@ -16,7 +16,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <ElSelect
+  <UiSelect
     :model-value="modelValue"
     :clearable="clearable"
     :placeholder="t('pageHost.selectIcon')"
@@ -27,8 +27,8 @@ const { t } = useI18n()
     <template #prefix>
       <Icon v-if="modelValue" :icon="modelValue" />
     </template>
-    <ElOption v-for="icon in iconOptions" :key="icon" :value="icon" :label="icon">
+    <UiOption v-for="icon in iconOptions" :key="icon" :value="icon" :label="icon">
       <span class="page-icon-option inline-flex items-center gap-[8px]"><Icon :icon="icon" /> {{ icon }}</span>
-    </ElOption>
-  </ElSelect>
+    </UiOption>
+  </UiSelect>
 </template>

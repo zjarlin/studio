@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { UiDialog, UiButton, UiCheckbox } from '@zjarlin/ui-overlay'
 import { computed, nextTick, ref, useId, watch, type Component } from 'vue'
-import { ElSelect, ElOption } from 'element-plus'
+import { UiSelect, UiOption } from '@zjarlin/ui-overlay'
 import { buildCurl, parseCurl } from '../curl.mjs'
 import type { ApiForm, ApiHeader } from '../composables/use-api-library'
 import { apiTestUnavailableReason } from '../composables/use-api-library'
@@ -187,7 +188,7 @@ watch(visible, (open) => {
 </script>
 
 <template>
-  <ElDialog v-model="visible" :title="existing ? '编辑接口资产' : '新建接口资产'" width="min(860px, 96vw)">
+  <UiDialog v-model="visible" :title="existing ? '编辑接口资产' : '新建接口资产'" width="min(860px, 96vw)">
     <div class="api-tabs" role="tablist">
       <button
         type="button"
@@ -217,19 +218,19 @@ watch(visible, (open) => {
       </label>
       <label class="api-form__wide">
         分类文件夹
-        <ElSelect
+        <UiSelect
           v-model="form.folderId"
           placeholder="未分类"
           :disabled="saving"
         >
-          <ElOption label="未分类" value="" />
-          <ElOption
+          <UiOption label="未分类" value="" />
+          <UiOption
             v-for="folder in folders ?? []"
             :key="folder.id"
             :label="folder.name"
             :value="folder.id"
           />
-        </ElSelect>
+        </UiSelect>
       </label>
       <div class="api-form__field">
         <label>
@@ -370,7 +371,7 @@ watch(visible, (open) => {
             {{ curlOpen ? '收起原始 curl' : '原始 curl' }}
           </button>
           <template v-if="curlOpen">
-            <ElCheckbox v-model="curlMask" :disabled="saving">隐藏凭据</ElCheckbox>
+            <UiCheckbox v-model="curlMask" :disabled="saving">隐藏凭据</UiCheckbox>
             <button
               type="button"
               class="api-curl__apply"
@@ -445,9 +446,9 @@ watch(visible, (open) => {
         />
       </div>
       <div class="api-logic__actions">
-        <ElButton :disabled="saving || logicRunning" @click="emit('testLogic')">
+        <UiButton :disabled="saving || logicRunning" @click="emit('testLogic')">
           {{ logicRunning ? '试运行中…' : '试运行逻辑' }}
-        </ElButton>
+        </UiButton>
         <span class="api-form__hint">先保存接口再试运行？不用：试运行会按当前标识调用已保存的请求配置。</span>
       </div>
       <div v-if="logicResult || logicError" class="api-form__result">
@@ -457,15 +458,15 @@ watch(visible, (open) => {
     </div>
 
     <template #footer>
-      <ElButton @click="visible = false">取消</ElButton>
-      <ElButton :disabled="saving || testing || Boolean(testUnavailableReason)" @click="emit('test')">
+      <UiButton @click="visible = false">取消</UiButton>
+      <UiButton :disabled="saving || testing || Boolean(testUnavailableReason)" @click="emit('test')">
         {{ testing ? '测试中…' : '保存并测试' }}
-      </ElButton>
-      <ElButton type="primary" :disabled="saving || testing" @click="emit('save')">
+      </UiButton>
+      <UiButton type="primary" :disabled="saving || testing" @click="emit('save')">
         {{ saving ? '保存中…' : '保存' }}
-      </ElButton>
+      </UiButton>
     </template>
-  </ElDialog>
+  </UiDialog>
 </template>
 
 <style scoped>

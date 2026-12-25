@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
+import { UiButton, UiDialog, UiAlert, UiInput, UiSelect, UiOption, UiCheckbox, UiEmpty, UiTag, UiForm, UiFormItem, UiSwitch } from '@zjarlin/ui-overlay'
 import { computed, onMounted, onScopeDispose, reactive, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { configBoolean, ConfigCenterManagementService, type ConfigCenterEntry } from '../../shared/index.ts'
 import { configCenterGroupIdOf, groupConfigCenterEntries, isBootstrapOnlyKey, isSensitiveKey } from './config-groups.ts'
 import { configCenterText as text, configLabels } from './frontend-config.ts'
-
 const service = useService(ConfigCenterManagementService)
 const controller = new AbortController()
 const rows = ref<ConfigCenterEntry[]>([])
@@ -17,7 +17,6 @@ const activeGroup = ref('all')
 const dialog = ref(false)
 const editing = ref<ConfigCenterEntry>()
 const draft = reactive({ key: '', value: '', description: '', deletable: true })
-
 const groups = computed(() => groupConfigCenterEntries(
   editableOnly.value ? rows.value.filter((row) => !row.readOnly) : rows.value,
   { query: query.value },
@@ -48,13 +47,11 @@ const valueError = computed(() => {
   }
   return editing.value?.required && !draft.value.trim() ? text.required : ''
 })
-
 watch(groups, (list) => {
   if (!list.some((group) => group.id === activeGroup.value)) {
     activeGroup.value = 'all'
   }
 })
-
 async function load() {
   loading.value = true
   error.value = ''
@@ -68,7 +65,6 @@ async function load() {
     loading.value = false
   }
 }
-
 function edit(row?: ConfigCenterEntry) {
   editing.value = row
   const secret = Boolean(
@@ -85,7 +81,6 @@ function edit(row?: ConfigCenterEntry) {
   error.value = ''
   dialog.value = true
 }
-
 async function save() {
   const key = draft.key.trim()
   if (!key || valueError.value || loading.value || editing.value?.readOnly) {
@@ -105,7 +100,7 @@ async function save() {
       ...(keepSecret ? {} : { value: draft.value }),
     }, controller.signal)
     dialog.value = false
-    ElMessage.success(isBootstrapOnlyKey(key) ? text.saved : text.savedDynamic)
+    useMessage().success(isBootstrapOnlyKey(key) ? text.saved : text.savedDynamic)
     query.value = ''
     await load()
     const group = configCenterGroupIdOf(key)
@@ -118,12 +113,11 @@ async function save() {
     loading.value = false
   }
 }
-
 async function remove(row: ConfigCenterEntry) {
   if (!row.id || !row.deletable || loading.value) {
     return
   }
-  const confirmed = await ElMessageBox.confirm(
+  const confirmed = await useMessageBox().confirm(
     row.builtin ? text.resetPrompt(row.key) : text.removePrompt(row.key),
     row.builtin ? text.reset : text.remove,
     { type: 'warning' },
@@ -135,7 +129,7 @@ async function remove(row: ConfigCenterEntry) {
   try {
     await service.remove(row.id, controller.signal)
     const bootstrap = isBootstrapOnlyKey(row.key)
-    ElMessage.success(row.builtin
+    useMessage().success(row.builtin
       ? (bootstrap ? text.restored : text.restoredDynamic)
       : (bootstrap ? text.removed : text.removedDynamic))
     await load()
@@ -147,69 +141,65 @@ async function remove(row: ConfigCenterEntry) {
     loading.value = false
   }
 }
-
 function displayValue(row: ConfigCenterEntry): string {
   if (row.masked || isSensitiveKey(row.key)) {
     return row.configured ? text.configured : text.unset
   }
   return row.value || (row.id ? text.blank : text.unset)
 }
-
 onMounted(load)
 onScopeDispose(() => controller.abort())
 </script>
-
 <template>
   <section v-loading="loading" class="config-center-management" :aria-busy="loading">
-    <ElAlert v-if="error && !dialog" :title="error" type="error" :closable="false" />
+    <UiAlert v-if="error && !dialog" :title="error" type="error" :closable="false" />
     <div class="mb-2 flex flex-wrap items-center gap-2">
-      <ElInput v-model="query" :placeholder="text.searchPlaceholder" clearable class="min-w-30 flex-1" />
-      <ElButton @click="load">{{ text.reload }}</ElButton>
-      <ElButton type="primary" :disabled="Boolean(error)" @click="edit()">{{ text.create }}</ElButton>
+      <UiInput v-model="query" :placeholder="text.searchPlaceholder" clearable class="min-w-30 flex-1" />
+      <UiButton @click="load">{{ text.reload }}</UiButton>
+      <UiButton type="primary" :disabled="Boolean(error)" @click="edit()">{{ text.create }}</UiButton>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <ElSelect v-model="activeGroup" size="small" style="width: 145px" :aria-label="text.groupFilter">
-        <ElOption :label="text.allGroups" value="all" />
-        <ElOption v-for="group in groups" :key="group.id" :label="`${group.label} · ${group.entries.length}`" :value="group.id" />
-      </ElSelect>
-      <ElCheckbox v-model="editableOnly">{{ text.editableOnly }}</ElCheckbox>
+      <UiSelect v-model="activeGroup" size="small" style="width: 145px" :aria-label="text.groupFilter">
+        <UiOption :label="text.allGroups" value="all" />
+        <UiOption v-for="group in groups" :key="group.id" :label="`${group.label} · ${group.entries.length}`" :value="group.id" />
+      </UiSelect>
+      <UiCheckbox v-model="editableOnly">{{ text.editableOnly }}</UiCheckbox>
       <span class="text-xs opacity-70" role="status">{{ text.summary(rows.length, matched) }}</span>
     </div>
-    <ElEmpty v-if="!loading && !error && !matched" :description="text.empty" />
+    <UiEmpty v-if="!loading && !error && !matched" :description="text.empty" />
     <section v-for="group in visibleGroups" :key="group.id" class="mt-4" :aria-label="group.label">
       <h3 class="m-0 flex items-center gap-2 text-sm font-medium">
         {{ group.label }}
-        <ElTag size="small" type="info">{{ text.groupCount(group.entries.length) }}</ElTag>
+        <UiTag size="small" type="info">{{ text.groupCount(group.entries.length) }}</UiTag>
       </h3>
       <div v-for="row in group.entries" :key="row.key" class="flex flex-wrap items-center gap-2 border-b border-b-solid border-[var(--el-border-color-lighter)] py-3">
         <div class="min-w-0 flex-1 break-all">
           <div class="text-sm font-medium">{{ row.key }}</div>
           <div v-if="row.description || configLabels[row.key]" class="mt-1 text-xs opacity-70">{{ row.description || configLabels[row.key] }}</div>
           <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-            <ElTag size="small" :type="row.id ? 'primary' : 'info'">{{ row.builtin ? (row.id ? text.override : text.builtin) : text.custom }}</ElTag>
+            <UiTag size="small" :type="row.id ? 'primary' : 'info'">{{ row.builtin ? (row.id ? text.override : text.builtin) : text.custom }}</UiTag>
             <span>{{ displayValue(row) }}</span>
           </div>
         </div>
         <span v-if="row.readOnly" class="text-xs opacity-60">{{ text.readOnly }}</span>
-        <ElButton v-else link type="primary" @click="edit(row)">{{ text.edit }}</ElButton>
-        <ElButton v-if="row.id && row.deletable" link :type="row.builtin ? 'primary' : 'danger'" @click="remove(row)">
+        <UiButton v-else link type="primary" @click="edit(row)">{{ text.edit }}</UiButton>
+        <UiButton v-if="row.id && row.deletable" link :type="row.builtin ? 'primary' : 'danger'" @click="remove(row)">
           {{ row.builtin ? text.reset : text.remove }}
-        </ElButton>
+        </UiButton>
       </div>
     </section>
-
-    <ElDialog v-model="dialog" append-to-body :title="editing ? text.editing : text.create" width="min(440px, 94%)" :close-on-click-modal="false">
-      <ElForm label-position="top" @submit.prevent="save">
-        <ElAlert v-if="error" :title="error" type="error" :closable="false" />
-        <ElFormItem :label="text.key">
-          <ElInput v-model="draft.key" :readonly="Boolean(editing)" />
-        </ElFormItem>
-        <ElFormItem :label="configLabels[draft.key.trim()] || text.value" :error="valueError">
-          <ElSwitch v-if="editing?.kind === 'boolean'" v-model="draft.value" active-value="true" inactive-value="false" />
-          <ElSelect v-else-if="editing?.options" v-model="draft.value">
-            <ElOption v-for="option in editing.options" :key="option" :value="option" :label="option" />
-          </ElSelect>
-          <ElInput
+    <UiDialog v-model="dialog" append-to-body :title="editing ? text.editing : text.create" width="min(440px, 94%)" :close-on-click-modal="false">
+      <UiForm label-position="top" @submit.prevent="save">
+        <UiAlert v-if="error" :title="error" type="error" :closable="false" />
+        <UiFormItem :label="text.key">
+          <UiInput v-model="draft.key" :readonly="Boolean(editing)" />
+        </UiFormItem>
+        <UiFormItem :label="configLabels[draft.key.trim()] || text.value" :error="valueError">
+          <UiSwitch v-if="editing?.kind === 'boolean'" v-model="draft.value" active-value="true" inactive-value="false" />
+          <UiSelect v-else-if="editing?.options" v-model="draft.value">
+            <UiOption v-for="option in editing.options" :key="option" :value="option" :label="option" />
+          </UiSelect>
+          <UiInput
             v-else
             v-model="draft.value"
             :type="editingSecret ? 'password' : editing?.kind === 'integer' ? 'number' : 'text'"
@@ -217,15 +207,15 @@ onScopeDispose(() => controller.abort())
             autocomplete="off"
             :placeholder="editingSecret && editing?.id ? text.secretKeepHint : undefined"
           />
-        </ElFormItem>
-        <ElFormItem :label="text.description"><ElInput v-model="draft.description" /></ElFormItem>
-        <ElCheckbox v-if="!editing?.builtin" v-model="draft.deletable">{{ text.deletable }}</ElCheckbox>
+        </UiFormItem>
+        <UiFormItem :label="text.description"><UiInput v-model="draft.description" /></UiFormItem>
+        <UiCheckbox v-if="!editing?.builtin" v-model="draft.deletable">{{ text.deletable }}</UiCheckbox>
         <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
           <span class="mr-auto text-xs opacity-70">{{ isBootstrapOnlyKey(draft.key.trim()) ? text.restart : text.dynamicHint }}</span>
-          <ElButton :disabled="loading" @click="dialog = false">{{ text.cancel }}</ElButton>
-          <ElButton type="primary" native-type="submit" :loading="loading" :disabled="!draft.key.trim() || Boolean(valueError)">{{ text.save }}</ElButton>
+          <UiButton :disabled="loading" @click="dialog = false">{{ text.cancel }}</UiButton>
+          <UiButton type="primary" native-type="submit" :loading="loading" :disabled="!draft.key.trim() || Boolean(valueError)">{{ text.save }}</UiButton>
         </div>
-      </ElForm>
-    </ElDialog>
+      </UiForm>
+    </UiDialog>
   </section>
 </template>

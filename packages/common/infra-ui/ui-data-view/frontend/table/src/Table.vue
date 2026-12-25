@@ -1,6 +1,5 @@
 <script lang="tsx">
-import { ElTable, ElTableColumn, ElPagination } from 'element-plus'
-import type { TableInstance } from 'element-plus'
+import { UiTableColumn, UiTable, UiPagination, type TableInstance } from '@zjarlin/ui-overlay'
 import { computed, defineComponent, onMounted, type PropType, ref, unref, watch } from 'vue'
 import type { Recordable } from '@zjarlin/ui-foundation/types/schema'
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
@@ -130,7 +129,7 @@ export default defineComponent({
         unref(getProps).pagination
       )
       // 页面常把后端 `total`（字符串）直接塞进 pagination；本组件的 `total` 会原样进
-      // `ElPagination`，而它用 `typeof total !== 'number'` 判「没传」，收到字符串会
+      // `UiPagination`，而它用 `typeof total !== 'number'` 判「没传」，收到字符串会
       // 打一条「已废弃用法」警告并吞掉整条分页栏。收敛口径与 `Pagination.vue` 一致。
       return { ...merged, total: pageTotal(merged.total) }
     })
@@ -174,13 +173,13 @@ export default defineComponent({
       const { selection, reserveSelection, align, headerAlign } = unref(getProps)
       // 渲染多选
       return selection ? (
-        <ElTableColumn
+        <UiTableColumn
           type="selection"
           reserveSelection={reserveSelection}
           align={align}
           headerAlign={headerAlign}
           width="50"
-        ></ElTableColumn>
+        ></UiTableColumn>
       ) : undefined
     }
 
@@ -188,12 +187,12 @@ export default defineComponent({
       const { align, headerAlign, expand } = unref(getProps)
       // 渲染展开行
       return expand ? (
-        <ElTableColumn type="expand" align={align} headerAlign={headerAlign}>
+        <UiTableColumn type="expand" align={align} headerAlign={headerAlign}>
           {{
             // @ts-ignore
             default: (data: TableSlotDefault) => getSlot(slots, 'expand', data)
           }}
-        </ElTableColumn>
+        </UiTableColumn>
       ) : undefined
     }
 
@@ -203,7 +202,7 @@ export default defineComponent({
         const props = { ...v }
         if (props.children) delete props.children
         return (
-          <ElTableColumn
+          <UiTableColumn
             showOverflowTooltip={showOverflowTooltip}
             align={align}
             headerAlign={headerAlign}
@@ -221,7 +220,7 @@ export default defineComponent({
               // @ts-ignore
               header: getSlot(slots, `${v.field}-header`)
             }}
-          </ElTableColumn>
+          </UiTableColumn>
         )
       })
     }
@@ -241,7 +240,7 @@ export default defineComponent({
           // 自定生成序号
           if (v.type === 'index') {
             return (
-              <ElTableColumn
+              <UiTableColumn
                 type="index"
                 index={
                   v.index
@@ -252,13 +251,13 @@ export default defineComponent({
                 headerAlign={v.headerAlign || headerAlign}
                 label={v.label}
                 width="65px"
-              ></ElTableColumn>
+              ></UiTableColumn>
             )
           } else {
             const props = { ...v }
             if (props.children) delete props.children
             return (
-              <ElTableColumn
+              <UiTableColumn
                 showOverflowTooltip={showOverflowTooltip}
                 align={align}
                 headerAlign={headerAlign}
@@ -276,7 +275,7 @@ export default defineComponent({
                   // @ts-ignore
                   header: () => getSlot(slots, `${v.field}-header`) || v.label
                 }}
-              </ElTableColumn>
+              </UiTableColumn>
             )
           }
         })
@@ -285,7 +284,7 @@ export default defineComponent({
 
     return () => (
       <div v-loading={unref(getProps).loading}>
-        <ElTable
+        <UiTable
           // @ts-ignore
           ref={elTableRef}
           data={unref(getProps).data}
@@ -297,15 +296,15 @@ export default defineComponent({
             // @ts-ignore
             append: () => getSlot(slots, 'append')
           }}
-        </ElTable>
+        </UiTable>
         {unref(getProps).pagination ? (
           // update by 芋艿：保持和 Pagination 组件一致
-          <ElPagination
+          <UiPagination
             v-model:pageSize={pageSizeRef.value}
             v-model:currentPage={currentPageRef.value}
             class="float-right mb-15px mt-15px"
             {...unref(pagination)}
-          ></ElPagination>
+          ></UiPagination>
         ) : undefined}
       </div>
     )

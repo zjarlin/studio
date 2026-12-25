@@ -39,6 +39,7 @@
     "@zjarlin/ui-compose": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
     "monaco-editor": "catalog:peer",

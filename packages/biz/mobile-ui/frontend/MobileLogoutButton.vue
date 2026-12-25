@@ -5,10 +5,11 @@
 // 成功后 sessionRevision 变化由宿主 App.vue 统一分流（一律回 `/login`；登录页在窄屏自动
 // 渲染单列排版，设备身份不再由 `/m/` 前缀表达）。
 // 二次确认用 vant Dialog：vant 由宿主编译期插件全局注册，模板直接写 van-dialog
-// 走运行时解析（与 my-page 的 van-icon、登录页的 ElButton 同一机制），包内不 import vant。
+// 走运行时解析（与 my-page 的 van-icon、登录页的 UiButton 同一机制），包内不 import vant。
 import { onBeforeUnmount, ref } from 'vue'
 import { t } from '@zjarlin/i18n/messages'
 import { logout } from '@zjarlin/system-auth/account'
+import { UiButton } from '@zjarlin/ui-overlay'
 
 const busy = ref(false)
 const confirmVisible = ref(false)

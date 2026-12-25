@@ -9,21 +9,21 @@
                     }}</span>
             </div>
             <div class="refresh-actions">
-                <el-switch v-model="autoRefresh" :active-text="autoRefresh && countdown
+                <UiSwitch v-model="autoRefresh" :active-text="autoRefresh && countdown
                         ? t('iotAssembly.autoRefreshIn', { seconds: countdown })
                         : t('iotAssembly.autoRefresh')
                     " />
-                <el-button :loading="refreshing" :disabled="reading" @click="refresh">{{
+                <UiButton :loading="refreshing" :disabled="reading" @click="refresh">{{
                     t('iotAssembly.reload')
-                    }}</el-button>
-                <el-button type="primary" plain :disabled="context.dirty.value || refreshing || !connections.length"
-                    :loading="reading" @click="readOnce">{{ t('iotAssembly.readOnce') }}</el-button>
+                    }}</UiButton>
+                <UiButton type="primary" plain :disabled="context.dirty.value || refreshing || !connections.length"
+                    :loading="reading" @click="readOnce">{{ t('iotAssembly.readOnce') }}</UiButton>
             </div>
         </div>
-        <el-alert v-if="refreshError" :title="t('iotAssembly.refreshFailed')" :description="refreshError" type="error"
+        <UiAlert v-if="refreshError" :title="t('iotAssembly.refreshFailed')" :description="refreshError" type="error"
             :closable="false" show-icon />
-        <el-alert v-if="context.dirty.value" :title="t('iotAssembly.saveFirst')" type="warning" :closable="false" />
-        <el-alert v-else-if="!context.configuration.value?.enabled" :title="t('iotAssembly.collectionStopped')"
+        <UiAlert v-if="context.dirty.value" :title="t('iotAssembly.saveFirst')" type="warning" :closable="false" />
+        <UiAlert v-else-if="!context.configuration.value?.enabled" :title="t('iotAssembly.collectionStopped')"
             type="info" :closable="false" show-icon />
         <div class="observation-summary" aria-live="polite">
             <span>{{
@@ -32,67 +32,68 @@
             <span>{{
                 t('iotAssembly.pointCount', { received: latest.length, total: readablePointCount })
                 }}</span>
-            <el-tag :type="badCount ? 'warning' : 'info'" size="small">{{
+            <UiTag :type="badCount ? 'warning' : 'info'" size="small">{{
                 t('iotAssembly.badCount', { count: badCount })
-                }}</el-tag>
+                }}</UiTag>
         </div>
-        <el-table :data="connections" border :empty-text="t('iotAssembly.noConnections')">
-            <el-table-column prop="name" :label="t('iotAssembly.connection')" min-width="170" />
-            <el-table-column prop="protocolCode" :label="t('iotAssembly.protocol')" width="135" />
-            <el-table-column :label="t('common.status')" min-width="260"><template #default="{ row }"><el-tag
-                        :type="stateType(row.state)">{{ stateLabel(row.state) }}</el-tag></template></el-table-column>
-            <el-table-column :label="t('iotAssembly.lastAttempt')" min-width="190"><template #default="{ row }">{{ time(row.lastAttemptAt) }}</template></el-table-column>
-            <el-table-column :label="t('iotAssembly.lastSuccess')" min-width="190"><template #default="{ row }">{{
-                time(row.lastSuccessAt) }}</template></el-table-column>
-            <el-table-column prop="error" :label="t('iotAssembly.error')" min-width="230"
+        <UiTable :data="connections" border :empty-text="t('iotAssembly.noConnections')">
+            <UiTableColumn prop="name" :label="t('iotAssembly.connection')" min-width="170" />
+            <UiTableColumn prop="protocolCode" :label="t('iotAssembly.protocol')" width="135" />
+            <UiTableColumn :label="t('common.status')" min-width="260"><template #default="{ row }"><UiTag
+                        :type="stateType(row.state)">{{ stateLabel(row.state) }}</UiTag></template></UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.lastAttempt')" min-width="190"><template #default="{ row }">{{ time(row.lastAttemptAt) }}</template></UiTableColumn>
+            <UiTableColumn :label="t('iotAssembly.lastSuccess')" min-width="190"><template #default="{ row }">{{
+                time(row.lastSuccessAt) }}</template></UiTableColumn>
+            <UiTableColumn prop="error" :label="t('iotAssembly.error')" min-width="230"
                 show-overflow-tooltip><template #default="{ row }"><span :class="{ 'error-text': row.error }">{{
-                        row.error || '—' }}</span></template></el-table-column>
-        </el-table>
+                        row.error || '—' }}</span></template></UiTableColumn>
+        </UiTable>
         <AssemblySamples :context="context" :rows="latest" />
-        <el-collapse>
-            <el-collapse-item v-if="writable.length || actions.length" :title="t('iotAssembly.writableAndActions')"
+        <UiCollapse>
+            <UiCollapseItem v-if="writable.length || actions.length" :title="t('iotAssembly.writableAndActions')"
                 name="control">
-                <el-table :data="writable" border><el-table-column prop="key"
-                        :label="t('iotAssembly.writableProperties')" min-width="210" /><el-table-column
+                <UiTable :data="writable" border><UiTableColumn prop="key"
+                        :label="t('iotAssembly.writableProperties')" min-width="210" /><UiTableColumn
                         :label="t('iotAssembly.writeValue')"><template #default="{ row }">
                             <ValueEditor v-model="writeValues[row.key]" :schema="row.schema" />
-                        </template></el-table-column><el-table-column :label="t('iotAssembly.operation')"
-                        width="125"><template #default="{ row }"><el-button type="warning" :disabled="!canOperate"
+                        </template></UiTableColumn><UiTableColumn :label="t('iotAssembly.operation')"
+                        width="125"><template #default="{ row }"><UiButton type="warning" :disabled="!canOperate"
                                 :loading="operating === row.key"
                                 @click="execute('write', row.key, writeValues[row.key])">{{ t('iotAssembly.writeButton')
-                                }}</el-button></template></el-table-column></el-table>
-                <el-table :data="actions" border class="spaced"><el-table-column prop="key"
-                        :label="t('iotAssembly.actionLabel')" min-width="210" /><el-table-column
+                                }}</UiButton></template></UiTableColumn></UiTable>
+                <UiTable :data="actions" border class="spaced"><UiTableColumn prop="key"
+                        :label="t('iotAssembly.actionLabel')" min-width="210" /><UiTableColumn
                         :label="t('iotAssembly.actionArguments')"><template #default="{ row }">
                             <ValueEditor v-if="row.schema.input" v-model="actionValues[row.key]"
                                 :schema="row.schema.input" /><span v-else>{{ t('iotAssembly.noArguments') }}</span>
-                        </template></el-table-column><el-table-column :label="t('iotAssembly.operation')"
-                        width="125"><template #default="{ row }"><el-button type="warning" :disabled="!canOperate"
+                        </template></UiTableColumn><UiTableColumn :label="t('iotAssembly.operation')"
+                        width="125"><template #default="{ row }"><UiButton type="warning" :disabled="!canOperate"
                                 :loading="operating === row.key"
                                 @click="execute('invoke', row.key, actionValues[row.key])">{{
-                                    t('iotAssembly.executeButton') }}</el-button></template></el-table-column></el-table>
-            </el-collapse-item>
-            <el-collapse-item :title="t('iotAssembly.eventsTitle')" name="events"><el-table :data="events"
-                    max-height="400"><el-table-column prop="key" :label="t('iotAssembly.eventLabel')" /><el-table-column
-                        prop="source" :label="t('iotAssembly.eventSource')" /><el-table-column
+                                    t('iotAssembly.executeButton') }}</UiButton></template></UiTableColumn></UiTable>
+            </UiCollapseItem>
+            <UiCollapseItem :title="t('iotAssembly.eventsTitle')" name="events"><UiTable :data="events"
+                    max-height="400"><UiTableColumn prop="key" :label="t('iotAssembly.eventLabel')" /><UiTableColumn
+                        prop="source" :label="t('iotAssembly.eventSource')" /><UiTableColumn
                         :label="t('iotAssembly.eventData')"><template #default="{ row }">{{ format(row.data)
-                            }}</template></el-table-column><el-table-column :label="t('iotAssembly.receivedAt')"
+                            }}</template></UiTableColumn><UiTableColumn :label="t('iotAssembly.receivedAt')"
                         min-width="220"><template #default="{ row }">{{ time(row.receivedAt)
-                            }}</template></el-table-column></el-table></el-collapse-item>
-            <el-collapse-item :title="t('iotAssembly.operationsTitle')" name="operations"><el-table :data="records"
-                    max-height="400"><el-table-column prop="key"
-                        :label="t('iotAssembly.propertyOrAction')" /><el-table-column
+                            }}</template></UiTableColumn></UiTable></UiCollapseItem>
+            <UiCollapseItem :title="t('iotAssembly.operationsTitle')" name="operations"><UiTable :data="records"
+                    max-height="400"><UiTableColumn prop="key"
+                        :label="t('iotAssembly.propertyOrAction')" /><UiTableColumn
                         :label="t('iotAssembly.executionState')"><template #default="{ row }">{{
-                            operationState(row.state) }}</template></el-table-column><el-table-column
+                            operationState(row.state) }}</template></UiTableColumn><UiTableColumn
                         :label="t('iotAssembly.executionResult')" min-width="350"><template #default="{ row }">{{
-                            format(row.result) }}</template></el-table-column><el-table-column
+                            format(row.result) }}</template></UiTableColumn><UiTableColumn
                         :label="t('iotAssembly.time')" min-width="220"><template #default="{ row }">{{
-                            time(row.createdAt) }}</template></el-table-column></el-table></el-collapse-item>
-        </el-collapse>
+                            time(row.createdAt) }}</template></UiTableColumn></UiTable></UiCollapseItem>
+        </UiCollapse>
     </div>
 </template>
 <script setup lang="ts">
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { UiSwitch, UiButton, UiAlert, UiTag, UiTable, UiTableColumn, UiCollapse, UiCollapseItem } from '@zjarlin/ui-overlay'
+import { useMessage, useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyOperationKind, Observation, OperationRecord } from '../shared/types.ts'
@@ -167,7 +168,6 @@ function defaultFor(schema?: Record<string, any>): unknown {
             return null
     }
 }
-
 // affordances 异步加载，就绪后补齐初值；只补未赋值的键，不覆盖用户已输入的内容。
 watch(
     [writable, actions],
@@ -314,7 +314,7 @@ async function readOnce() {
     }
 }
 async function execute(kind: string, key: string, value: unknown) {
-    await ElMessageBox.confirm(
+    await useMessageBox().confirm(
         t(kind === 'write' ? 'iotAssembly.controlConfirmWrite' : 'iotAssembly.controlConfirmInvoke', { key }),
         t('iotAssembly.controlConfirmTitle')
     )
@@ -335,11 +335,11 @@ async function execute(kind: string, key: string, value: unknown) {
         records.value = [result, ...records.value.filter((r) => r.id !== result.id)]
         if (result.state === 'PUBLISHED') {
             pending.delete(`${kind}:${key}`)
-            ElMessage.info(t('iotAssembly.commandPublished'))
+            useMessage().info(t('iotAssembly.commandPublished'))
         } else if (result.state === 'SUCCEEDED') {
             pending.delete(`${kind}:${key}`)
-            ElMessage.success(t('iotAssembly.executeSucceeded'))
-        } else ElMessage.warning(t('iotAssembly.executeUnconfirmed', { state: operationState(result.state) }))
+            useMessage().success(t('iotAssembly.executeSucceeded'))
+        } else useMessage().warning(t('iotAssembly.executeUnconfirmed', { state: operationState(result.state) }))
     } finally {
         operating.value = ''
     }
@@ -368,47 +368,39 @@ onBeforeUnmount(() => {
     display: grid;
     gap: 18px;
 }
-
 .heading {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 16px;
 }
-
 .spaced {
     margin-top: 16px;
 }
-
 .heading,
 .refresh-actions,
 .observation-summary {
     flex-wrap: wrap;
 }
-
 .heading h3 {
     margin: 0 0 4px;
     font-size: 16px;
 }
-
 .refresh-actions,
 .observation-summary {
     display: flex;
     align-items: center;
     gap: 16px;
 }
-
 .observation-summary {
     padding: 12px 16px;
     background: var(--el-fill-color-light);
     border-radius: 6px;
 }
-
 .muted {
     color: var(--el-text-color-secondary);
     font-size: 12px;
 }
-
 .error-text {
     color: var(--el-color-danger);
 }

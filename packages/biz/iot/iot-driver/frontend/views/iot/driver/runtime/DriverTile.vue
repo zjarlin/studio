@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { UiTooltip, UiTag } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { formatTime } from '@zjarlin/ui-foundation/time/format-time'
 import type { RuntimeDriverVO } from '../../../../../shared/index.ts'
@@ -71,18 +72,18 @@ const updateLabel = computed(() =>
           {{ row.name }}
         </div>
         <div class="mt-5px flex flex-wrap items-center gap-4px">
-          <ElTag size="small" effect="plain" :type="row.origin === 'builtin' ? 'info' : 'primary'">
+          <UiTag size="small" effect="plain" :type="row.origin === 'builtin' ? 'info' : 'primary'">
             {{ originLabelOf(row.origin) }}
-          </ElTag>
-          <ElTag size="small" effect="plain">{{ transportLabelOf(row.transportKind) }}</ElTag>
+          </UiTag>
+          <UiTag size="small" effect="plain">{{ transportLabelOf(row.transportKind) }}</UiTag>
           <span class="text-11px text-[var(--el-text-color-placeholder)]">{{ family.short }}</span>
         </div>
       </div>
-      <ElTooltip :content="status.detail" placement="top">
-        <ElTag size="small" :type="status.type" effect="plain" class="shrink-0">
+      <UiTooltip :content="status.detail" placement="top">
+        <UiTag size="small" :type="status.type" effect="plain" class="shrink-0">
           {{ status.label }}
-        </ElTag>
-      </ElTooltip>
+        </UiTag>
+      </UiTooltip>
     </header>
 
     <p
@@ -97,9 +98,9 @@ const updateLabel = computed(() =>
     >
       <dt class="text-[var(--el-text-color-placeholder)]">能力</dt>
       <dd class="m-0 flex flex-wrap items-center gap-4px">
-        <ElTag v-for="label in capabilities" :key="label" size="small" effect="plain">
+        <UiTag v-for="label in capabilities" :key="label" size="small" effect="plain">
           {{ label }}
-        </ElTag>
+        </UiTag>
         <span v-if="row.capabilities" class="text-[var(--el-text-color-secondary)]">
           单帧 {{ row.capabilities.maxBytesPerRequest }} 字节
         </span>
@@ -119,11 +120,11 @@ const updateLabel = computed(() =>
         <dt class="text-[var(--el-text-color-placeholder)]">版本</dt>
         <dd class="m-0 flex min-w-0 items-center gap-6px">
           <span class="shrink-0">{{ versionLabelOf(row) }}</span>
-          <ElTooltip v-if="row.hash" :content="row.hash" placement="top">
+          <UiTooltip v-if="row.hash" :content="row.hash" placement="top">
             <span class="shrink-0 cursor-help font-mono text-11px text-[var(--el-text-color-secondary)]">
               {{ shortHashOf(row) }}
             </span>
-          </ElTooltip>
+          </UiTooltip>
           <span v-if="updateLabel" class="truncate text-11px text-[var(--el-text-color-placeholder)]">
             {{ updateLabel }}
           </span>

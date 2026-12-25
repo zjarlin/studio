@@ -1,6 +1,6 @@
 <script lang="tsx">
+import { UiMenu, UiScrollbar } from '@zjarlin/ui-overlay'
 import { defineComponent, type PropType } from 'vue'
-import { ElMenu, ElScrollbar } from 'element-plus'
 import { useRenderMenuItem } from './useRenderMenuItem'
 import type { NavigationItem, NavigationMove } from './types'
 import { useMenuDrag } from './useMenuDrag'
@@ -54,7 +54,7 @@ export default defineComponent({
       bindings
     )
     const renderMenu = () => (
-      <ElMenu
+      <UiMenu
         class="navigation-menu__tree"
         defaultActive={props.activeId}
         mode={props.mode}
@@ -81,7 +81,7 @@ export default defineComponent({
         onSelect={(id: string) => emit('select', id)}
       >
         {{ default: () => renderMenuItem(props.items) }}
-      </ElMenu>
+      </UiMenu>
     )
 
     return () => (
@@ -92,7 +92,7 @@ export default defineComponent({
           { 'navigation-menu--tone-header': props.tone === 'header' }
         ]}
       >
-        {props.mode === 'horizontal' ? renderMenu() : <ElScrollbar>{renderMenu()}</ElScrollbar>}
+        {props.mode === 'horizontal' ? renderMenu() : <UiScrollbar>{renderMenu()}</UiScrollbar>}
       </div>
     )
   }

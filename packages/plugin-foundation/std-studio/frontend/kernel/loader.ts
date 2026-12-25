@@ -120,7 +120,9 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
       dev: dev ? { ...dev, entry: new URL(dev.entry, dev.origin).href } : null,
       devError: devError ?? null,
     })
-    if (revision === next) {
+    // 调试描述拉取失败（devError）不能当成“内容没变”：它说明这次没拿到 dev 描述，
+    // 浏览器网络抖动/DNS 恢复后 15s 轮询应重试，否则会永久卡在“页面未注册”。
+    if (revision === next && !devError) {
       return
     }
     loading.value = true

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
+import { UiIcon } from '@zjarlin/ui-overlay'
 import type { NavigationItem } from '@zjarlin/navigation/menu'
 
 /**
@@ -17,7 +18,7 @@ defineProps<{
   activeId: string
   label: string
   /** 图标由宿主注入，公共布局不绑定具体图标库。 */
-  iconFor: (name?: string) => Component | undefined
+  iconFor: (name?: string) => string | undefined
 }>()
 
 const emit = defineEmits<{
@@ -39,9 +40,9 @@ const emit = defineEmits<{
       @click="emit('select', item)"
       @contextmenu="(event: MouseEvent) => emit('contextmenu', item, event)"
     >
-      <ElIcon :size="16">
-        <component :is="iconFor(item.icon)" />
-      </ElIcon>
+      <UiIcon :size="16">
+        <Icon :icon="iconFor(item.icon)" />
+      </UiIcon>
       <span class="app-menu-rail__label">{{ item.label }}</span>
     </button>
   </nav>

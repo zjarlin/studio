@@ -1,11 +1,12 @@
 <template>
   <section class="legacy-product">
-    <el-alert :title="t('iotSetup.legacyProduct')" type="warning" :closable="false" />
-    <el-button @click="convert">{{ t('iotSetup.convertProduct') }}</el-button>
+    <UiAlert :title="t('iotSetup.legacyProduct')" type="warning" :closable="false" />
+    <UiButton @click="convert">{{ t('iotSetup.convertProduct') }}</UiButton>
   </section>
 </template>
 <script setup lang="ts">
-import { ElMessageBox } from 'element-plus'
+import { UiAlert, UiButton } from '@zjarlin/ui-overlay'
+import { useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { useI18n } from 'vue-i18n'
 import type { AssemblyConfiguration } from '../shared/types'
 import { productTemplate } from './productTemplate'
@@ -17,7 +18,7 @@ const { t } = useI18n()
 async function convert() {
   const result = productTemplate(props.modelValue)
   try {
-    await ElMessageBox.confirm(
+    await useMessageBox().confirm(
       t('iotSetup.convertProductConfirm', {
         mapped: result.mapped,
         reset: result.reset

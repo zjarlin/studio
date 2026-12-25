@@ -11,31 +11,31 @@
       <div class="rule-action-card__header flex items-center justify-between gap-[12px] mb-[14px]">
         <div>
           <span class="font-600">{{ popupName }}</span>
-          <el-tag type="success" size="small" class="ml-8px">实时</el-tag>
+          <UiTag type="success" size="small" class="ml-8px">实时</UiTag>
         </div>
       </div>
       <div class="rule-grid rule-grid--3 grid gap-[16px] grid-cols-[repeat(3,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
-        <el-form-item label="通知等级">
-          <el-select v-model="popupAction.params.level" class="w-full">
-            <el-option
+        <UiFormItem label="通知等级">
+          <UiSelect v-model="popupAction.params.level" class="w-full">
+            <UiOption
               v-for="level in ALERT_LEVELS"
               :key="level.value"
               :label="level.label"
               :value="level.value"
             />
-          </el-select>
-        </el-form-item>
+          </UiSelect>
+        </UiFormItem>
       </div>
-      <el-form-item label="文案来源">
-        <el-radio-group
+      <UiFormItem label="文案来源">
+        <UiRadioGroup
           :model-value="messageModeOf(popupAction)"
           size="small"
           @update:model-value="setMessageMode(popupAction, $event)"
         >
-          <el-radio-button value="TEMPLATE">变量模板</el-radio-button>
-          <el-radio-button value="SCRIPT">TypeScript 回调</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
+          <UiRadioButton value="TEMPLATE">变量模板</UiRadioButton>
+          <UiRadioButton value="SCRIPT">TypeScript 回调</UiRadioButton>
+        </UiRadioGroup>
+      </UiFormItem>
       <TemplateField
         v-if="messageModeOf(popupAction) === 'TEMPLATE'"
         label="弹窗内容"
@@ -46,13 +46,13 @@
         @update:model-value="setParam(popupAction, 'messageTemplate', $event)"
       />
       <template v-else>
-        <el-form-item label="TypeScript 回调">
+        <UiFormItem label="TypeScript 回调">
           <MessageScriptEditor
             :model-value="scriptOf(popupAction)"
             :height="260"
             @update:model-value="setScript(popupAction, $event)"
           />
-        </el-form-item>
+        </UiFormItem>
         <div class="rule-muted mb-8px text-muted text-[12px] leading-[20px]">
           必须 `export default (datas: RuleMessageDatas) => string`，或 `export function render(datas)`。
           datas 提供 rootObjectName / ruleName / facts / value / matchedCount / totalCount / matchRatio；
@@ -80,27 +80,27 @@
         </div>
       </div>
       <div class="rule-grid rule-grid--3 grid gap-[16px] grid-cols-[repeat(3,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
-        <el-form-item label="告警等级">
-          <el-select v-model="alarmAction.params.level" class="w-full">
-            <el-option
+        <UiFormItem label="告警等级">
+          <UiSelect v-model="alarmAction.params.level" class="w-full">
+            <UiOption
               v-for="level in ALERT_LEVELS"
               :key="level.value"
               :label="level.label"
               :value="level.value"
             />
-          </el-select>
-        </el-form-item>
+          </UiSelect>
+        </UiFormItem>
       </div>
-      <el-form-item label="文案来源">
-        <el-radio-group
+      <UiFormItem label="文案来源">
+        <UiRadioGroup
           :model-value="messageModeOf(alarmAction)"
           size="small"
           @update:model-value="setMessageMode(alarmAction, $event)"
         >
-          <el-radio-button value="TEMPLATE">变量模板</el-radio-button>
-          <el-radio-button value="SCRIPT">TypeScript 回调</el-radio-button>
-        </el-radio-group>
-      </el-form-item>
+          <UiRadioButton value="TEMPLATE">变量模板</UiRadioButton>
+          <UiRadioButton value="SCRIPT">TypeScript 回调</UiRadioButton>
+        </UiRadioGroup>
+      </UiFormItem>
       <TemplateField
         v-if="messageModeOf(alarmAction) === 'TEMPLATE'"
         label="告警消息"
@@ -111,13 +111,13 @@
         @update:model-value="setParam(alarmAction, 'messageTemplate', $event)"
       />
       <template v-else>
-        <el-form-item label="TypeScript 回调">
+        <UiFormItem label="TypeScript 回调">
           <MessageScriptEditor
             :model-value="scriptOf(alarmAction)"
             :height="260"
             @update:model-value="setScript(alarmAction, $event)"
           />
-        </el-form-item>
+        </UiFormItem>
         <div class="rule-muted mb-8px text-muted text-[12px] leading-[20px]">
           必须 `export default (datas: RuleMessageDatas) => string`，或 `export function render(datas)`。
           datas 提供 rootObjectName / ruleName / facts / value / matchedCount / totalCount / matchRatio；
@@ -151,9 +151,9 @@
           {{ actionDefinition(action.action)?.name ?? action.action }}
           <span class="rule-muted text-muted text-[12px] leading-[20px]">· {{ action.id }}</span>
         </span>
-        <el-button text type="danger" @click="removeAction(action)">
+        <UiButton text type="danger" @click="removeAction(action)">
           <Icon icon="ep:delete" />
-        </el-button>
+        </UiButton>
       </div>
     </div>
 
@@ -167,6 +167,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { UiTag, UiFormItem, UiSelect, UiOption, UiRadioGroup, UiRadioButton, UiButton } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { ALERT_LEVELS } from '../../../../../shared/index.ts'
 import type {

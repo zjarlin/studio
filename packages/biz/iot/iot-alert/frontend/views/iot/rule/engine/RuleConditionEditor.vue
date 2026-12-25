@@ -1,70 +1,71 @@
 <template>
           <div class="rule-grid rule-grid--2 grid gap-[16px] grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
-            <el-form-item label="条件类型">
-              <el-radio-group :model-value="condition.type" @update:model-value="handleTypeChange">
-                <el-radio-button v-for="option in whenTypeOptions" :key="option.value" :value="option.value"
+            <UiFormItem label="条件类型">
+              <UiRadioGroup :model-value="condition.type" @update:model-value="handleTypeChange">
+                <UiRadioButton v-for="option in whenTypeOptions" :key="option.value" :value="option.value"
                   :disabled="option.value === 'AGGREGATE' && !aggregateAvailable">
                   {{ option.label }}
-                </el-radio-button>
-              </el-radio-group>
+                </UiRadioButton>
+              </UiRadioGroup>
               <div v-if="!aggregateAvailable" class="rule-muted text-muted text-[12px] leading-[20px]">当前根对象没有支持聚合的事实来源。</div>
-            </el-form-item>
-            <el-form-item label="事实来源">
-              <el-select v-model="condition.source" class="w-full" >
-                <el-option
+            </UiFormItem>
+            <UiFormItem label="事实来源">
+              <UiSelect v-model="condition.source" class="w-full" >
+                <UiOption
                   v-for="source in availableSources"
                   :key="source.code"
                   :label="source.name"
                   :value="source.code"
                   :disabled="condition.type === 'AGGREGATE' && !source.aggregateAllowed"
                 />
-              </el-select>
-            </el-form-item>
+              </UiSelect>
+            </UiFormItem>
           </div>
 
           <div v-if="condition.type === 'AGGREGATE'" class="rule-grid rule-grid--2 mb-18px grid gap-[16px] grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
-            <el-form-item label="时间窗口">
-              <el-input v-model="condition.window!.duration" placeholder="ISO-8601，例如 PT2H">
+            <UiFormItem label="时间窗口">
+              <UiInput v-model="condition.window!.duration" placeholder="ISO-8601，例如 PT2H">
                 <template #prepend>时长</template>
-              </el-input>
-            </el-form-item>
-            <el-form-item label="聚合阈值">
+              </UiInput>
+            </UiFormItem>
+            <UiFormItem label="聚合阈值">
               <div class="flex items-center gap-8px">
-                <el-select v-model="condition.having!.metric" class="!w-170px" @change="handleMetricChange">
-                  <el-option label="命中比例" value="MATCH_RATIO" />
-                  <el-option label="命中数量" value="MATCHED_COUNT" />
-                  <el-option label="总数" value="TOTAL_COUNT" />
-                  <el-option label="命中比例差值" value="DELTA_ABS" />
-                  <el-option label="命中比例变化率" value="DELTA_RATIO" />
-                </el-select>
-                <el-select v-model="condition.having!.operator" class="!w-110px">
-                  <el-option v-for="item in numericOperators" :key="item.value" :label="item.label" :value="item.value" />
-                </el-select>
-                <el-input-number v-model="condition.having!.value" :step="0.1" controls-position="right" />
+                <UiSelect v-model="condition.having!.metric" class="!w-170px" @change="handleMetricChange">
+                  <UiOption label="命中比例" value="MATCH_RATIO" />
+                  <UiOption label="命中数量" value="MATCHED_COUNT" />
+                  <UiOption label="总数" value="TOTAL_COUNT" />
+                  <UiOption label="命中比例差值" value="DELTA_ABS" />
+                  <UiOption label="命中比例变化率" value="DELTA_RATIO" />
+                </UiSelect>
+                <UiSelect v-model="condition.having!.operator" class="!w-110px">
+                  <UiOption v-for="item in numericOperators" :key="item.value" :label="item.label" :value="item.value" />
+                </UiSelect>
+                <UiInputNumber v-model="condition.having!.value" :step="0.1" controls-position="right" />
               </div>
-            </el-form-item>
+            </UiFormItem>
           </div>
 
           <div v-if="baselineEnabled" class="rule-grid rule-grid--3 mb-18px grid gap-[16px] grid-cols-[repeat(3,minmax(0,1fr))] max-bp-1101:grid-cols-[repeat(2,minmax(0,1fr))] max-bp-761:grid-cols-[minmax(0,1fr)]">
-            <el-form-item label="基线方式">
-              <el-select v-model="condition.baseline!.kind" class="w-full">
-                <el-option label="环比上一周期" value="PREVIOUS_PERIOD" />
-                <el-option label="同比去年同期" value="SAME_PERIOD_LAST_YEAR" />
-                <el-option label="固定历史区间" value="FIXED_PERIOD" />
-              </el-select>
-            </el-form-item>
-            <el-form-item v-if="condition.baseline!.kind === 'FIXED_PERIOD'" label="区间位移">
-              <el-input v-model="condition.baseline!.offset" placeholder="ISO-8601，例如 P30D" />
-            </el-form-item>
-            <el-form-item v-else label="基线说明">
+            <UiFormItem label="基线方式">
+              <UiSelect v-model="condition.baseline!.kind" class="w-full">
+                <UiOption label="环比上一周期" value="PREVIOUS_PERIOD" />
+                <UiOption label="同比去年同期" value="SAME_PERIOD_LAST_YEAR" />
+                <UiOption label="固定历史区间" value="FIXED_PERIOD" />
+              </UiSelect>
+            </UiFormItem>
+            <UiFormItem v-if="condition.baseline!.kind === 'FIXED_PERIOD'" label="区间位移">
+              <UiInput v-model="condition.baseline!.offset" placeholder="ISO-8601，例如 P30D" />
+            </UiFormItem>
+            <UiFormItem v-else label="基线说明">
               <div class="rule-muted text-muted text-[12px] leading-[20px]">位移由引擎按基线方式推导，无需手工填写。</div>
-            </el-form-item>
+            </UiFormItem>
           </div>
 
           <RulePredicateEditor v-model="condition.predicate" :facts="availableFacts" />
           <div v-if="targetFiltered" class="rule-muted text-muted text-[12px] leading-[20px]">触发条件下拉仅显示所选产品/设备挂载的属性。</div>
 </template>
 <script setup lang="ts">
+import { UiFormItem, UiRadioGroup, UiRadioButton, UiSelect, UiOption, UiInput, UiInputNumber } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import type {
   RuleWhenDsl,

@@ -12,25 +12,24 @@
                   它是模型在库里的稳定主键，点位/告警/组态全按它对齐，写进库后再改会让引用全部失联。
                   已有模型（正在编辑旧版本）连标题都不再影响这个值 —— 新标题只会发布成新版本，键不变。
                 -->
-                <el-input :model-value="key" :aria-label="t('iotModels.modelKey')" readonly />
+                <UiInput :model-value="key" :aria-label="t('iotModels.modelKey')" readonly />
             </label>
             <div class="draft-actions">
-                <el-segmented v-model="mode" :options="modes" />
-                <el-button :icon="Upload" @click="fileInput?.click()">{{ t('iotModels.import') }}</el-button>
-                <el-button :icon="Download" @click="exportDocument">{{ t('iotModels.exportDraft') }}</el-button>
+                <UiSegmented v-model="mode" :options="modes" />
+                <UiButton :icon="'ep:upload'" @click="fileInput?.click()">{{ t('iotModels.import') }}</UiButton>
+                <UiButton :icon="'ep:download'" @click="exportDocument">{{ t('iotModels.exportDraft') }}</UiButton>
             </div>
         </div>
         <!-- `key-locked` 必须透传：新建草稿里导入的行还没进过库，标识要跟着名称走；
              编辑已有模型时一个字符都不许动。 -->
         <ThingModelEditor v-if="mode === 'grid'" ref="editorRef" v-model="document" :key-locked="keyLocked" class="body" />
-        <el-input v-else v-model="document" :aria-label="t('iotModels.json')" class="body source" type="textarea"
+        <UiInput v-else v-model="document" :aria-label="t('iotModels.json')" class="body source" type="textarea"
             :rows="20" />
         <input ref="fileInput" type="file" accept="application/json,.json,.tm.json" hidden @change="importDocument" />
     </section>
 </template>
 <script setup lang="ts">
-import { Download, Upload } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { UiMessage, UiInput, UiSegmented, UiButton } from '@zjarlin/ui-overlay'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ThingModelEditor from './ThingModelEditor.vue'
@@ -112,13 +111,13 @@ async function importDocument(event: Event) {
             // 导入到已有模型：键来自库里，原样保留（`props.keyLocked` 为真）。
             parseThingModelRows(text, { lockKeys: props.keyLocked === true })
             mode.value = 'grid'
-            ElMessage.success(t('iotModels.imported'))
+            UiMessage.success(t('iotModels.imported'))
         } catch {
             mode.value = 'json'
-            ElMessage.warning(t('iotModels.invalidImport'))
+            UiMessage.warning(t('iotModels.invalidImport'))
         }
     } catch (cause) {
-        ElMessage.error(cause instanceof Error ? cause.message : String(cause))
+        UiMessage.error(cause instanceof Error ? cause.message : String(cause))
     } finally {
         if (fileInput.value) fileInput.value.value = ''
     }

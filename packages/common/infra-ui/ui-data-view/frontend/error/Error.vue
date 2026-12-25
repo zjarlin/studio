@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { UiButton } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import pageError from '../assets/svgs/404.svg'
 import networkError from '../assets/svgs/500.svg'
@@ -48,7 +49,7 @@ const btnClick = () => {
       <img :src="currentError.url" alt="" width="350" />
       <div class="text-14px text-info">{{ currentError.message }}</div>
       <div class="mt-20px">
-        <ElButton type="primary" @click="btnClick">{{ currentError.buttonText }}</ElButton>
+        <UiButton type="primary" @click="btnClick">{{ currentError.buttonText }}</UiButton>
       </div>
     </div>
   </div>

@@ -1,10 +1,10 @@
 <template>
   <Form ref="formRef" :labelWidth="200" :rules="rules" :schema="schema">
     <template #sex="form">
-      <el-radio-group v-model="form['sex']">
-        <el-radio :value="1">{{ t('profile.user.man') }}</el-radio>
-        <el-radio :value="2">{{ t('profile.user.woman') }}</el-radio>
-      </el-radio-group>
+      <UiRadioGroup v-model="form['sex']">
+        <UiRadio :value="1">{{ t('profile.user.man') }}</UiRadio>
+        <UiRadio :value="2">{{ t('profile.user.woman') }}</UiRadio>
+      </UiRadioGroup>
     </template>
   </Form>
   <div style="text-align: center">
@@ -13,27 +13,22 @@
   </div>
 </template>
 <script lang="ts" setup>
-
-
+import { UiRadioGroup, UiRadio, XButton } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { UserProfileService } from '@zjarlin/system-user-ui/shared'
-import type { FormRules } from 'element-plus'
 import type { FormExpose, FormSchema } from '@zjarlin/ui-foundation/types'
 import type { UserProfileUpdateReqVO } from '@zjarlin/system-user-ui/shared'
 import { accountState } from '@zjarlin/system-auth/account'
 // 接口经注入的 service 取实现：页面不认 URL，也不认传输。
 const profile = useService(UserProfileService)
-
 defineOptions({ name: 'BasicInfo' })
-
 const { t } = useI18n()
 const message = useMessage() // 消息弹窗
-
 // 定义事件
 const emit = defineEmits<{
   (e: 'success'): void
 }>()
-
 // 表单校验
 const rules = reactive<FormRules>({
   nickname: [{ required: true, message: t('profile.rules.nickname'), trigger: 'blur' }],

@@ -89,7 +89,7 @@ export interface SqlQueryResult {
    * | --- | --- |
    * | `platform-http` 的 `onError` | `{ kind: 'unknown', status: 500 }` |
    * | `官方 Elysia App.errorResponse` | `服务器内部错误`（`normalizeError` 恒返回这一句） |
-   * | `@zjarlin/http` 拦截器 | `ElNotification` 弹一句 + `reject(new Error(msg))` |
+   * | `@zjarlin/http` 拦截器 | 通知端口弹一句 + `reject(new Error(msg))` |
    *
    * 到页面上只剩四个字，而排查需要的恰恰是原文与位置。判据拒绝更糟：它的 `hint`
    * （「执行一次 `pragma query_only = 1` 会让登录、登记一起失效」）是**唯一**能让

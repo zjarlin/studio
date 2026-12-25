@@ -12,15 +12,16 @@
     >
       <span class="title" :title="item.title">{{ item.title }}</span>
       <span class="key" :title="item.subtitle">{{ item.subtitle }}</span>
-      <el-tag v-if="!item.connectionId" size="small" type="warning" effect="plain">
+      <UiTag v-if="!item.connectionId" size="small" type="warning" effect="plain">
         {{ t('iotAssembly.unbound') }}
-      </el-tag>
-      <el-tag v-else size="small" type="success" effect="plain" :title="item.connectionName">{{
-        item.connectionName }}</el-tag>
+      </UiTag>
+      <UiTag v-else size="small" type="success" effect="plain" :title="item.connectionName">{{
+        item.connectionName }}</UiTag>
     </button>
   </nav>
 </template>
 <script setup lang="ts">
+import { UiTag } from '@zjarlin/ui-overlay'
 import { useI18n } from 'vue-i18n'
 import type { AccessSlotView } from './instanceScope.mjs'
 

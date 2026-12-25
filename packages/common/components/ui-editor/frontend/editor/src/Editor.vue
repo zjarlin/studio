@@ -1,11 +1,11 @@
 <script lang="ts" setup>
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /// <reference path="../../types/wangeditor-for-vue.d.ts" />
 import { computed, nextTick, onBeforeUnmount, type PropType, ref, shallowRef, unref, watch } from 'vue'
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
 import { i18nChangeLanguage, type IDomEditor, type IEditorConfig } from '@wangeditor/editor'
 import { propTypes } from '@zjarlin/ui-foundation/vue/propTypes'
 import { isNumber } from '@zjarlin/ui-foundation/value/is'
-import { ElMessage } from 'element-plus'
 // 租户头名取自平台线协议（`@zjarlin/platform-http-contract/shared`），两侧同一符号。
 import { TENANT_HEADER } from '@zjarlin/platform-http-contract/shared'
 import { getRefreshToken, getTenantId } from '@zjarlin/ui-ports/host/auth'
@@ -14,14 +14,10 @@ import { getRefreshToken, getTenantId } from '@zjarlin/ui-ports/host/auth'
 import { getLocale } from '@zjarlin/i18n/host'
 import { getUploadUrl } from '@zjarlin/ui-uploader/useUpload'
 import type { EditorInsertFn } from './types'
-
 defineOptions({ name: 'Editor' })
-
 i18nChangeLanguage(getLocale())
-
 const uploadRefreshToken = (): string => getRefreshToken() ?? ''
 const uploadTenantId = (): string => String(getTenantId() ?? '')
-
 const props = defineProps({
   editorId: propTypes.string.def('wangeEditor-1'),
   height: propTypes.oneOfType([Number, String]).def('500px'),
@@ -32,14 +28,10 @@ const props = defineProps({
   readonly: propTypes.bool.def(false),
   modelValue: propTypes.string.def('')
 })
-
 const emit = defineEmits(['change', 'update:modelValue'])
-
 // 编辑器实例，必须用 shallowRef
 const editorRef = shallowRef<IDomEditor>()
-
 const valueHtml = ref('')
-
 watch(
   () => props.modelValue,
   (val: string) => {
@@ -50,7 +42,6 @@ watch(
     immediate: true
   }
 )
-
 // 监听
 watch(
   () => valueHtml.value,
@@ -58,11 +49,9 @@ watch(
     emit('update:modelValue', val)
   }
 )
-
 const handleCreated = (editor: IDomEditor) => {
   editorRef.value = editor
 }
-
 // 编辑器配置
 const editorConfig = computed((): IEditorConfig => {
   return Object.assign(
@@ -72,19 +61,19 @@ const editorConfig = computed((): IEditorConfig => {
       customAlert: (s: string, t: string) => {
         switch (t) {
           case 'success':
-            ElMessage.success(s)
+            useMessage().success(s)
             break
           case 'info':
-            ElMessage.info(s)
+            useMessage().info(s)
             break
           case 'warning':
-            ElMessage.warning(s)
+            useMessage().warning(s)
             break
           case 'error':
-            ElMessage.error(s)
+            useMessage().error(s)
             break
           default:
-            ElMessage.info(s)
+            useMessage().info(s)
             break
         }
       },
@@ -99,20 +88,16 @@ const editorConfig = computed((): IEditorConfig => {
           maxNumberOfFiles: 10,
           // 选择文件时的类型限制，默认为 ['image/*'] 。如不想限制，则设置为 []
           allowedFileTypes: ['image/*'],
-
           // 自定义增加 http  header
           headers: {
             Accept: '*',
             Authorization: 'Bearer ' + uploadRefreshToken(), // 使用 getRefreshToken() 方法，而不使用 getAccessToken() 方法的原因：Editor 无法方便的刷新访问令牌
             [TENANT_HEADER]: uploadTenantId()
           },
-
           // 超时时间，默认为 10 秒
           timeout: 15 * 1000, // 15 秒
-
           // form-data fieldName，后端接口参数名称，默认值wangeditor-uploaded-image
           fieldName: 'file',
-
           // 上传之前触发
           onBeforeUpload(file: File) {
             // console.log(file)
@@ -147,20 +132,16 @@ const editorConfig = computed((): IEditorConfig => {
           maxNumberOfFiles: 10,
           // 选择文件时的类型限制，默认为 ['video/*'] 。如不想限制，则设置为 []
           allowedFileTypes: ['video/*'],
-
           // 自定义增加 http  header
           headers: {
             Accept: '*',
             Authorization: 'Bearer ' + getRefreshToken(), // 使用 getRefreshToken() 方法，而不使用 getAccessToken() 方法的原因：Editor 无法方便的刷新访问令牌
             [TENANT_HEADER]: getTenantId()
           },
-
           // 超时时间，默认为 30 秒
           timeout: 15 * 1000, // 15 秒
-
           // form-data fieldName，后端接口参数名称，默认值wangeditor-uploaded-image
           fieldName: 'file',
-
           // 上传之前触发
           onBeforeUpload(file: File) {
             // console.log(file)
@@ -193,36 +174,29 @@ const editorConfig = computed((): IEditorConfig => {
     props.editorConfig || {}
   )
 })
-
 const editorStyle = computed(() => {
   return {
     height: isNumber(props.height) ? `${props.height}px` : props.height
   }
 })
-
 // 回调函数
 const handleChange = (editor: IDomEditor) => {
   emit('change', editor)
 }
-
 // 组件销毁时，及时销毁编辑器
 onBeforeUnmount(() => {
   const editor = unref(editorRef.value)
-
   // 销毁，并移除 editor
   editor?.destroy()
 })
-
 const getEditorRef = async (): Promise<IDomEditor> => {
   await nextTick()
   return unref(editorRef.value) as IDomEditor
 }
-
 defineExpose({
   getEditorRef
 })
 </script>
-
 <template>
   <div class="border-1 border-solid border-[var(--tags-view-border-color)] z-10">
     <!-- 工具栏 -->
@@ -242,5 +216,4 @@ defineExpose({
     />
   </div>
 </template>
-
 <style src="@wangeditor/editor/dist/css/style.css"></style>

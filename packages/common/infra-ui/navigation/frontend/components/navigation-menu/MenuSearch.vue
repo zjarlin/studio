@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElDialog, ElIcon, ElOption, ElSelect } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
+import { UiDialog, UiIcon, UiOption, UiSelect, UiButton } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { createNavigationSearchEntries, filterNavigationEntries } from './search.mjs'
 import type { NavigationItem } from './types'
 
@@ -11,9 +11,9 @@ import type { NavigationItem } from './types'
  * 只做「找哪一条」「点了哪一条」，不跳转也不读权限 —— `select(id)` 交给宿主，
  * 与 `NavigationMenu` 消费同一份 `items`，所以搜索结果不会出现侧栏里没有的入口。
  *
- * 顶部那一行是**原生按钮 + `.icon-button`** 而不是 `ElButton`：它要和顶栏里
+ * 顶部那一行是**原生按钮 + `.icon-button`** 而不是 `UiButton`：它要和顶栏里
  * 全屏 / 设置 / 主题这些图标按钮逐像素并排（宽 38、高 50，都是 `--top-icon-*` 令牌），
- * `ElButton` 自带的内边距与行高会让它高矮不齐。
+ * `UiButton` 自带的内边距与行高会让它高矮不齐。
  *
  * 快捷键的三条边界（都有反例）：
  * - **焦点在输入框里不抢键**：用户正在打字时 `Ctrl/Cmd+K` 可能另有含义（浏览器默认是
@@ -32,7 +32,7 @@ const emit = defineEmits<{ select: [id: string] }>()
 const visible = ref(false)
 const query = ref('')
 const selected = ref<string>()
-const select = ref<InstanceType<typeof ElSelect>>()
+const select = ref<InstanceType<typeof UiSelect>>()
 const entries = computed(() => createNavigationSearchEntries(props.items))
 const matches = computed(() => filterNavigationEntries(entries.value, query.value))
 
@@ -89,11 +89,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', listenShortcut))
     aria-keyshortcuts="Control+k Meta+k"
     @click="openSearch"
   >
-    <ElIcon>
-      <Search />
-    </ElIcon>
+    <UiIcon>
+      <Icon name="ep:search" />
+    </UiIcon>
   </button>
-  <ElDialog
+  <UiDialog
     v-model="visible"
     :title="title"
     width="min(520px, calc(100vw - 32px))"
@@ -102,7 +102,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', listenShortcut))
     @opened="focusSearch"
     @keydown.esc.capture="closeSearch"
   >
-    <ElSelect
+    <UiSelect
       ref="select"
       v-model="selected"
       class="menu-search-select w-full"
@@ -116,13 +116,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', listenShortcut))
       :no-data-text="emptyText"
       @change="selectItem"
     >
-      <ElOption
+      <UiOption
         v-for="entry in matches"
         :key="entry.id"
         :value="entry.id"
         :label="entry.breadcrumb"
         :title="entry.breadcrumb"
       />
-    </ElSelect>
-  </ElDialog>
+    </UiSelect>
+  </UiDialog>
 </template>

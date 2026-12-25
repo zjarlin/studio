@@ -25,14 +25,16 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "@zjarlin/http": "workspace:*",
     "@deepseek-ai/cordis": "catalog:peer",
-    "vue": "catalog:peer",
-    "element-plus": "catalog:peer",
-    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/config-center": "workspace:*"
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
     "vue": {

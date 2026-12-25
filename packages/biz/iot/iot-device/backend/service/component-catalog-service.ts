@@ -22,6 +22,7 @@
  * 是几 KB 到几十 KB 的 JSON，而默认 limit 是 500。所以这三处保留 SQL，但列名、
  * 参数、方言差异仍然各自只有一处（见各方法上的注释）。
  */
+import { nodeVisible } from './graph-visibility.ts'
 import { createHash } from 'node:crypto'
 import { identifierFromName } from '@zjarlin/ui-foundation/value/name-identifier'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
@@ -33,8 +34,6 @@ import {
   type FieldFilter,
   type OrmSession,
   type QueryOptions, namedResultOf } from '@zjarlin/tgm-ext/backend'
-import { bindId } from '@zjarlin/entity-model/backend'
-import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
 import type {
   ComponentDefinitionView,
   ComponentSaveInput,
@@ -44,6 +43,9 @@ import type {
   ProtocolConfiguration,
   ProtocolPoint,
 } from '../model/component-model.ts'
+import { bindId } from '@zjarlin/entity-model/backend'
+import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
+import type {
 import { nodeVisible } from './graph-visibility.ts'
 
 /**

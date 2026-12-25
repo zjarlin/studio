@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
-import { ArrowDown, SwitchButton, User, UserFilled } from '@element-plus/icons-vue'
+import { UiMessageBox, UiDropdown, UiAvatar, UiIcon, UiDropdownMenu, UiDropdownItem } from '@zjarlin/ui-overlay'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import { getAccountState, logout } from '@zjarlin/ui-ports/host/account'
 import { hasSession, isHostAuthConfigured, sessionRevision } from '@zjarlin/ui-ports/host/auth'
 import { t } from '@zjarlin/i18n/messages'
@@ -50,7 +50,7 @@ const handleCommand = async (command: string) => {
     }
     if (busy.value) return
     try {
-        await ElMessageBox.confirm(t('account.logoutConfirm'), t('account.logout'), {
+        await UiMessageBox.confirm(t('account.logoutConfirm'), t('account.logout'), {
             confirmButtonText: t('account.logout'),
             cancelButtonText: t('account.cancelLogout'),
             type: 'warning'
@@ -70,35 +70,35 @@ const handleCommand = async (command: string) => {
 </script>
 
 <template>
-    <ElDropdown v-if="authenticated" trigger="click" @command="handleCommand">
+    <UiDropdown v-if="authenticated" trigger="click" @command="handleCommand">
         <button type="button" class="header-user" :disabled="busy" :aria-label="t('account.userMenu')">
-            <ElAvatar :size="26" :src="getAccountState().profile?.avatar || undefined" :icon="UserFilled" />
+            <UiAvatar :size="26" :src="getAccountState().profile?.avatar || undefined" :icon="'ep:user-filled'" />
             <span class="header-user-name">{{ displayName }}</span>
-            <ElIcon class="header-user-arrow">
-                <ArrowDown />
-            </ElIcon>
+            <UiIcon class="header-user-arrow">
+                <Icon name="ep:arrow-down" />
+            </UiIcon>
         </button>
         <template #dropdown>
-            <ElDropdownMenu>
-                <ElDropdownItem v-if="props.accountLabel" disabled>
+            <UiDropdownMenu>
+                <UiDropdownItem v-if="props.accountLabel" disabled>
                     <span class="max-w-56 break-all">{{ props.accountLabel }}</span>
-                </ElDropdownItem>
-                <ElDropdownItem command="profile" :icon="User">{{
+                </UiDropdownItem>
+                <UiDropdownItem command="profile" :icon="'ep:user'">{{
                     t('account.personalCenter')
-                    }}</ElDropdownItem>
-                <ElDropdownItem
+                    }}</UiDropdownItem>
+                <UiDropdownItem
                     v-for="item in props.extraCommands"
                     :key="item.command"
                     :command="item.command"
                     :icon="item.icon"
                     :divided="item.divided"
-                >{{ item.label }}</ElDropdownItem>
-                <ElDropdownItem command="logout" :icon="SwitchButton" divided :disabled="busy">{{
+                >{{ item.label }}</UiDropdownItem>
+                <UiDropdownItem command="logout" :icon="'ep:switch-button'" divided :disabled="busy">{{
                     t('account.logout')
-                    }}</ElDropdownItem>
-            </ElDropdownMenu>
+                    }}</UiDropdownItem>
+            </UiDropdownMenu>
         </template>
-    </ElDropdown>
+    </UiDropdown>
     <button
         v-else-if="authConfigured && router.hasRoute('login')"
         type="button"
@@ -107,6 +107,6 @@ const handleCommand = async (command: string) => {
         :title="t('account.login')"
         @click="goLogin"
     >
-        <ElAvatar :size="26" :icon="UserFilled" />
+        <UiAvatar :size="26" :icon="'ep:user-filled'" />
     </button>
 </template>

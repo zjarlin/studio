@@ -32,7 +32,7 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@element-plus/icons-vue": "catalog:peer",
+    "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/captcha": "workspace:*",
     "@zjarlin/config-center": "workspace:*",
     "@zjarlin/cordis-ext": "workspace:*",
@@ -44,9 +44,7 @@
     "@zjarlin/plugin-market": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
-    "@zjarlin/ui-overlay": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "catalog:peer",
     "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {

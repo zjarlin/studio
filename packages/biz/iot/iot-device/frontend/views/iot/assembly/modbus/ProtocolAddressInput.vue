@@ -1,52 +1,52 @@
 <template>
-    <el-input v-model="model" :disabled="disabled" :placeholder="placeholder">
-        <template v-if="supported" #append><el-tooltip :content="`配置${label}`"><el-button :icon="Setting"
+    <UiInput v-model="model" :disabled="disabled" :placeholder="placeholder">
+        <template v-if="supported" #append><UiTooltip :content="`配置${label}`"><UiButton :icon="'ep:setting'"
                     :disabled="disabled || !connection" :aria-label="`配置${label}`"
-                    @click="open" /></el-tooltip></template>
-    </el-input>
-    <el-dialog v-model="visible" :title="`${label} · ${propertyTitle}`" width="min(640px, calc(100vw - 24px))" top="6vh"
+                    @click="open" /></UiTooltip></template>
+    </UiInput>
+    <UiDialog v-model="visible" :title="`${label} · ${propertyTitle}`" width="min(640px, calc(100vw - 24px))" top="6vh"
         class="protocol-address-dialog" append-to-body destroy-on-close>
         <div v-if="connection" class="address-body">
-            <div class="address-context"><strong>{{ connection.name }}</strong><el-tag size="small">{{
-                connection.protocolCode }}</el-tag><el-tag size="small" type="info">{{ connection.driverId
-                    }}</el-tag>
+            <div class="address-context"><strong>{{ connection.name }}</strong><UiTag size="small">{{
+                connection.protocolCode }}</UiTag><UiTag size="small" type="info">{{ connection.driverId
+                    }}</UiTag>
             </div>
             <div v-if="schema" class="property-context">
                 <span class="property-context-label">物模型</span>
-                <el-tag size="small" effect="plain">{{ schema.type || '未声明类型' }}</el-tag>
-                <el-tag v-if="schema.unit" size="small" effect="plain">单位 {{ schema.unit }}</el-tag>
-                <el-tag v-if="schema.enum" size="small" effect="plain">枚举 {{ schema.enum.length }} 项</el-tag>
-                <el-tag v-if="schema.minimum !== undefined || schema.maximum !== undefined" size="small"
+                <UiTag size="small" effect="plain">{{ schema.type || '未声明类型' }}</UiTag>
+                <UiTag v-if="schema.unit" size="small" effect="plain">单位 {{ schema.unit }}</UiTag>
+                <UiTag v-if="schema.enum" size="small" effect="plain">枚举 {{ schema.enum.length }} 项</UiTag>
+                <UiTag v-if="schema.minimum !== undefined || schema.maximum !== undefined" size="small"
                     effect="plain">范围
-                    {{ schema.minimum ?? '−∞' }} ~ {{ schema.maximum ?? '+∞' }}</el-tag>
-                <el-tag size="small" effect="plain">{{ schema.writeOnly ? '只写' : schema.readOnly ? '只读' : '可读写'
-                    }}</el-tag>
+                    {{ schema.minimum ?? '−∞' }} ~ {{ schema.maximum ?? '+∞' }}</UiTag>
+                <UiTag size="small" effect="plain">{{ schema.writeOnly ? '只写' : schema.readOnly ? '只读' : '可读写'
+                    }}</UiTag>
             </div>
-            <el-segmented v-if="supported" v-model="mode"
+            <UiSegmented v-if="supported" v-model="mode"
                 :options="[{ label: '结构化地址', value: 'structured' }, { label: '原始地址', value: 'raw' }]" class="mode"
                 @change="switchMode" />
-            <el-form v-if="mode === 'structured' && fields" label-width="120px" class="address-form">
+            <UiForm v-if="mode === 'structured' && fields" label-width="120px" class="address-form">
                 <ProtocolAddressFields v-model="fields" :connection="connection" :writable="!!writable" />
-            </el-form>
-            <el-input v-else v-model="raw" type="textarea" :rows="3" :placeholder="placeholder" />
+            </UiForm>
+            <UiInput v-else v-model="raw" type="textarea" :rows="3" :placeholder="placeholder" />
             <!-- 预览是**该协议规范的地址串**（`%DB1.DBW0:INT` / `D100:INT` / `holding-register:1:INT`），
                  不是我们的中间表示：现场就是这个写法，能直接对着编程软件核对。
                  「给驱动的那串」只在排障时才需要，收在下面一行，默认折叠。 -->
-            <el-alert v-if="preview.error" :title="preview.error" type="error" :closable="false" class="preview" />
-            <el-form v-else label-width="120px" class="preview">
-                <el-form-item :label="t('iotAssembly.connectionAddress')"><el-input
-                        :model-value="preview.address" readonly /></el-form-item>
-                <el-form-item v-if="preview.driverAddress !== preview.address"
-                    :label="t('iotAssembly.driverAddress')"><el-input
-                        :model-value="preview.driverAddress" readonly /></el-form-item>
-            </el-form>
+            <UiAlert v-if="preview.error" :title="preview.error" type="error" :closable="false" class="preview" />
+            <UiForm v-else label-width="120px" class="preview">
+                <UiFormItem :label="t('iotAssembly.connectionAddress')"><UiInput
+                        :model-value="preview.address" readonly /></UiFormItem>
+                <UiFormItem v-if="preview.driverAddress !== preview.address"
+                    :label="t('iotAssembly.driverAddress')"><UiInput
+                        :model-value="preview.driverAddress" readonly /></UiFormItem>
+            </UiForm>
         </div>
-        <template #footer><el-button @click="visible = false">取消</el-button><el-button type="primary"
-                :disabled="!!preview.error" @click="apply">确定</el-button></template>
-    </el-dialog>
+        <template #footer><UiButton @click="visible = false">取消</UiButton><UiButton type="primary"
+                :disabled="!!preview.error" @click="apply">确定</UiButton></template>
+    </UiDialog>
 </template>
 <script setup lang="ts">
-import { Setting } from '@element-plus/icons-vue'
+import { UiInput, UiTooltip, UiButton, UiDialog, UiTag, UiSegmented, UiForm, UiAlert, UiFormItem } from '@zjarlin/ui-overlay'
 import { convertPlc4xAddress, normalizeProtocolName } from '@zjarlin/plc4x-ts/shared'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

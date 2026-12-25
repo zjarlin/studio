@@ -1,19 +1,19 @@
 <template>
   <section class="verification" :aria-label="t('iotSetup.verify')">
-    <el-alert
+    <UiAlert
       :title="t(dirty ? 'iotSetup.validationChanged' : 'iotSetup.saved')"
       :type="dirty ? 'warning' : 'success'"
       :closable="false"
     />
-    <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <el-button
+    <UiAlert v-if="error" :title="error" type="error" :closable="false" />
+    <UiButton
       v-if="driver?.operations.includes('READ')"
       :disabled="dirty"
       :loading="busy"
       @click="emit('read')"
-      >{{ t('iotSetup.read') }}</el-button
+      >{{ t('iotSetup.read') }}</UiButton
     >
-    <el-alert
+    <UiAlert
       v-else
       :title="
         t(
@@ -25,21 +25,22 @@
       type="info"
       :closable="false"
     />
-    <el-table v-if="samples.length" :data="samples">
-      <el-table-column prop="key" :label="t('iotSetup.property')" min-width="200" />
-      <el-table-column prop="value" :label="t('iotSetup.value')" min-width="120" />
-      <el-table-column :label="t('iotSetup.quality')" width="130"
+    <UiTable v-if="samples.length" :data="samples">
+      <UiTableColumn prop="key" :label="t('iotSetup.property')" min-width="200" />
+      <UiTableColumn prop="value" :label="t('iotSetup.value')" min-width="120" />
+      <UiTableColumn :label="t('iotSetup.quality')" width="130"
         ><template #default="{ row }"
-          ><el-tag :type="row.quality === 'OK' ? 'success' : 'danger'">{{
+          ><UiTag :type="row.quality === 'OK' ? 'success' : 'danger'">{{
             row.quality
-          }}</el-tag></template
-        ></el-table-column
+          }}</UiTag></template
+        ></UiTableColumn
       >
-      <el-table-column prop="error" :label="t('iotAssembly.error')" min-width="180" />
-    </el-table>
+      <UiTableColumn prop="error" :label="t('iotAssembly.error')" min-width="180" />
+    </UiTable>
   </section>
 </template>
 <script setup lang="ts">
+import { UiAlert, UiButton, UiTable, UiTableColumn, UiTag } from '@zjarlin/ui-overlay'
 import { useI18n } from 'vue-i18n'
 import type { DriverDescriptor, PropertySample } from '../shared/types'
 defineProps<{

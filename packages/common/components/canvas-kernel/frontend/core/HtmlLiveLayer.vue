@@ -279,10 +279,16 @@ function onMessage(event: MessageEvent) {
       )
       return
     }
+    // 源码组件 `emit(name, ...args)` 的回传走同一条通道：`event` 是组件声明的事件名，
+    // `args` 是原始参数。绑定表里按名字匹配，动作仍走同一条 CAPABILITY/ACTION 通道。
+    const detail = data.detail
+    const value = type === 'COMPONENT_EVENT' && detail && typeof detail === 'object' && Array.isArray(detail.args)
+      ? { event: String(detail.event ?? ''), args: detail.args as unknown[] }
+      : (data.detail ?? undefined)
     emit('event', {
       type: type as CanvasEventType,
       nodeId: id,
-      value: data.detail ?? undefined
+      value
     })
   }
 }

@@ -26,18 +26,12 @@ import type {
 import { randomUUID } from 'node:crypto'
 import { eventConditionOf, eventSubscriptionOf } from '../../shared/event-binding.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
-import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { ClientRuntime, DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import {
   isDeviceEventConfigurationError,
   type DeviceEventSubscriptionHandle,
 } from '@zjarlin/device-client-ts/shared/contract'
 import { readingToSample } from './sample-conversion.ts'
-import { PlcRuntime } from './plc-runtime.ts'
-import { sampleOf } from './sample-conversion.ts'
-// PLC 轮询分支要用这两个符号；漏掉时 Bun 不做类型检查，直到运行时才抛
-// ReferenceError: resolvePlcDriver is not defined，把整台设备的采集任务打断。
-import { resolvePlcDriver } from '@zjarlin/iot-driver-ui/backend/mapping'
-import { pointToPlcTag } from './address-converter.ts'
 import { RuntimeTelemetryStore, type ActiveAssembly, type CollectionCheckpoint } from './telemetry-store.ts'
 import { ConditionEventLatchImpl, conditionMatches } from './condition-events.ts'
 import { eventDataSchemasOf } from '../service/assembly-plan.ts'
@@ -132,10 +126,13 @@ export class CollectionWorker {
   constructor(
     private readonly views: AssemblyViewService,
     private readonly store: RuntimeTelemetryStore,
-    private readonly plc: PlcRuntime,
-    private readonly devices: DeviceClientRuntime,
+    private readonly runtime: ClientRuntime,
     private readonly options: CollectionWorkerOptions = {},
   ) {}
+
+  private get devices(): DeviceClientRuntime {
+    return this.runtime.devices
+  }
 
   get tickIntervalMs(): number {
     return this.options.tickIntervalMs ?? DEFAULT_TICK
@@ -225,12 +222,6 @@ export class CollectionWorker {
         } catch (error) {
           failed.add(id)
           console.warn(`[iot-worker] 关闭设备会话 ${id} 失败：${errorMessage(error)}`)
-        }
-        try {
-          await this.plc.close(id)
-        } catch (error) {
-          failed.add(id)
-          console.warn(`[iot-worker] 关闭 PLC 会话 ${id} 失败：${errorMessage(error)}`)
         }
       }),
     )
@@ -797,34 +788,18 @@ export class CollectionWorker {
   }> {
     const samples: PropertySample[] = []
     let connectionError: string | undefined
-    let failureQuality = 'CONNECTION_ERROR'
+    const failureQuality = 'CONNECTION_ERROR'
     try {
-      if (this.devices.supports(connection)) {
-        // MQTT 这类订阅型协议：会话订阅主题后取最新报文，按装配换算求工程值。
-        const addresses = points.map((point) => point.readAddress ?? '')
-        const readings = await this.devices.readMany(connection, addresses)
-        points.forEach((point, index) => {
-          const reading = readings[index]
-          if (reading === undefined) return
-          // 工程换算与质量码映射都在 `readingToSample()` 里（库那一份口径），
-          // 这里不再补一行 `scaled(...)`；早先那样写会让两处口径分叉。
-          samples.push(readingToSample(point, reading))
-        })
-      } else {
-        failureQuality = 'PLC_INIT_FAILED'
-        const driver = resolvePlcDriver(connection.driverId, connection.protocolCode)
-        const tags = points.map((point) => pointToPlcTag(point, driver.protocol, 'read'))
-        const session = await this.plc.ensure(connection, tags)
-        failureQuality = 'PLC_READ_FAILED'
-        // 一次调度整批点位：Modbus/S7 会在会话层合并报文，不再逐点一次往返。
-        const readings = await session.readMany(tags.map((tag) => tag.id))
-        tags.forEach((tag, index) => {
-          const point = points[index]
-          const reading = readings[index]
-          if (point === undefined || reading === undefined) return
-          samples.push(sampleOf(point, reading))
-        })
-      }
+      // 所有协议走同一张会话表：一次调度整批点位，Modbus/S7 的合并报文在
+      // 一问一答适配层里，MQTT/OPC UA 是订阅缓存取最新值；工程换算与质量码
+      // 映射都在 `readingToSample()` 里，不再按协议分两套。
+      const addresses = points.map((point) => point.readAddress ?? '')
+      const readings = await this.devices.readMany(connection, addresses)
+      points.forEach((point, index) => {
+        const reading = readings[index]
+        if (reading === undefined) return
+        samples.push(readingToSample(point, reading))
+      })
     } catch (error) {
       connectionError = errorMessage(error)
       for (const point of points.slice(samples.length)) {

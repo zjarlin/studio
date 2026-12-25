@@ -8,37 +8,38 @@
   <section class="instances" :aria-label="t('iotSetup.assembly')">
     <div class="heading">
       <strong>{{ t('iotSetup.assemblyDetail') }}</strong>
-      <el-tag size="small" type="info" effect="plain" round>{{ components.length }}</el-tag>
+      <UiTag size="small" type="info" effect="plain" round>{{ components.length }}</UiTag>
       <span class="hint">{{ t('iotSetup.assemblyDetailHint') }}</span>
     </div>
-    <el-table :data="components" class="instance-table" row-key="instanceKey">
-      <el-table-column :label="t('iotSetup.component')" min-width="200">
+    <UiTable :data="components" class="instance-table" row-key="instanceKey">
+      <UiTableColumn :label="t('iotSetup.component')" min-width="200">
         <template #default="{ row }">
           <strong>{{ row.title }}</strong>
           <div class="key">{{ row.key }}.{{ row.instanceKey }}</div>
         </template>
-      </el-table-column>
-      <el-table-column :label="t('iotAssembly.instanceConnection')" min-width="220">
+      </UiTableColumn>
+      <UiTableColumn :label="t('iotAssembly.instanceConnection')" min-width="220">
         <template #default="{ row }">
           <span v-if="row.connectionId" class="bound-text">{{
             connectionName(row.connectionId)
           }}</span>
-          <el-tag v-else size="small" type="warning" effect="light" round>
+          <UiTag v-else size="small" type="warning" effect="light" round>
             {{ t('iotSetup.unboundGoAccess') }}
-          </el-tag>
+          </UiTag>
         </template>
-      </el-table-column>
-      <el-table-column :label="t('iotAssembly.operation')" width="96" align="right">
+      </UiTableColumn>
+      <UiTableColumn :label="t('iotAssembly.operation')" width="96" align="right">
         <template #default="{ row }">
-          <el-button link type="danger" size="small" @click="emit('remove', row)">
+          <UiButton link type="danger" size="small" @click="emit('remove', row)">
             {{ t('iotSetup.remove') }}
-          </el-button>
+          </UiButton>
         </template>
-      </el-table-column>
-    </el-table>
+      </UiTableColumn>
+    </UiTable>
   </section>
 </template>
 <script setup lang="ts">
+import { UiTag, UiTable, UiTableColumn, UiButton } from '@zjarlin/ui-overlay'
 import { useI18n } from 'vue-i18n'
 import type { ComponentInstance, ConnectionConfiguration } from '../shared/types'
 const props = defineProps<{

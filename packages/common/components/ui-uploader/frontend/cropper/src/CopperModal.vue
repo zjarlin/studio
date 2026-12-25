@@ -21,13 +21,13 @@
           </div>
 
           <div :class="`${prefixCls}-toolbar`" class="flex justify-between items-center mt-[10px]">
-            <el-upload :before-upload="handleBeforeUpload" :file-list="[]" accept="image/*">
-              <el-tooltip :content="t('cropper.selectImage')" placement="bottom">
+            <UiUpload :before-upload="handleBeforeUpload" :file-list="[]" accept="image/*">
+              <UiTooltip :content="t('cropper.selectImage')" placement="bottom">
                 <XButton pre-icon="ant-design:upload-outlined" type="primary" />
-              </el-tooltip>
-            </el-upload>
-            <el-space>
-              <el-tooltip :content="t('cropper.btn_reset')" placement="bottom">
+              </UiTooltip>
+            </UiUpload>
+            <UiSpace>
+              <UiTooltip :content="t('cropper.btn_reset')" placement="bottom">
                 <XButton
                   :disabled="!src"
                   pre-icon="ant-design:reload-outlined"
@@ -35,8 +35,8 @@
                   type="primary"
                   @click="handlerToolbar('reset')"
                 />
-              </el-tooltip>
-              <el-tooltip :content="t('cropper.btn_rotate_left')" placement="bottom">
+              </UiTooltip>
+              <UiTooltip :content="t('cropper.btn_rotate_left')" placement="bottom">
                 <XButton
                   :disabled="!src"
                   pre-icon="ant-design:rotate-left-outlined"
@@ -44,8 +44,8 @@
                   type="primary"
                   @click="handlerToolbar('rotate', -45)"
                 />
-              </el-tooltip>
-              <el-tooltip :content="t('cropper.btn_rotate_right')" placement="bottom">
+              </UiTooltip>
+              <UiTooltip :content="t('cropper.btn_rotate_right')" placement="bottom">
                 <XButton
                   :disabled="!src"
                   pre-icon="ant-design:rotate-right-outlined"
@@ -53,8 +53,8 @@
                   type="primary"
                   @click="handlerToolbar('rotate', 45)"
                 />
-              </el-tooltip>
-              <el-tooltip :content="t('cropper.btn_scale_x')" placement="bottom">
+              </UiTooltip>
+              <UiTooltip :content="t('cropper.btn_scale_x')" placement="bottom">
                 <XButton
                   :disabled="!src"
                   pre-icon="vaadin:arrows-long-h"
@@ -62,8 +62,8 @@
                   type="primary"
                   @click="handlerToolbar('scaleX')"
                 />
-              </el-tooltip>
-              <el-tooltip :content="t('cropper.btn_scale_y')" placement="bottom">
+              </UiTooltip>
+              <UiTooltip :content="t('cropper.btn_scale_y')" placement="bottom">
                 <XButton
                   :disabled="!src"
                   pre-icon="vaadin:arrows-long-v"
@@ -71,8 +71,8 @@
                   type="primary"
                   @click="handlerToolbar('scaleY')"
                 />
-              </el-tooltip>
-              <el-tooltip :content="t('cropper.btn_zoom_in')" placement="bottom">
+              </UiTooltip>
+              <UiTooltip :content="t('cropper.btn_zoom_in')" placement="bottom">
                 <XButton
                   :disabled="!src"
                   pre-icon="ant-design:zoom-in-outlined"
@@ -80,8 +80,8 @@
                   type="primary"
                   @click="handlerToolbar('zoom', 0.1)"
                 />
-              </el-tooltip>
-              <el-tooltip :content="t('cropper.btn_zoom_out')" placement="bottom">
+              </UiTooltip>
+              <UiTooltip :content="t('cropper.btn_zoom_out')" placement="bottom">
                 <XButton
                   :disabled="!src"
                   pre-icon="ant-design:zoom-out-outlined"
@@ -89,8 +89,8 @@
                   type="primary"
                   @click="handlerToolbar('zoom', -0.1)"
                 />
-              </el-tooltip>
-            </el-space>
+              </UiTooltip>
+            </UiSpace>
           </div>
         </div>
         <div :class="`${prefixCls}-right`" class="h-[340px] w-[45%]">
@@ -99,21 +99,22 @@
           </div>
           <template v-if="previewSource">
             <div :class="`${prefixCls}-group`" class="flex items-center justify-around pt-[8px] mt-[8px] border-t border-solid">
-              <el-avatar :src="previewSource" size="large" />
-              <el-avatar :size="48" :src="previewSource" />
-              <el-avatar :size="64" :src="previewSource" />
-              <el-avatar :size="80" :src="previewSource" />
+              <UiAvatar :src="previewSource" size="large" />
+              <UiAvatar :size="48" :src="previewSource" />
+              <UiAvatar :size="64" :src="previewSource" />
+              <UiAvatar :size="80" :src="previewSource" />
             </div>
           </template>
         </div>
       </div>
       <template #footer>
-        <el-button type="primary" @click="handleOk">{{ t('cropper.okText') }}</el-button>
+        <UiButton type="primary" @click="handleOk">{{ t('cropper.okText') }}</UiButton>
       </template>
     </Dialog>
   </div>
 </template>
 <script lang="ts" setup>
+import { UiUpload, UiTooltip, UiAvatar, UiButton, UiSpace } from '@zjarlin/ui-overlay'
 import { ref } from 'vue'
 import { useI18n } from '@zjarlin/i18n/host'
 import { dataURLtoBlob } from '@zjarlin/ui-foundation/value/blob'

@@ -121,8 +121,9 @@ export class AgentController {
       if (pageKey === undefined) return problem(400, 'pageKey 不能为空且不能超过 256 个字符')
       const prompt = typeof body.prompt === 'string' ? body.prompt : ''
       if (prompt.length > 32_000) return problem(400, '页面提示词不能超过 32000 个字符')
-      const modelCode = typeof body.modelCode === 'string' ? body.modelCode.trim() : ''
-      if (modelCode.length > 255) return problem(400, '模型标识不能超过 255 个字符')
+      // body.modelCode 缺省沿用已存模型；显式空串才算清空。
+      const modelCode = typeof body.modelCode === 'string' ? body.modelCode.trim() : undefined
+      if (modelCode !== undefined && modelCode.length > 255) return problem(400, '模型标识不能超过 255 个字符')
       return json(await this.prompts.save(principal.tenant, pageKey, prompt, modelCode, principal.user))
     }
     return problem(405, '请求方法不支持')

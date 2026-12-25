@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElSplitter, ElSplitterPanel } from 'element-plus'
+import { UiSplitter, UiSplitterPanel } from '@zjarlin/ui-overlay'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { SplitPaneBreakpoints } from './types.ts'
 
@@ -48,7 +48,7 @@ let observer: ResizeObserver | undefined
 
 const stackAt = computed(() => props.breakpoints?.stack ?? 0)
 const sized = computed(() => (props.collapsed ? 0 : props.size))
-// `ElSplitterPanel` 会把传进来的 `size` 按 `min` 夹住：收起时只把 size 写成 0，
+// `UiSplitterPanel` 会把传进来的 `size` 按 `min` 夹住：收起时只把 size 写成 0，
 // 会被 min（例如 200px）立刻抬回去，表现为「点了折叠又弹开」。所以收起期间
 // min 也必须一起降到 0，展开时再恢复调用方的值。
 const sizedMin = computed(() => (props.collapsed ? 0 : props.min))
@@ -95,8 +95,8 @@ function onCollapse(_index: number, type: 'start' | 'end') {
 
 <template>
   <div ref="root" class="split-pane flex min-h-0 min-w-0">
-    <ElSplitter class="split-pane__splitter min-h-0 min-w-0 flex-1" :layout="stacked ? 'vertical' : 'horizontal'" :aria-label="ariaLabel" @collapse="onCollapse">
-      <ElSplitterPanel
+    <UiSplitter class="split-pane__splitter min-h-0 min-w-0 flex-1" :layout="stacked ? 'vertical' : 'horizontal'" :aria-label="ariaLabel" @collapse="onCollapse">
+      <UiSplitterPanel
         :size="side === 'start' ? sized : undefined"
         :min="side === 'start' ? sizedMin : undefined"
         :max="side === 'start' ? max : undefined"
@@ -106,8 +106,8 @@ function onCollapse(_index: number, type: 'start' | 'end') {
         @update:size="onStartSize"
       >
         <slot name="start" />
-      </ElSplitterPanel>
-      <ElSplitterPanel
+      </UiSplitterPanel>
+      <UiSplitterPanel
         :size="side === 'end' ? sized : undefined"
         :min="side === 'end' ? min : undefined"
         :max="side === 'end' ? max : undefined"
@@ -117,7 +117,7 @@ function onCollapse(_index: number, type: 'start' | 'end') {
         @update:size="onEndSize"
       >
         <slot name="end" />
-      </ElSplitterPanel>
-    </ElSplitter>
+      </UiSplitterPanel>
+    </UiSplitter>
   </div>
 </template>

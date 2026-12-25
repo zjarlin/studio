@@ -1,7 +1,7 @@
 <template>
-  <el-select :disabled="disabled" v-if="schema?.enum" :model-value="selectedIndex" @update:model-value="select"><el-option v-for="(value, index) in schema.enum" :key="index" :value="index" :label="String(value)" /></el-select>
-  <el-switch :disabled="disabled" v-else-if="schema?.type === 'boolean'" :model-value="Boolean(modelValue)" @update:model-value="$emit('update:modelValue', $event)" />
-  <el-input
+  <UiSelect :disabled="disabled" v-if="schema?.enum" :model-value="selectedIndex" @update:model-value="select"><UiOption v-for="(value, index) in schema.enum" :key="index" :value="index" :label="String(value)" /></UiSelect>
+  <UiSwitch :disabled="disabled" v-else-if="schema?.type === 'boolean'" :model-value="Boolean(modelValue)" @update:model-value="$emit('update:modelValue', $event)" />
+  <UiInput
     :disabled="disabled"
     v-else-if="(schema?.type === 'number' || schema?.type === 'integer') && numeric?.text"
     v-model="numberDraft"
@@ -9,9 +9,9 @@
     @change="changeNumber"
     @keyup.enter="changeNumber(numberDraft)"
   />
-  <el-input-number :disabled="disabled" v-else-if="schema?.type === 'number' || schema?.type === 'integer'" :model-value="Number(modelValue || 0)" :min="schema.minimum" :max="schema.maximum" :step="schema.type === 'integer' ? 1 : 0.1" @update:model-value="$emit('update:modelValue', $event)" />
-  <el-input :disabled="disabled" v-else-if="schema?.type === 'string'" :model-value="String(modelValue ?? '')" @update:model-value="$emit('update:modelValue', $event)" />
-  <el-input
+  <UiInputNumber :disabled="disabled" v-else-if="schema?.type === 'number' || schema?.type === 'integer'" :model-value="Number(modelValue || 0)" :min="schema.minimum" :max="schema.maximum" :step="schema.type === 'integer' ? 1 : 0.1" @update:model-value="$emit('update:modelValue', $event)" />
+  <UiInput :disabled="disabled" v-else-if="schema?.type === 'string'" :model-value="String(modelValue ?? '')" @update:model-value="$emit('update:modelValue', $event)" />
+  <UiInput
     :disabled="disabled"
     v-else
     v-model="draft"
@@ -21,8 +21,9 @@
   />
 </template>
 <script setup lang="ts">
+import { UiSelect, UiOption, UiSwitch, UiInput, UiInputNumber } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 import { computed, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
 import { numericTextOf, numericTokenValue } from './valueEditing.ts'
 const props = defineProps<{ modelValue: unknown; schema?: Record<string, any>; disabled?: boolean; exactText?: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
@@ -58,7 +59,7 @@ function change(text: string) {
   try {
     emit('update:modelValue', JSON.parse(text))
   } catch {
-    ElMessage.error('请输入有效的 JSON 值')
+    useMessage().error('请输入有效的 JSON 值')
   }
 }
 /**
@@ -68,7 +69,7 @@ function change(text: string) {
 function changeNumber(text: string) {
   const value = numericTokenValue(String(text))
   if (value === undefined) {
-    ElMessage.error('请输入有效的 JSON 数字')
+    useMessage().error('请输入有效的 JSON 数字')
     return
   }
   emit('update:modelValue', value)

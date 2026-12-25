@@ -1,36 +1,36 @@
 <!-- 已固化为源码：由 Studio 生成后转为人工维护，生成器默认不再覆盖。 -->
 <template>
   <ContentWrap>
-    <el-form ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
-        <el-form-item label="所属节点" prop="ownerNodeId">
-          <el-input v-model="queryParams.ownerNodeId" clearable placeholder="请输入所属节点" @keyup.enter="handleQuery" />
-        </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon class="mr-5px" icon="ep:search" />查询</el-button>
-        <el-button @click="resetQuery"><Icon class="mr-5px" icon="ep:refresh" />重置</el-button>
+    <UiForm ref="queryFormRef" :inline="true" :model="queryParams" class="-mb-15px">
+        <UiFormItem label="所属节点" prop="ownerNodeId">
+          <UiInput v-model="queryParams.ownerNodeId" clearable placeholder="请输入所属节点" @keyup.enter="handleQuery" />
+        </UiFormItem>
+      <UiFormItem>
+        <UiButton @click="handleQuery"><Icon class="mr-5px" icon="ep:search" />查询</UiButton>
+        <UiButton @click="resetQuery"><Icon class="mr-5px" icon="ep:refresh" />重置</UiButton>
 
-      </el-form-item>
-    </el-form>
+      </UiFormItem>
+    </UiForm>
   </ContentWrap>
 
   <ContentWrap>
-    <el-table v-loading="loading" :data="rows">
+    <UiTable v-loading="loading" :data="rows">
 
-      <el-table-column align="center" label="行号" width="90">
+      <UiTableColumn align="center" label="行号" width="90">
         <template #default="scope">{{ (queryParams.pageNo - 1) * queryParams.pageSize + scope.$index + 1 }}</template>
-      </el-table-column>
-        <el-table-column align="center" label="连接配置状态" prop="status" min-width="120">
+      </UiTableColumn>
+        <UiTableColumn align="center" label="连接配置状态" prop="status" min-width="120">
           <template #default="scope"><dict-tag type="common_status" :value="scope.row.status" /></template>
-        </el-table-column>
-        <el-table-column label="所属产品或设备节点" prop="ownerNodeId" min-width="120" show-overflow-tooltip />
-        <el-table-column label="专有编解码能力（可选）" prop="capabilityKey" min-width="120" show-overflow-tooltip />
-        <el-table-column label="能力版本（可选）" prop="capabilityVersion" min-width="120" show-overflow-tooltip />
-        <el-table-column align="center" fixed="right" label="操作" width="160">
+        </UiTableColumn>
+        <UiTableColumn label="所属产品或设备节点" prop="ownerNodeId" min-width="120" show-overflow-tooltip />
+        <UiTableColumn label="专有编解码能力（可选）" prop="capabilityKey" min-width="120" show-overflow-tooltip />
+        <UiTableColumn label="能力版本（可选）" prop="capabilityVersion" min-width="120" show-overflow-tooltip />
+        <UiTableColumn align="center" fixed="right" label="操作" width="160">
           <template #default="scope">
-            <el-button link type="primary" @click="openDetail(scope.row.id)">查看</el-button>
+            <UiButton link type="primary" @click="openDetail(scope.row.id)">查看</UiButton>
           </template>
-        </el-table-column>
-    </el-table>
+        </UiTableColumn>
+    </UiTable>
     <Pagination v-model:limit="queryParams.pageSize" v-model:page="queryParams.pageNo" :total="total" @pagination="getList" />
   </ContentWrap>
 
@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import { UiForm, UiFormItem, UiInput, UiButton, UiTable, UiTableColumn } from '@zjarlin/ui-overlay'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { DriverBindingService, type EntityId, type EntityRecord } from '../../../shared/index.ts'
 import IotDriverBindingDetail from './IotDriverBindingDetail.vue'

@@ -33,11 +33,12 @@ export class PagePromptStore {
       : { pageKey, prompt: row.prompt, modelCode: row.model_code }
   }
 
+  /** `modelCode` 为 `undefined` 时沿用已有模型：避免只保存提示词时把已选模型清空。 */
   async save(
     tenant: string,
     pageKey: string,
     prompt: string,
-    modelCode: string,
+    modelCode: string | undefined,
     updatedBy: string,
   ): Promise<PagePromptRecord> {
     const updatedAt = String(Date.now())
@@ -46,11 +47,12 @@ export class PagePromptStore {
        VALUES(?,?,?,?,?,?)
        ON CONFLICT(tenant,page_key) DO UPDATE SET
          prompt=excluded.prompt,
-         model_code=excluded.model_code,
+         model_code=CASE WHEN ? THEN studio_agent_page_prompt.model_code ELSE excluded.model_code END,
          updated_by=excluded.updated_by,
          updated_at=excluded.updated_at`,
-      [tenant, pageKey, prompt, modelCode, updatedBy, updatedAt],
+      [tenant, pageKey, prompt, modelCode ?? '', updatedBy, updatedAt, modelCode === undefined ? 1 : 0],
     )
-    return { pageKey, prompt, modelCode }
+    const current = await this.get(tenant, pageKey)
+    return { pageKey, prompt, modelCode: current.modelCode }
   }
 }

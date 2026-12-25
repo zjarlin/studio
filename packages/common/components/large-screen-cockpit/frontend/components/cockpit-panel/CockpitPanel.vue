@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElAlert, ElButton, ElEmpty } from 'element-plus'
+import { UiAlert, UiButton, UiEmpty } from '@zjarlin/ui-overlay'
 import { computed } from 'vue'
 import { useAll, useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { CockpitSelectionPort } from '../../../shared/contracts.ts'
@@ -62,7 +62,7 @@ const code = computed(() => view.value.selection?.code ?? '')
 
 <template>
   <section class="cockpit-panel" :class="{ 'is-bare': props.bare }" aria-live="polite">
-    <ElAlert
+    <UiAlert
       v-if="view.status !== 'empty' && view.missingKind"
       class="cockpit-panel-notice"
       type="warning"
@@ -77,15 +77,15 @@ const code = computed(() => view.value.selection?.code ?? '')
       class="cockpit-panel-canvas"
       :code="code"
     />
-    <ElEmpty v-else-if="view.status === 'empty'" :description="t('cockpit.noCanvas')">
+    <UiEmpty v-else-if="view.status === 'empty'" :description="t('cockpit.noCanvas')">
       <p class="cockpit-panel-hint">{{ t('cockpit.noCanvasHint') }}</p>
-    </ElEmpty>
-    <ElEmpty v-else :description="t('cockpit.none')">
+    </UiEmpty>
+    <UiEmpty v-else :description="t('cockpit.none')">
       <p class="cockpit-panel-hint">{{ t('cockpit.noneHint') }}</p>
-      <ElButton type="primary" :disabled="!canReset" @click="selectionPort?.reset()">{{
+      <UiButton type="primary" :disabled="!canReset" @click="selectionPort?.reset()">{{
         t('cockpit.reset')
-      }}</ElButton>
-    </ElEmpty>
+      }}</UiButton>
+    </UiEmpty>
   </section>
 </template>
 

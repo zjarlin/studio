@@ -6,12 +6,13 @@
 // 这正是运行期指令（display:none）做不到的：指令钩子跑的时候子组件早已挂载。
 //
 // 用法：
-//   <Auth permi="system:user:create"><el-button>新增</el-button></Auth>
+//   <Auth permi="system:user:create"><UiButton>新增</UiButton></Auth>
 //   <Auth :permi="['a', 'b']">任一命中即显示</Auth>
 //   <Auth role="super_admin">...</Auth>
 //   <Auth permi="x"><template #fallback>无权限</template></Auth>
 import { computed } from 'vue'
 import { allows } from '@zjarlin/ui-ports/host'
+import { UiButton } from '@zjarlin/ui-overlay'
 
 defineOptions({ name: 'Auth' })
 

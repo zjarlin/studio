@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { UiAlert, UiInputNumber, UiButton, UiInput } from '@zjarlin/ui-overlay'
+import { useMessage } from '@zjarlin/ui-ports/host/message'
 /**
  * 分享记录：生成 / 复制 / 撤销外链。
  *
@@ -9,24 +11,18 @@ import { computed, ref, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { MemoryService, type ShareLink } from '@zjarlin/memory-ui/shared'
 import { appConfig } from '@zjarlin/config-center/host'
-import { useMessage } from '@zjarlin/ui-ports/host'
 import { formatTime } from '../public'
 import { shareUrl } from '../public'
-
 defineOptions({ name: 'MemoryShareDialog' })
-
 const props = defineProps<{ modelValue: boolean; sourceId: string; canEdit: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
-
 const service = useService(MemoryService)
 const message = useMessage()
-
 const link = ref<ShareLink | null>(null)
 const days = ref(1)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-
 const url = computed(() => {
   if (link.value === null) return ''
   try {
@@ -39,7 +35,6 @@ const url = computed(() => {
     return ''
   }
 })
-
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -51,11 +46,9 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
-
 watch(() => props.modelValue, (open) => {
   if (open) void load()
 }, { immediate: true })
-
 async function create(): Promise<void> {
   error.value = ''
   const value = days.value
@@ -74,7 +67,6 @@ async function create(): Promise<void> {
     busy.value = false
   }
 }
-
 async function copy(): Promise<void> {
   if (url.value === '') return
   try {
@@ -84,7 +76,6 @@ async function copy(): Promise<void> {
     message.error('无法写入剪贴板，请手动复制')
   }
 }
-
 async function revoke(): Promise<void> {
   try {
     await message.confirm('现有链接将立即失效。', '撤销分享', { type: 'warning' })
@@ -103,7 +94,6 @@ async function revoke(): Promise<void> {
   }
 }
 </script>
-
 <template>
   <Dialog
     :model-value="modelValue"
@@ -113,17 +103,17 @@ async function revoke(): Promise<void> {
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-loading="loading" class="flex flex-col gap-3">
-      <el-alert v-if="error" :title="error" type="error" :closable="false" />
+      <UiAlert v-if="error" :title="error" type="error" :closable="false" />
       <div class="flex items-center gap-2 text-13px">
         <span>有效天数</span>
-        <el-input-number v-model="days" :min="1" :max="365" :step="1" controls-position="right" />
-        <el-button type="primary" :loading="busy" :disabled="!canEdit" @click="create">生成分享链接</el-button>
+        <UiInputNumber v-model="days" :min="1" :max="365" :step="1" controls-position="right" />
+        <UiButton type="primary" :loading="busy" :disabled="!canEdit" @click="create">生成分享链接</UiButton>
       </div>
-      <el-input :model-value="url" readonly placeholder="尚未生成分享链接">
+      <UiInput :model-value="url" readonly placeholder="尚未生成分享链接">
         <template #append>
-          <el-button :disabled="url === ''" @click="copy">复制链接</el-button>
+          <UiButton :disabled="url === ''" @click="copy">复制链接</UiButton>
         </template>
-      </el-input>
+      </UiInput>
       <div class="text-12px text-[var(--el-text-color-secondary)]">
         <template v-if="link">有效期至 {{ formatTime(link.expiresAt) }}</template>
         <template v-else>尚未生成分享链接</template>
@@ -133,8 +123,8 @@ async function revoke(): Promise<void> {
       </div>
     </div>
     <template #footer>
-      <el-button type="danger" plain :disabled="link === null || busy" @click="revoke">撤销分享</el-button>
-      <el-button @click="emit('update:modelValue', false)">关闭</el-button>
+      <UiButton type="danger" plain :disabled="link === null || busy" @click="revoke">撤销分享</UiButton>
+      <UiButton @click="emit('update:modelValue', false)">关闭</UiButton>
     </template>
   </Dialog>
 </template>

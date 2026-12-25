@@ -35,6 +35,6 @@ export interface TagsViewLabels {
 export interface UserMenuExtraCommand {
   command: string
   label: string
-  icon?: Component
+  icon?: Component | string
   divided?: boolean
 }

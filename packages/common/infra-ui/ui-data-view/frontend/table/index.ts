@@ -1,6 +1,6 @@
 import type { Recordable } from '@zjarlin/ui-foundation/types/schema'
+import type { TableInstance } from '@zjarlin/ui-overlay'
 import Table from './src/Table.vue'
-import type { TableInstance } from 'element-plus'
 import type { TableSetPropsType } from '@zjarlin/ui-foundation/types/schema'
 import TableSelectForm from './src/TableSelectForm.vue'
 

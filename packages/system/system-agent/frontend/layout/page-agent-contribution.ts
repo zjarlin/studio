@@ -1,4 +1,5 @@
-import { ChatDotRound } from '@element-plus/icons-vue'
+import { defineComponent, h } from 'vue'
+import { Icon } from '@zjarlin/ui-icon/icon'
 import type { Context } from '@deepseek-ai/cordis'
 // `PageAgent` 走公开入口；注册表与 token 是**包内实现**，`./components/page-agent` 有意不导出它们
 // （那是给宿主看的门面）。布局插件是同一个包内的兄弟模块，所以直接引 registry.ts —— 从 index.ts
@@ -24,7 +25,7 @@ import { LayoutHeaderAgentContribution, type LayoutPlugin } from '@zjarlin/layou
 class PageAgentHeaderContribution extends LayoutHeaderAgentContribution {
   readonly id = 'system-agent/page-assistant'
   readonly component = PageAgent
-  readonly icon = ChatDotRound
+  readonly icon = defineComponent({ name: 'PageAgentIcon', setup: () => () => h(Icon, { icon: 'ep:chat-dot-round' }) })
   override readonly order = 200
 }
 
