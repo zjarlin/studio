@@ -445,7 +445,7 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
       throw error
     }
     async function dispatch() {
-    if (req.method === 'GET' && path === '/api/session') return json(await sessionPayload(principal,base.tenant,!session))
+    if (req.method === 'GET' && path === '/api/session') return json(await sessionPayload(principal,principal.tenant,!session))
     if (path === '/api/settings') {
       if (req.method === 'GET') {
         return json(await userSettings.load(principal.tenant,principal.user))
