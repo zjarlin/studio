@@ -40,6 +40,7 @@
     "@zjarlin/system-job": "workspace:*",
     "@zjarlin/system-runtime-crud": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "@smallwei/avue": "3.10.0",
     "deep-chat": "2.5.1",
