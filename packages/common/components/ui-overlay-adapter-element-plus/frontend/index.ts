@@ -41,23 +41,66 @@ function iconComponent(name: string): Component {
   return component
 }
 
+/** 外观或行为上以「图标名」字符串表达的 Element Plus prop。 */
+const iconPropNames: Record<string, true> = {
+  icon: true,
+  iconLeft: true,
+  iconRight: true,
+  prefixIcon: true,
+  suffixIcon: true,
+  clearIcon: true,
+  loadingIcon: true,
+  activeIcon: true,
+  inactiveIcon: true,
+  iconOther: true,
+  iconSelected: true,
+  currentIcon: true,
+  checkedIcon: true,
+  uncheckedIcon: true,
+  indeterminateIcon: true,
+}
+
+/**
+ * 无头层传入的 `:#icon` 插槽承载图标名（`ep:plus` 等），Element Plus 期望的是组件。
+ * 用 `iconComponent` 包一层，让所有控件的插槽图标和字符串 prop 走同一条渲染路径。
+ */
+function wrapIconSlot(slot: unknown): unknown {
+  if (typeof slot !== 'function') return slot
+  return (slotProps: Record<string, unknown>) => {
+    const icon = slotProps?.icon
+    if (typeof icon !== 'string') return slot(slotProps)
+    return h(iconComponent(icon))
+  }
+}
+
+/**
+ * 控件的 `#icon` 插槽在无头层传入的是图标名（`ep:plus` 等），元素加插件（DropdownItem、
+ * Button、MenuItem…）直接渲染它；Element Plus 那侧期望的是组件，这里换成 `iconComponent`。
+ */
+function slotIconName(slots: Record<string, unknown>): Record<string, unknown> {
+  if (!('icon' in slots)) return slots
+  return { ...slots, icon: wrapIconSlot(slots.icon) }
+}
+
 function normalizeIconAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
   const normalized = { ...attrs }
+  for (const key of Object.keys(normalized)) {
+    if (key.startsWith('on') || key.startsWith('_') || key.startsWith('v-')) continue
+    const value = normalized[key]
+    if (typeof value === 'string' && iconPropNames[key]) {
+      normalized[key] = iconComponent(value)
+    }
+  }
   const pairs = [
-    ['icon', 'icon'],
-    ['prefixIcon', 'prefixIcon'],
     ['prefix-icon', 'prefixIcon'],
-    ['suffixIcon', 'suffixIcon'],
     ['suffix-icon', 'suffixIcon'],
-    ['clearIcon', 'clearIcon'],
     ['clear-icon', 'clearIcon'],
   ] as const
   for (const [source, target] of pairs) {
-    if (typeof normalized[source] === 'string') {
-      normalized[target] = iconComponent(normalized[source])
-      if (source !== target) {
-        delete normalized[source]
-      }
+    const value = normalized[source]
+    if (typeof value === 'string' && iconPropNames[target]) {
+      normalized[target] = iconComponent(value)
+      delete normalized[source]
     }
   }
   return normalized
@@ -82,7 +125,7 @@ function adaptElement(component: Component): Component {
     setup(_, { attrs, slots, expose }) {
       const surface = ref<ComponentPublicInstance>()
       expose(exposeSurface(surface))
-      return () => h(component, { ...normalizeIconAttrs(attrs), ref: surface }, slots)
+      return () => h(component, { ...normalizeIconAttrs(attrs), ref: surface }, slotIconName(slots))
     },
   })
 }

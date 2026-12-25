@@ -71,6 +71,8 @@ export const directoryIconFor = (name?: string) => (name ? directoryIcons.get(na
 
 export const iconFor = (name?: string) => {
   if (!name) return undefined
+  // 只有候选表里登记过的 `ep:*` 才认；未知名字落到 `ep:cpu`，不留一个画不出来的空图标。
+  if (name.startsWith('svg-icon:')) return name
   return aliases.get(name) ?? elementIcons.get(name) ?? (name === 'page' ? 'ep:document' : 'ep:cpu')
 }
 
