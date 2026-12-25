@@ -337,7 +337,7 @@ function impliedTransportOf(protocol: string): 'tcp' | 'udp' | 'serial' | undefi
  * 运行期驱动的连接声明。
  *
  * `parsePlcUri()` 只认协议名、传输、默认端口与参数声明；源码驱动的完整声明在
- * 装载后才有函数成员，而这里已经在 `PlcRuntime` 内注册过。这个形状只用于
+ * 装载后才有函数成员，而这里已经在 `ClientRuntime` 内注册过。这个形状只用于
  * 把连接串解析成扁平参数，未知参数仍按 `collect` 放行（与存量连接同口径）。
  */
 function runtimeShapeOf(driver: RuntimeDriverShape): RuntimeDriverShape {

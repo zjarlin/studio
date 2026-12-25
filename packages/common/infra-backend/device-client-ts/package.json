@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "订阅型设备客户端的通用契约与连接运行时。只定义 DeviceClient/DeviceSession/DeviceReading 与按连接管会话的 DeviceClientRuntime，不依赖任何具体协议；MQTT / OPC UA 等协议包单向依赖本包。",
+  "description": "采集模块的统一协议运行时：DeviceClient/DeviceSession/DeviceReading 契约、按连接管会话的 DeviceClientRuntime，以及把 plc4x-ts 一问一答驱动适配进同一会话表的 ClientRuntime。不依赖任何具体协议包；MQTT / OPC UA / IEC104 等协议包单向依赖本包。",
   "license": "Apache-2.0",
   "exports": {
     ".": "./backend/index.ts",
@@ -19,6 +19,9 @@
     "!tests",
     "!**/tsconfig.json"
   ],
+  "scripts": {
+    "test": "bun test tests"
+  },
   "dependencies": {
     "@deepseek-ai/cordis": "catalog:runtime",
     "@zjarlin/plc4x-ts": "workspace:*"

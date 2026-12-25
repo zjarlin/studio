@@ -141,8 +141,8 @@ vs「驱动能力列表」），否则接口库里是两张一模一样的卡片
 
 ### 试连为什么要一个端口（`PLC_PROBE`）而不是 `resolveService(Symbol.for('plc'))`
 
-实测（`iot-device/backend/runtime/plc-runtime.ts`）：`Plc4x` 起在
-`PlcRuntime` 自己的 `Context.isolate('plc')` 域里，**从不进宿主 `root.di`**。
+实测（`iot-device/backend/runtime/worker.ts`）：`Plc4x` 起在 `ClientRuntime` 自己的
+`Context` 域里（`@zjarlin/device-client-ts/backend/client-runtime.ts`），**从不进宿主 `root.di`**。
 所以「HTTP 侧按服务名取 plc」恒为 `undefined` —— 那条分支永远走不到，症状是
 「试连永远报『当前进程没有装载 plc 服务』」，看起来像部署问题。
 

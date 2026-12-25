@@ -1,9 +1,11 @@
 /**
- * 订阅型设备客户端契约：MQTT / OPC UA 这类非寄存器、带订阅通道的协议。
+ * 设备客户端契约：采集模块的统一抽象（数据面）。
  *
- * plc4x-ts 的 `PlcSession` 是严格一问一答（`transact(frame, parser)`），没有订阅
- * 通道，所以这两种协议不塞进那个驱动模型。这里只定义调用方真正需要的能力：
- * 按连接建会话、按点位地址读/写、批量读、关闭。
+ * 所有协议（MQTT / OPC UA / IEC104 这类带订阅通道的会话型协议，以及 plc4x-ts 的
+ * 一问一答寄存器协议 Modbus / S7 / MC / FINS——由 `backend/plc-adapter.ts` 适配进
+ * 同一个 `DeviceSession`）都实现这份契约。这里只定义调用方真正需要的能力：
+ * 按连接建会话、按点位地址读/写、批量读、关闭；扩展能力（调用/事件/帧/写回执）
+ * 做成独立的可选能力接口。
  *
  * `DeviceReading.quality` 与平台 `PropertySample` 用同一套字符串口径（OK /
  * NO_DATA / RETAINED / STALE / INVALID_VALUE / 具体错误码），但本包不认识
@@ -19,7 +21,7 @@
  * （MQTT 的每条 PUBLISH、通道主题与字节载荷，编解码由入站服务决定）。把原始帧塞进
  * `DeviceEventSource` 会让事件绑定运行时误以为「这条连接支持结构化事件」。
  */
-/** 订阅型点位的一次读取结果；`quality` 与平台 `PropertySample` 同口径。 */
+/** 点位的一次读取结果（所有协议共用）；`quality` 与平台 `PropertySample` 同口径。 */
 export interface DeviceReading {
   readonly value: unknown
   readonly rawValue: unknown

@@ -2,10 +2,9 @@
  * 操作指令 worker：`PENDING` → `RUNNING` → `SUCCEEDED|TIMED_OUT|FAILED`。
  *
  * 这是 Kotlin `DeviceExecutions.write()/invoke()` 的 TS 落地：装配视图里取点位，
- * 经过 `driver-mapping` + `address-converter` 生成 plc4x-ts 点表，再真的调用
- * `PlcConnection.write()`。订阅型协议（MQTT）点位配了 `parameters.ackAddress` 时
- * 等设备上送回执，超时落 TIMED_OUT；没有可用实现时落 FAILED 并写明原因，
- * 不把「没执行」伪装成成功。
+ * 交 `ClientRuntime` 门面写（`write` / `writeAndWait` / `invoke`），底层各协议实现
+ * 读写。订阅型协议（MQTT）点位配了 `parameters.ackAddress` 时等设备上送回执，超时落
+ * TIMED_OUT；协议不支持时落 FAILED 并写明原因，不把「没执行」伪装成成功。
  */
 import type { PlcScalar } from '@zjarlin/plc4x-ts/shared'
 import { removeEngineering } from '@zjarlin/plc4x-ts/shared'
@@ -50,10 +49,6 @@ export class OperationWorker {
     private readonly runtime: ClientRuntime,
     private readonly options: OperationWorkerOptions = {},
   ) {}
-
-  private get devices() {
-    return this.runtime.devices
-  }
 
   /** 一轮领单与执行；返回本轮领取的指令数。 */
   async tick(): Promise<number> {
@@ -193,7 +188,7 @@ export class OperationWorker {
 
   /**
    * 原生方法调用：从动作的 connectionId 取现场连接，按 argumentKeys 顺序把输入对象
-   * 映射成参数数组，交给 DeviceClientRuntime.invoke()。不支持的协议会明确抛错落到 FAILED，
+   * 映射成参数数组，交给 `ClientRuntime.invoke()`。不支持的协议会明确抛错落到 FAILED，
    * 不把「没执行」伪装成成功。
    */
   private async invokeMethod(
@@ -217,7 +212,7 @@ export class OperationWorker {
       }
       return input[argKey]
     })
-    const result = await this.devices.invoke(connection, { objectAddress, methodAddress, arguments: argumentsList })
+    const result = await this.runtime.invoke(connection, { objectAddress, methodAddress, arguments: argumentsList })
     if (result.quality !== 'OK') return { state: result.quality, outputs: result.outputs }
     return { state: 'SUCCEEDED', outputs: result.outputs }
   }
@@ -231,12 +226,12 @@ export class OperationWorker {
     const ackAddress = ackAddressOf(point.parameters)
     if (ackAddress !== undefined) {
       // 配了回执地址才等设备上送确认；超时只落终态，不自动重试控制现场。
-      const result = await this.devices.writeAndWait(connection, address, raw, { ackAddress })
+      const result = await this.runtime.writeAndWait(connection, address, raw, { ackAddress })
       return result.quality === 'OK'
         ? { state: 'SUCCEEDED' }
         : { state: 'TIMED_OUT', error: result.error ?? '等待设备回执超时' }
     }
-    await this.devices.write(connection, address, raw)
+    await this.runtime.write(connection, address, raw)
     return { state: 'SUCCEEDED' }
   }
 
@@ -246,7 +241,7 @@ export class OperationWorker {
     const connection = this.connectionOf(view, point)
     // 所有协议读数走同一份门控（质量非 OK 置空、OK 才换算），见库的
     // `readingWithEngineering()` —— 不要在这里再写一次三元表达式。
-    const converted = readingToSample(point, await this.devices.read(connection, String(point.readAddress)))
+    const converted = readingToSample(point, await this.runtime.read(connection, String(point.readAddress)))
     return { quality: converted.quality, value: converted.value }
   }
 

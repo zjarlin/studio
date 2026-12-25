@@ -19,7 +19,7 @@
  * （worker 只装装配包，但驱动包的独立用例、以及将来「只装驱动包」的宿主也要能编译）。
  */
 export interface PlcConnectionSpec {
-  /** 连接的稳定标识；缺省时用 `name`（`PlcRuntime` 的连接池键）。 */
+  /** 连接的稳定标识；缺省时用 `name`（`ClientRuntime` 的连接池键）。 */
   readonly id?: string | undefined
   readonly name: string
   /** 平台协议码（`MODBUS_TCP` / `S7`）；驱动别名解析会用它兜底。 */

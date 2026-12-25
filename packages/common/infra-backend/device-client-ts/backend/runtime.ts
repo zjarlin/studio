@@ -1,13 +1,15 @@
 /**
- * 非 plc4x 设备客户端运行时。
+ * 设备客户端会话表（所有协议共用）。
  *
- * 与 plc4x-ts 的 `Plc4x` 平行：一个进程一个实例，按连接 id 管会话；连接串/驱动
- * 变化时先关旧会话，避免改了 broker/endpoint 还往老地址发。会话断开不自愈——
- * 下一轮 ensure 检测到 `isConnected() === false` 才重建，写操作从不重放。
+ * 采集模块唯一会话表：`ClientRuntime.open()` 把订阅型客户端（MQTT / OPC UA /
+ * IEC104）与 plc4x-ts 一问一答驱动的适配客户端都注册进来；业务侧只通过
+ * `ClientRuntime` 门面访问。按连接 id 管会话；连接串/驱动变化时先关旧会话，
+ * 避免改了 broker/endpoint 还往老地址发。会话断开不自愈——下一轮 ensure 检测到
+ * `isConnected() === false` 才重建，写操作从不重放。
  *
- * 本运行时不认识任何具体协议：调用方在构造时注入 DeviceClient 列表（MQTT、
- * OPC UA 等），按 driverId / protocolCode 分派。连接信息只认 DeviceConnectionLike，
- * 装配契约是它的超集，业务包可以直接传入，但本包不反向依赖业务包。
+ * 本运行时不认识任何具体协议：调用方在构造/注册时注入 DeviceClient 列表，按
+ * driverId / protocolCode 分派。连接信息只认 DeviceConnectionLike，装配契约是
+ * 它的超集，业务包可以直接传入，但本包不反向依赖业务包。
  *
  * 端点/安全策略的精确匹配属于协议语义（例如 OPC UA 不得因找不到端点就降级
  * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。

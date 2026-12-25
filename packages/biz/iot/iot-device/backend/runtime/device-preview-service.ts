@@ -18,10 +18,6 @@ import { readingToSample } from './sample-conversion.ts'
 export class DevicePreviewService implements DevicePreview {
   constructor(private readonly runtime: ClientRuntime) {}
 
-  private get devices() {
-    return this.runtime.devices
-  }
-
   /**
    * 按连接到运行时会话做一次同步试读；结果严格按入参 points 顺序返回。
    * 单条连接失败只影响该连接下的点位，其余连接照常返回，与采集 worker 的
@@ -56,13 +52,13 @@ export class DevicePreviewService implements DevicePreview {
     return points.map((point) => byPoint.get(point) ?? failure(point, '点位未参与试读'))
   }
 
-  /** 一条连接内的真读：所有协议都走同一张 `DeviceClientRuntime` 会话表。 */
+  /** 一条连接内的真读：所有协议都走同一个 `ClientRuntime` 会话表。 */
   private async readConnection(
     connection: ConnectionConfiguration,
     points: readonly PropertyConfiguration[],
   ): Promise<readonly PropertySample[]> {
     const addresses = points.map((point) => point.readAddress ?? '')
-    const readings = await this.devices.readMany(connection, addresses)
+    const readings = await this.runtime.readMany(connection, addresses)
     return points.map((point, index) => {
       const reading = readings[index]
       return reading === undefined

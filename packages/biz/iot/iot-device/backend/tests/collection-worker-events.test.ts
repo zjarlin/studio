@@ -1,11 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
-import type {
-  ClientRuntime,
-  DeviceClientRuntime,
-  DeviceEvent,
-  DeviceEventSubscription,
-} from '@zjarlin/device-client-ts/backend'
+import { ClientRuntime, type DeviceClientRuntime, type DeviceEvent, type DeviceEventSubscription } from '@zjarlin/device-client-ts/backend'
 import {
   DeviceEventConfigurationError,
   type DeviceEventSubscriptionHandle,
@@ -344,7 +339,7 @@ function harness(options: {
     },
     close: async (connectionId: string) => { await closeAndMaybeFail(connectionId) },
   } as unknown as DeviceClientRuntime
-  const runtime = { devices } as unknown as ClientRuntime
+  const runtime = ClientRuntime.fromDevices(devices)
   const worker = new CollectionWorker(views, store, runtime, {
     tickIntervalMs: 0,
     maxRetries: 1,
@@ -435,7 +430,7 @@ describe('CollectionWorker 事件订阅', () => {
       },
       close: async () => undefined,
     } as unknown as DeviceClientRuntime
-    const runtime = { devices } as unknown as ClientRuntime
+    const runtime = ClientRuntime.fromDevices(devices)
     const worker = new CollectionWorker(views, store, runtime, { tickIntervalMs: 0 })
     await worker.tick()
     const originalWarn = console.warn

@@ -21,7 +21,7 @@ import { namedResultOf, SqlDialect } from '@zjarlin/tgm-ext/backend'
  * - 会话失败按 `min(60s, 1s << failures)` 退避重建，失败次数封顶 6；
  * - 取消时只释放本任务的帧消费者；连接在不再被任何任务使用时才关闭。
  */
-import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import { ClientRuntime, DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { DeviceFrame } from '@zjarlin/device-client-ts/shared'
 import { isPlatformError } from '@zjarlin/platform-http-contract/shared'
 import type { Db } from '@zjarlin/tgm-ext/backend'
@@ -85,7 +85,9 @@ export interface PushIngestionRuntimeOptions {
   /** 会话重建退避的 1 秒基准；测试可注入毫秒级值。 */
   readonly backoffBaseMillis?: number | undefined
   readonly logger?: Pick<Console, 'info' | 'warn' | 'error'>
-  /** 注入给测试替换的运行时；缺省用 `startWorker` 相同的 MQTT + OPC UA 客户端。 */
+  /** 采集 worker 的共享运行时；与采集共用连接。测试可直接传一张会话表 `devices`。 */
+  readonly runtime?: ClientRuntime
+  /** 仅测试夹具：直接给会话表替代 `runtime`。 */
   readonly devices?: DeviceClientRuntime
 }
 
@@ -112,7 +114,9 @@ export class PushIngestionRuntime {
   private readonly tasks = new Map<string, RunningTask>()
   /** 启动过的连接 id；任务停下后仍留一轮，供 `closeUnused()` 关闭。 */
   private readonly knownConnections = new Set<string>()
-  private readonly devices: DeviceClientRuntime
+  private readonly runtime: ClientRuntime
+  /** 自己造的会话表才归自己关；共享/注入的 `runtime` 生命周期归调用方。 */
+  private readonly ownsRuntime: boolean
   private readonly ingestion: PushIngestionService
   private ticking = false
 
@@ -120,7 +124,10 @@ export class PushIngestionRuntime {
     private readonly db: PushIngestionDb,
     private readonly options: PushIngestionRuntimeOptions = {},
   ) {
-    this.devices = options.devices ?? new DeviceClientRuntime([])
+    // 测试夹具可以直接给一张会话表（`devices`）；生产由 `startWorker` 传入共享
+    // `ClientRuntime`，与采集任务共用同一条连接。两者都没有时建空表（无绑定可用）。
+    this.runtime = options.runtime ?? ClientRuntime.fromDevices(options.devices ?? new DeviceClientRuntime([]))
+    this.ownsRuntime = options.runtime === undefined
     this.ingestion = new PushIngestionService(db)
   }
 
@@ -155,7 +162,9 @@ export class PushIngestionRuntime {
   async dispose(): Promise<void> {
     await Promise.all([...this.tasks.entries()].map(([id, task]) => this.stopTask(id, task)))
     this.tasks.clear()
-    await this.devices.dispose()
+    // 共享的 `runtime` 属于采集 worker：这里停下订阅任务即可，不能把采集会话表
+    // 一起关掉（`startWorker` 的停机流程里推送先于采集退出）。
+    if (this.ownsRuntime) await this.runtime.devices.dispose()
   }
 
   /** 读取期望集合；SQL 按方言处理 JSON 字段。 */
@@ -255,7 +264,7 @@ export class PushIngestionRuntime {
       let cancel: (() => Promise<void>) | undefined
       let receivedFrame = false
       try {
-        const subscription = await this.devices.subscribeFrames(connection, binding.topics, async (frame) => {
+        const subscription = await this.runtime.subscribeFrames(connection, binding.topics, async (frame) => {
           receivedFrame = true
           let payload: string
           try {
@@ -281,7 +290,7 @@ export class PushIngestionRuntime {
         failures = 0
       } catch (error) {
         if (signal.aborted) return
-        await this.devices.close(connectionId).catch(() => undefined)
+        await this.runtime.close(connectionId).catch(() => undefined)
         failures = Math.min(failures + 1, MAX_FAILURES)
         this.options.logger?.warn('MQTT 接入订阅中断', {
           binding: binding.id,
@@ -375,7 +384,7 @@ export class PushIngestionRuntime {
     for (const id of [...this.knownConnections]) {
       if (inUse.has(id)) continue
       try {
-        await this.devices.close(id)
+        await this.runtime.close(id)
       } catch {
         // 关闭瞬时失败时保留 knownConnections，下一轮 tick 继续尝试；先删记录
         // 会让这条旧 broker 会话永远失去本地句柄。
@@ -395,7 +404,7 @@ export class PushIngestionRuntime {
  * `subscribeFrames()` 的取消函数只在任务结束/断线后才需要等待；它返回后消费循环
  * 已经退出，所以这里用 `AbortSignal` 和「取消函数」二选一等待。
  *
- * 目前 `DeviceClientRuntime.subscribeFrames()` 的取消函数是幂等的，重复调用安全。
+ * 目前 `ClientRuntime.subscribeFrames()` 的取消函数是幂等的，重复调用安全。
  */
 function backoffMillis(failures: number, baseMillis: number): number {
   // 与旧实现同式：base << failures，封顶 60s；失败 0 次（正常结束）也至少等 base。
@@ -511,6 +520,9 @@ export async function startPushIngestion(
   db: PushIngestionDb,
   options: PushIngestionRuntimeOptions = {},
 ): Promise<PushIngestionHandle> {
+  if (options.runtime !== undefined && options.devices !== undefined) {
+    throw new Error('PushIngestionRuntimeOptions 不能同时给 runtime 与 devices')
+  }
   const runtime = new PushIngestionRuntime(db, options)
   const logger = options.logger ?? console
   const loop = new LeaderLoop<number>(db, PUSH_INGESTION_LOCK_KEY, {

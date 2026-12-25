@@ -17,7 +17,23 @@ import { Context, type Fiber } from '@deepseek-ai/cordis'
 import { Plc4x, loadDriverSource } from '@zjarlin/plc4x-ts'
 import type { PlcDriver, PlcDriverDescriptor } from '@zjarlin/plc4x-ts'
 import type { PlcHealth, PlcTag } from '@zjarlin/plc4x-ts/shared'
-import type { DeviceClient, DeviceConnectionLike, DeviceSession } from '../shared/contract.ts'
+import type {
+  DeviceClient,
+  DeviceConnectionLike,
+  DeviceEvent,
+  DeviceEventSubscription,
+  DeviceEventSubscriptionHandle,
+  DeviceEventTypeBrowseOptions,
+  DeviceEventTypeNode,
+  DeviceFrame,
+  DeviceFrameSubscription,
+  DeviceInvocation,
+  DeviceInvocationResult,
+  DeviceReading,
+  DeviceSession,
+  DeviceWriteAckOptions,
+  DeviceWriteResult,
+} from '../shared/contract.ts'
 import { DeviceClientRuntime } from './runtime.ts'
 import { createPlcDeviceClient } from './plc-adapter.ts'
 
@@ -77,17 +93,18 @@ interface InstalledDriver {
  * `Protocols` 的写法与 `Plc4x` 同口径：内置驱动 + 运行期源码驱动。
  */
 export class ClientRuntime {
-  private readonly ctx = new Context()
-  private readonly fiber: Fiber
-  private readonly plc: Plc4x
   private readonly runtime: DeviceClientRuntime
   private readonly addresses: ClientAddressResolver
   private readonly installed = new Map<string, InstalledDriver>()
   private disposed = false
+  /** 壳运行时的生命周期归调用方；由 `fromDevices()` 才会是 `undefined`。 */
+  private readonly fiber: Fiber | undefined
+  /** `fromDevices()` 出来的壳没有 `Plc4x`（驱动面不可用）。 */
+  private readonly plc: Plc4x | undefined
 
   private constructor(
-    fiber: Fiber,
-    plc: Plc4x,
+    fiber: Fiber | undefined,
+    plc: Plc4x | undefined,
     runtime: DeviceClientRuntime,
     addresses: ClientAddressResolver,
   ) {
@@ -130,38 +147,128 @@ export class ClientRuntime {
     return opened
   }
 
-  /** 底层会话表：所有协议的读/写/事件/帧与能力判断都走它。 */
+  /** 底层会话表（含静态分派面 `supportsEvents` 等）；业务只读不注册。 */
   get devices(): DeviceClientRuntime {
     return this.runtime
   }
 
-  /** 当前生效协议名（内置 + 运行期源码驱动）。 */
+  /**
+   * 只包一张会话表、没有 `Plc4x` 驱动注册表的轻量运行时（测试夹具 / 复用已有表）。
+   * 一问一答协议在这种实例上不注册，`protocols()` 为空；生命周期由调用方管。
+   */
+  static fromDevices(devices: DeviceClientRuntime): ClientRuntime {
+    return new ClientRuntime(undefined, undefined, devices, {
+      tagOf: () => {
+        throw new Error('ClientRuntime.fromDevices() 不装配一问一答驱动')
+      },
+    })
+  }
+
+  /** 这条连接是否归运行时认领（含源码驱动）。 */
+  supports(connection: DeviceConnectionLike): boolean {
+    return this.runtime.supports(connection)
+  }
+
+  /** 该连接是否声明了原生结构化事件能力；不建链。 */
+  supportsEvents(connection: DeviceConnectionLike): boolean {
+    return this.runtime.supportsEvents(connection)
+  }
+
+  /** 该连接是否声明了原始帧流能力；不建链。 */
+  supportsFrames(connection: DeviceConnectionLike): boolean {
+    return this.runtime.supportsFrames(connection)
+  }
+
+  /** 某连接当前会话是否仍可用；没有会话或已断开时返回 false。 */
+  isConnected(connection: DeviceConnectionLike): boolean {
+    return this.runtime.isConnected(connection)
+  }
+
+  async read(connection: DeviceConnectionLike, address: string): Promise<DeviceReading> {
+    return await this.runtime.read(connection, address)
+  }
+
+  async readMany(connection: DeviceConnectionLike, addresses: readonly string[]): Promise<readonly DeviceReading[]> {
+    return await this.runtime.readMany(connection, addresses)
+  }
+
+  async write(connection: DeviceConnectionLike, address: string, value: unknown): Promise<void> {
+    await this.runtime.write(connection, address, value)
+  }
+
+  async writeAndWait(
+    connection: DeviceConnectionLike,
+    address: string,
+    value: unknown,
+    options: DeviceWriteAckOptions,
+  ): Promise<DeviceWriteResult> {
+    return await this.runtime.writeAndWait(connection, address, value, options)
+  }
+
+  async invoke(connection: DeviceConnectionLike, request: DeviceInvocation): Promise<DeviceInvocationResult> {
+    return await this.runtime.invoke(connection, request)
+  }
+
+  async subscribeEvents(
+    connection: DeviceConnectionLike,
+    subscription: DeviceEventSubscription,
+    onEvent: (event: DeviceEvent) => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<DeviceEventSubscriptionHandle> {
+    return await this.runtime.subscribeEvents(connection, subscription, onEvent, signal)
+  }
+
+  async browseEventTypes(
+    connection: DeviceConnectionLike,
+    options?: DeviceEventTypeBrowseOptions,
+  ): Promise<DeviceEventTypeNode> {
+    return await this.runtime.browseEventTypes(connection, options)
+  }
+
+  async subscribeFrames(
+    connection: DeviceConnectionLike,
+    topics: readonly string[],
+    onFrame: (frame: DeviceFrame) => void | Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<DeviceFrameSubscription> {
+    return await this.runtime.subscribeFrames(connection, topics, onFrame, signal)
+  }
+
+  /** 关闭某连接的活动会话。 */
+  async close(connectionId: string): Promise<void> {
+    await this.runtime.close(connectionId)
+  }
+
+  /** 当前生效协议名（内置 + 运行期源码驱动）；壳运行时为空表。 */
   protocols(): readonly string[] {
-    return this.plc.protocols()
+    return this.plc?.protocols() ?? []
   }
 
   /** 当前生效的驱动声明（内置 + 源码）；目录与保存期校验读这一份。 */
   describeDrivers(): readonly PlcDriverDescriptor[] {
-    return this.plc.describeDrivers()
+    return this.plc?.describeDrivers() ?? []
   }
 
   /** 按协议取当前生效的驱动本体；未注册时 `undefined`。 */
   driverOf(protocol: string): PlcDriver | undefined {
-    return this.plc.driver(protocol)
+    return this.plc?.driver(protocol)
   }
 
-  /** 试连一条 URI（三档结论、不抛、不进连接池）。 */
+  /** 试连一条 URI（三档结论、不抛、不进连接池）；壳运行时没有驱动可试。 */
   async probe(uri: string): Promise<PlcHealth> {
+    if (this.plc === undefined) throw new Error('ClientRuntime.fromDevices() 不装配驱动，无法试连')
     return await this.plc.probe(uri)
   }
 
   /**
    * 运行期同步：worker 定时把启用的源码驱动集合交过来。
    *
-   * 新增/换版/停用的处理与 `PlcRuntime` 同口径；换版或停用前先关掉该协议的活动
-   * 连接（它们持有旧驱动对象），否则采集会继续用旧实现直到下次掉线。
+   * 新增/换版/停用都在这里对齐；换版或停用前先关掉该协议的活动连接（它们持有旧
+   * 驱动对象），否则采集会继续用旧实现直到下次掉线。
    */
   async syncRuntimeDrivers(sources: readonly ClientRuntimeDriverSource[]): Promise<RuntimeDriverSyncResult> {
+    const plc = this.plc
+    if (plc === undefined) throw new Error('ClientRuntime.fromDevices() 不装配驱动，无法同步源码驱动')
     const wanted = new Map(sources.map((item) => [item.protocol, item]))
     const added: string[] = []
     const replaced: string[] = []
@@ -172,14 +279,14 @@ export class ClientRuntime {
       if (wanted.has(protocol)) continue
       if (await this.unregister(protocol)) {
         removed.push(protocol)
-        this.plc.onLog('info', `已停用源码驱动 ${protocol}`, {})
+        plc.onLog('info', `已停用源码驱动 ${protocol}`, {})
       }
     }
     for (const item of [...sources].sort((a, b) => a.protocol.localeCompare(b.protocol))) {
       const existing = this.installed.get(item.protocol)
       if (existing !== undefined && existing.version === item.version && existing.hash === item.hash) continue
       try {
-        if (this.plc.protocols().includes(item.protocol) && existing === undefined) {
+        if (plc.protocols().includes(item.protocol) && existing === undefined) {
           throw new Error(`协议 ${item.protocol} 已由内置驱动占用，拒绝静默覆盖`)
         }
         const { driver, descriptor } = await loadDriverSource(item.source, {
@@ -189,20 +296,20 @@ export class ClientRuntime {
           throw new Error(`源码声明的协议 ${descriptor.protocol} 与持久化协议 ${item.protocol} 不一致`)
         }
         if (existing !== undefined) await this.unregister(item.protocol)
-        const dispose = this.plc.register(driver)
+        const dispose = plc.register(driver)
         const client = this.plcClientOf(driver)
         this.runtime.register(client)
         this.installed.set(item.protocol, { driver, dispose, version: item.version, hash: item.hash, client })
         if (existing === undefined) added.push(item.protocol)
         else replaced.push(item.protocol)
-        this.plc.onLog('info', `已装载源码驱动 ${item.protocol} v${item.version}`, {
+        plc.onLog('info', `已装载源码驱动 ${item.protocol} v${item.version}`, {
           hash: item.hash,
           ...(existing === undefined ? {} : { previousVersion: existing.version }),
         })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         failed.push({ protocol: item.protocol, error: message })
-        this.plc.onLog('warn', `源码驱动 ${item.protocol} 装载失败，已跳过`, {
+        plc.onLog('warn', `源码驱动 ${item.protocol} 装载失败，已跳过`, {
           version: item.version,
           hash: item.hash,
           error: message,
@@ -217,7 +324,7 @@ export class ClientRuntime {
     let count = 0
     for (const id of this.runtime.list()) {
       // 一问一答连接的协议名从 `Plc4x` 连接池读回；订阅型连接不在池里，跳过。
-      const connection = this.plc.get(id)
+      const connection = this.plc?.get(id)
       if (connection === undefined || connection.protocol !== protocol) continue
       await this.runtime.close(id)
       count += 1
@@ -231,7 +338,7 @@ export class ClientRuntime {
     await this.runtime.dispose()
     for (const entry of this.installed.values()) entry.dispose()
     this.installed.clear()
-    await this.fiber.dispose()
+    await this.fiber?.dispose()
   }
 
 
@@ -247,9 +354,11 @@ export class ClientRuntime {
 
   /** 一问一答驱动 → `DeviceClient`（内置与运行期源码驱动同一构造口径）。 */
   private plcClientOf(driver: PlcDriver): DeviceClient {
+    const plc = this.plc
+    if (plc === undefined) throw new Error('ClientRuntime.fromDevices() 不装配驱动')
     return createPlcDeviceClient(
       [driver.protocol, `plc4x:${driver.protocol}`],
-      (connection) => this.plc.createFromConnectionString(connection.connectionString, {
+      (connection) => plc.createFromConnectionString(connection.connectionString, {
         name: connection.id ?? connection.name,
         tags: [],
       }),

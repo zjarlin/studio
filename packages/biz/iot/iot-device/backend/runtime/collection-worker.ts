@@ -26,7 +26,7 @@ import type {
 import { randomUUID } from 'node:crypto'
 import { eventConditionOf, eventSubscriptionOf } from '../../shared/event-binding.ts'
 import { AssemblyViewService } from '../service/assembly-view-service.ts'
-import type { ClientRuntime, DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import type { ClientRuntime } from '@zjarlin/device-client-ts/backend'
 import {
   isDeviceEventConfigurationError,
   type DeviceEventSubscriptionHandle,
@@ -130,10 +130,6 @@ export class CollectionWorker {
     private readonly options: CollectionWorkerOptions = {},
   ) {}
 
-  private get devices(): DeviceClientRuntime {
-    return this.runtime.devices
-  }
-
   get tickIntervalMs(): number {
     return this.options.tickIntervalMs ?? DEFAULT_TICK
   }
@@ -218,7 +214,7 @@ export class CollectionWorker {
     await Promise.all(
       [...stale].map(async (id) => {
         try {
-          await this.devices.close(id)
+          await this.runtime.close(id)
         } catch (error) {
           failed.add(id)
           console.warn(`[iot-worker] 关闭设备会话 ${id} 失败：${errorMessage(error)}`)
@@ -329,7 +325,7 @@ export class CollectionWorker {
           console.warn(`[iot-worker] 事件 ${event.key} 的连接不存在或已停用，事件绑定未启动`)
           continue
         }
-        if (this.devices.supportsEvents(connection)) continue
+        if (this.runtime.supportsEvents(connection)) continue
         console.warn(
           `[iot-worker] 协议 ${connection.driverId || connection.protocolCode} 不支持原生事件，`
           + `事件 ${event.key} 未启动`,
@@ -374,7 +370,7 @@ export class CollectionWorker {
         // 与 `warnUnsupportedEvents()` 同一条判据：空地址不建订阅，避免无效重连。
         if (subscription.address.trim() === '') continue
         const connection = connectionOfEvent(connections, event)
-        if (connection === undefined || !this.devices.supportsEvents(connection)) continue
+        if (connection === undefined || !this.runtime.supportsEvents(connection)) continue
         const identity = subscriptionIdentity(connection, event)
         const existing = subscriptions.get(identity)
         if (existing === undefined) subscriptions.set(identity, { connection, events: [event] })
@@ -567,7 +563,7 @@ export class CollectionWorker {
       let expireNow!: () => void
       const expiredSignal = new Promise<void>((resolve) => { expireNow = resolve })
       try {
-        handle = await this.devices.subscribeEvents(connection, {
+        handle = await this.runtime.subscribeEvents(connection, {
           address: subscription.address,
           fields: subscription.fields,
           ...(subscription.eventTypes === undefined ? {} : { eventTypes: subscription.eventTypes }),
@@ -647,7 +643,7 @@ export class CollectionWorker {
             this.wait(EVENT_HEALTH_INTERVAL_MS, signal).then(() => 'tick' as const),
           ])
           if (outcome === 'closed' || outcome === 'expired') expired = true
-          else if (!this.devices.isConnected(connection)) break
+          else if (!this.runtime.isConnected(connection)) break
         }
       } catch (error) {
         if (signal.aborted) return
@@ -794,7 +790,7 @@ export class CollectionWorker {
       // 一问一答适配层里，MQTT/OPC UA 是订阅缓存取最新值；工程换算与质量码
       // 映射都在 `readingToSample()` 里，不再按协议分两套。
       const addresses = points.map((point) => point.readAddress ?? '')
-      const readings = await this.devices.readMany(connection, addresses)
+      const readings = await this.runtime.readMany(connection, addresses)
       points.forEach((point, index) => {
         const reading = readings[index]
         if (reading === undefined) return

@@ -23,7 +23,7 @@
  * 连接参数（`options`）由 `plc4x-ts` 的驱动声明生成，声明有两个来源：
  *
  * 1. **静态快照** `BUILTIN_DRIVERS`：HTTP 进程用它。plc 服务只装在 worker 进程里
- *    （`backend-ts/src/processes/worker.ts` 的 `PlcRuntime.open()`），HTTP 进程**没有** `ctx.plc`，
+ *    （`backend-ts/src/processes/worker.ts` 的 `ClientRuntime.open()`），HTTP 进程**没有** `ctx.plc`，
  *    所以 `/iot/component/protocols` 这类同步端点只能读静态快照；
  * 2. **运行期注册表** `plc.describeDrivers()`：worker 与任何真正装了 plc 服务的进程用它。
  *    运行期 `plc.register()` 的扩展驱动只有走这条才进得了目录 —— 早先目录写死

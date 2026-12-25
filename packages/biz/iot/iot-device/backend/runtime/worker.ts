@@ -158,7 +158,6 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     runtimeDriverTimer = startRuntimeDriverRefresh(activeRuntime, options, logger, () => refreshingDrivers, (value) => {
       refreshingDrivers = value
     })
-    const activeDevices = activeRuntime.devices
     // 计算点位：定义表 + 状态表的读写都在这两个组件里，与采集视图共用同一个 `Db`。
     // 内嵌形态下 REST 用的 `ComputedPointService` 由容器给出，这里是独立进程形态，
     // 直接按同一个 `views` 现造一份——两个实例操作的是同一批行，语义一致。
@@ -232,7 +231,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
     if (options.pushIngestionEnabled !== false) {
       push = await startPushIngestion(db, {
         logger,
-        devices: activeDevices,
+        runtime: activeRuntime,
       })
     }
     // `first` 只在**首次结论**上 settle：当选给收口条数，落选给 null。
@@ -263,7 +262,7 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
       },
       eventTypes: {
         browse: async (connection, browseOptions) =>
-          await activeDevices.browseEventTypes(connection, browseOptions),
+          await activeRuntime.browseEventTypes(connection, browseOptions),
       },
       probe: (uri: string) => activeRuntime.probe(uri),
       dispose() {

@@ -316,7 +316,7 @@ export class RuntimeDriverService {
    * 采集 worker 的装载输入：启用行的声明快照 → `RuntimeDriverSource`。
    *
    * `descriptor` 是 worker 侧装载的**比对基线**（版本 + 哈希）。真正的驱动对象
-   * 由 `PlcRuntime` 从源码重新装载；这里不预编译，避免在 HTTP / worker 两个
+   * 由 `ClientRuntime` 从源码重新装载；这里不预编译，避免在 HTTP / worker 两个
    * 进程里各执行一次作者代码。坏声明抛错，让 worker 启动日志点名协议。
    */
   async enabledSources(): Promise<readonly EnabledSourceForWorker[]> {

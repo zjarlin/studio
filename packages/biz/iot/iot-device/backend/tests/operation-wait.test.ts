@@ -15,7 +15,7 @@ import { Database } from 'bun:sqlite'
 import { installServiceResolver } from '@zjarlin/cordis-ext/backend'
 import { recordRawSqlMeta } from '@zjarlin/tgm-ext/backend'
 import type { DeviceClient, DeviceConnectionLike, DeviceReading, DeviceSession } from '@zjarlin/device-client-ts/shared/contract'
-import { DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
+import { ClientRuntime, DeviceClientRuntime } from '@zjarlin/device-client-ts/backend'
 import type { AssemblyView, PropertyConfiguration } from '../../shared/assembly.ts'
 import {
   OPERATION_EXECUTOR,
@@ -28,7 +28,6 @@ import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import { OperationWorker } from '../runtime/operation-worker.ts'
 import { equivalent } from '../runtime/operation-worker.ts'
-import type { ClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { rawJsonNumber } from '../../shared/json-token.ts'
 
 const DEVICE_ID = '2080523674778289001'
@@ -478,7 +477,7 @@ describe('OperationExecutionService.executeAndWait', () => {
     const worker = new OperationWorker(
       views as never,
       new RuntimeTelemetryStore(db),
-      runtimeOf(new DeviceClientRuntime([new RecordingClient()])),
+      ClientRuntime.fromDevices(new DeviceClientRuntime([new RecordingClient()])),
     )
     const restore = installServiceResolver({
       getAll: <T>(token: unknown) => token === OPERATION_EXECUTOR
@@ -554,7 +553,7 @@ describe('OperationExecutionService.executeAndWait', () => {
     const worker = new OperationWorker(
       views as never,
       new RuntimeTelemetryStore(db),
-      runtimeOf(new DeviceClientRuntime([new RecordingClient()])),
+      ClientRuntime.fromDevices(new DeviceClientRuntime([new RecordingClient()])),
     )
     // 归属不匹配：像「没抢到」一样返回 false，记录仍留在 PENDING。
     expect(await worker.executePending(OPERATION_ID, '2080523674778289999')).toBe(false)
@@ -712,7 +711,7 @@ describe('OperationExecutionService.executeAndWait', () => {
     const worker = new OperationWorker(
       { view: async () => ({ ...viewOf(), nodeId: '1', configuration: { ...viewOf().configuration, enabled: false } }) } as never,
       new RuntimeTelemetryStore(db as OperationDb),
-      runtimeOf(new DeviceClientRuntime([client])),
+      ClientRuntime.fromDevices(new DeviceClientRuntime([client])),
     )
 
     expect(await worker.tick()).toBe(1)
@@ -748,7 +747,7 @@ describe('OperationWorker 终态回写失败', () => {
       // 让执行阶段自己失败，进入 catch 的终态回写分支。
       { view: async () => { throw new Error('probe: 装配读取失败') } } as never,
       store as never,
-      runtimeOf(new DeviceClientRuntime([])),
+      ClientRuntime.fromDevices(new DeviceClientRuntime([])),
     )
 
     await expect(worker.executePending(OPERATION_ID, NODE_ID)).rejects.toThrow(
@@ -783,7 +782,7 @@ describe('OperationWorker 终态回写失败', () => {
     const worker = new OperationWorker(
       views as never,
       store as never,
-      runtimeOf(new DeviceClientRuntime([client as never])),
+      ClientRuntime.fromDevices(new DeviceClientRuntime([client as never])),
     )
 
     await expect(worker.executePending(OPERATION_ID, NODE_ID)).rejects.toThrow(
@@ -861,7 +860,3 @@ describe('OperationExecutionService 执行异常', () => {
   })
 })
 
-/** 只有 `devices` 被 `OperationWorker` 读到；这里把会话表包成统一运行时。 */
-function runtimeOf(devices: DeviceClientRuntime): ClientRuntime {
-  return { devices } as unknown as ClientRuntime
-}

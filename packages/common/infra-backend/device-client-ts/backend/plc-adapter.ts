@@ -1,10 +1,11 @@
 /**
  * 一问一答（寄存器）协议 → `DeviceClient` 适配器。
  *
- * plc4x-ts 的 `PlcConnection` 面向点表：`read(tagId)` 的入参是**注册过的点位 id**，
- * 返回 `PlcSample`（`quality: "good" | "bad"`）；`DeviceSession` 面向上层：入参是
- * **点位地址原文**，返回 `DeviceReading`（`quality: "OK" | ...`）。两种形状的口径
- * 由本文件一处转换，采集、试读、指令三条链路共用同一份。
+ * plc4x-ts 的 `PlcConnection` 是**内部实现面**（面向点表：`read(tagId)` 的入参是
+ * 注册过的点位 id，返回 `PlcSample`，`quality: "good" | "bad"`）；`DeviceSession` 是
+ * 对外统一抽象（入参是点位地址原文，返回 `DeviceReading`，`quality: "OK" | ...`）。
+ * 两种形状的口径由本文件一处转换，采集、试读、指令三条链路共用同一份。
+ * `PlcConnection` 不出现在业务代码里：只在本文件被 `Pick` 成 `PlcConnectionLike`。
  */
 import type { PlcConnection } from '@zjarlin/plc4x-ts/backend'
 import type { PlcSample, PlcTag } from '@zjarlin/plc4x-ts/shared'

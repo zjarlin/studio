@@ -1,7 +1,9 @@
 # PLC4X-TS Agent 使用指南
 
-`@zjarlin/plc4x-ts` 是 studio 内的 PLC 统一抽象：**连接 + 点表 + 结构化地址 + 质量与时间戳**。
-协议实现与业务解耦，业务只认「一个点位的一次采样」，不需要知道底下是 Modbus、S7、MC 还是 FINS。
+`@zjarlin/plc4x-ts` 是 studio 内**一问一答（寄存器）协议的 PLC 驱动层**：**连接 + 点表 + 结构化地址 +
+质量与时间戳**。只管寄存器协议（Modbus / S7 / MC / FINS）；采集模块统一入口是
+`@zjarlin/device-client-ts` 的 `ClientRuntime` / `DeviceSession`，本包驱动由 `device-client-ts/backend/plc-adapter.ts`
+适配进同一张会话表（`ClientRuntime.open()` 里建 `Plc4x`）。`PlcConnection` 是内部实现面，业务只认 `DeviceSession`。
 
 ## 职责边界
 
@@ -63,6 +65,9 @@ const sample = await line.read("line1.speed")
 if (sample.quality !== "good") console.warn("采集失败", sample.error?.code)
 else console.log(sample.value, sample.timestamp)
 ```
+
+以上是驱动层用法；采集业务不要直接写。`ClientRuntime.open({ addresses: { tagOf }, clients: [...] })` 会把本包驱动
+注册成 `DeviceClient`，业务只调 `runtime.read(connection, address)`（`DeviceReading`，质量码 `"OK"` 或错误码）。
 
 **连接一律用 URI**（`<protocol>://host:port?key=value`，与 Apache PLC4X 同形）：
 
@@ -159,3 +164,4 @@ docker run --rm -v "$PWD/studio:/w" -w /w/packages/common/infra-backend/plc4x-ts
 - 不要在本包写 `export *`：`backend/index.ts` 的顶层 `name` / `provide` / `Config` 是 Cordis
   插件元数据，被同名导出顶掉会让插件永远 PENDING。
 - 不要承诺「已在真实 PLC 上验证」：见 README「限制与未验证项」，现场验证是上线前的必做项。
+- 不要把本包当协议总入口（订阅型 MQTT / OPC UA / IEC104 不在本包），也不要在此处理事件/订阅/调用。

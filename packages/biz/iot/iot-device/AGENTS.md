@@ -22,6 +22,19 @@
 - 消费示例及发布命令见 [README](README.md)。源码工作区仍用 `workspace:*`，发布脚本会生成不含工作区依赖的 tarball；只发布 `verify:package` 在 182 上实际验证的 tarball。
 
 - 装配和接入走同包的 `shared/assembly.ts`、`shared/assembly-api.ts` 与 `backend/runtime/`。保留市场 ID `iot/assembly-panels`，由 `./di` 登记。worker 的编排和关停由本包的 `./backend/worker` 提供；宿主读取环境与配置中心、决定启动形态，协议驱动保留独立。
+- **协议访问只走 `@zjarlin/device-client-ts` 的 `ClientRuntime`**：`startWorker` 用
+  `ClientRuntime.open({ addresses, clients: [createMqttDeviceClient(), createOpcUaDeviceClient(...), createIec104DeviceClient()], runtimeDrivers, ... })`
+  起一个统一运行时；`CollectionWorker` / `OperationWorker` / `DevicePreviewService` / 推送接入都持有
+  这个 `ClientRuntime`，读/写/指令/事件/帧只调它的门面（`runtime.readMany` / `runtime.subscribeEvents` /
+  `runtime.subscribeFrames` / `runtime.writeAndWait` / `runtime.invoke` / `runtime.close`）。
+  不要 `private get devices() { return runtime.devices }`，也不要直接 import mqtt-ts / opcua-ts / iec104-ts
+  去 new 客户端（除了 `worker.ts` 的 `createSubscriptionClients()` 这一处组合根）。
+- **一问一答地址换算只在 `worker.ts` 的 `addressTagOf()`**（`ClientAddressResolver`）：
+  按当前协议表解析平台地址 → `PlcTag`（源码驱动的 `convertAddress()` 优先）。不要在子组件里再拼 `PlcTag`。
+- 测试夹具要包一张假会话表时用 `ClientRuntime.fromDevices(new DeviceClientRuntime([...]))`，
+  不要写 `{ devices } as unknown as ClientRuntime`。
+- 别在其他文件写 `new DeviceClientRuntime(...)` 当「默认空表」：推送接入等由 `worker.ts` 传共享
+  `runtime`（`PushIngestionRuntimeOptions.runtime`）；没有共享运行时才自建空表。
 
 ## 两种消费形态（同一份页面、同一份服务契约）
 

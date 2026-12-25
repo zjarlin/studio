@@ -1,8 +1,12 @@
 /**
- * 通用设备客户端运行时入口（Node/Bun）。
+ * 设备客户端运行时入口（Node/Bun）：采集模块的统一协议抽象。
  *
- * 本包不依赖任何具体协议实现；调用方在构造 DeviceClientRuntime 时注入
- * MQTT / OPC UA 等客户端。协议实现各自依赖本包，依赖方向单向：协议包 → 通用包。
+ * - 数据面：`DeviceSession` / `DeviceClient` / `DeviceReading`（`shared/contract.ts`）；
+ * - 控制面：`ClientRuntime`（唯一入口，装配 plc4x 一问一答驱动 + 运行期源码驱动 + 订阅型客户端）
+ *   与 `DeviceClientRuntime`（会话表）。
+ *
+ * 本包只直接依赖 `@zjarlin/plc4x-ts`（一问一答驱动适配）；MQTT / OPC UA / IEC104 等
+ * 协议包单向依赖本包，由调用方在 `ClientRuntime.open({ clients })` 时注入。
  */
 export { DeviceClientRuntime } from './runtime.ts'
 export { ClientRuntime } from './client-runtime.ts'
