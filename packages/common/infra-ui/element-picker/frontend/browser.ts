@@ -1,4 +1,3 @@
-import { UiButton } from '@zjarlin/ui-overlay'
 // 浏览器端拾取器：像 Chrome 的「检查元素」一样，用鼠标点一下就知道这块 DOM 写在哪。
 //
 // 只在需要时创建（`createSourcePicker()`），关掉后不残留监听。

@@ -1,4 +1,3 @@
-import { UiButton } from '@zjarlin/ui-overlay'
 // 编译期注入：把「这段 DOM 写在哪个文件的第几行第几列」写进元素属性。
 //
 // 为什么不用 sourcemap 反查：sourcemap 只在 DevTools 里好用，生产站点上浏览器

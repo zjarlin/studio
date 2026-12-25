@@ -33,7 +33,6 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "peerDependencies": {
-    "@zjarlin/ui-overlay": "workspace:*",
     "vite": ">=5",
     "vue": "catalog:peer"
   },
