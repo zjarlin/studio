@@ -28,7 +28,7 @@ import { TelemetryQueryService } from '../service/telemetry-query-service.ts'
 import { RuntimeTelemetryStore, type OperationDb } from '../runtime/telemetry-store.ts'
 import { OperationWorker } from '../runtime/operation-worker.ts'
 import { equivalent } from '../runtime/operation-worker.ts'
-import { PlcRuntime } from '../runtime/plc-runtime.ts'
+import type { ClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { rawJsonNumber } from '../../shared/json-token.ts'
 
 const DEVICE_ID = '2080523674778289001'
@@ -364,6 +364,7 @@ const devicePreviewResolver = (read: (points: readonly PropertyConfiguration[]) 
         } as T] : [],
   })
 
+
 describe('Thing 单值读取只读目标点', () => {
   test('preview(component=null, key) 传给设备侧的点位只有目标键', async () => {
     let seen: readonly PropertyConfiguration[] = []
@@ -477,8 +478,7 @@ describe('OperationExecutionService.executeAndWait', () => {
     const worker = new OperationWorker(
       views as never,
       new RuntimeTelemetryStore(db),
-      {} as PlcRuntime,
-      new DeviceClientRuntime([new RecordingClient()]),
+      runtimeOf(new DeviceClientRuntime([new RecordingClient()])),
     )
     const restore = installServiceResolver({
       getAll: <T>(token: unknown) => token === OPERATION_EXECUTOR
@@ -554,8 +554,7 @@ describe('OperationExecutionService.executeAndWait', () => {
     const worker = new OperationWorker(
       views as never,
       new RuntimeTelemetryStore(db),
-      {} as PlcRuntime,
-      new DeviceClientRuntime([new RecordingClient()]),
+      runtimeOf(new DeviceClientRuntime([new RecordingClient()])),
     )
     // 归属不匹配：像「没抢到」一样返回 false，记录仍留在 PENDING。
     expect(await worker.executePending(OPERATION_ID, '2080523674778289999')).toBe(false)
@@ -713,8 +712,7 @@ describe('OperationExecutionService.executeAndWait', () => {
     const worker = new OperationWorker(
       { view: async () => ({ ...viewOf(), nodeId: '1', configuration: { ...viewOf().configuration, enabled: false } }) } as never,
       new RuntimeTelemetryStore(db as OperationDb),
-      {} as PlcRuntime,
-      new DeviceClientRuntime([client]),
+      runtimeOf(new DeviceClientRuntime([client])),
     )
 
     expect(await worker.tick()).toBe(1)
@@ -750,8 +748,7 @@ describe('OperationWorker 终态回写失败', () => {
       // 让执行阶段自己失败，进入 catch 的终态回写分支。
       { view: async () => { throw new Error('probe: 装配读取失败') } } as never,
       store as never,
-      {} as PlcRuntime,
-      new DeviceClientRuntime([]),
+      runtimeOf(new DeviceClientRuntime([])),
     )
 
     await expect(worker.executePending(OPERATION_ID, NODE_ID)).rejects.toThrow(
@@ -786,8 +783,7 @@ describe('OperationWorker 终态回写失败', () => {
     const worker = new OperationWorker(
       views as never,
       store as never,
-      {} as PlcRuntime,
-      new DeviceClientRuntime([client as never]),
+      runtimeOf(new DeviceClientRuntime([client as never])),
     )
 
     await expect(worker.executePending(OPERATION_ID, NODE_ID)).rejects.toThrow(
@@ -864,3 +860,8 @@ describe('OperationExecutionService 执行异常', () => {
     }
   })
 })
+
+/** 只有 `devices` 被 `OperationWorker` 读到；这里把会话表包成统一运行时。 */
+function runtimeOf(devices: DeviceClientRuntime): ClientRuntime {
+  return { devices } as unknown as ClientRuntime
+}

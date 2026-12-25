@@ -457,8 +457,8 @@ describe('采集事件到规则告警', () => {
         },
         close: async () => undefined,
       } as unknown as DeviceClientRuntime
-      const runtime = { devices } as unknown as ClientRuntime
-      worker = new CollectionWorker(views, store, runtime, { tickIntervalMs: 0 })
+      const clientRuntime = { devices } as unknown as ClientRuntime
+      worker = new CollectionWorker(views, store, clientRuntime, { tickIntervalMs: 0 })
       await worker.tick()
       const subscribeDeadline = Date.now() + 1_000
       while (listener === undefined && Date.now() < subscribeDeadline) {
@@ -528,8 +528,8 @@ describe('采集事件到规则告警', () => {
         },
         close: async () => undefined,
       } as unknown as DeviceClientRuntime
-      const runtime = { devices } as unknown as ClientRuntime
-      worker = new CollectionWorker(views, store, runtime, { tickIntervalMs: 0 })
+      const clientRuntime = { devices } as unknown as ClientRuntime
+      worker = new CollectionWorker(views, store, clientRuntime, { tickIntervalMs: 0 })
       // 轮询检查点缺省为空 ⇒ 轮询任务会正常读点位；条件任务自己的读取序列与它共用
       // `readMany`，因此这里只断言事件与告警的最终结果，不按读取次数断言。
       await worker.tick()

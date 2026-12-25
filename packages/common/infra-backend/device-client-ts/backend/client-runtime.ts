@@ -67,6 +67,8 @@ interface InstalledDriver {
   readonly dispose: () => void
   readonly version: number
   readonly hash: string
+  /** 注册进 `DeviceClientRuntime` 的 `DeviceClient`（换版/停用时摘掉）。 */
+  readonly client: DeviceClient
 }
 
 /**
@@ -114,22 +116,13 @@ export class ClientRuntime {
         throw new Error('未配置一问一答地址换算（ClientAddressResolver）')
       },
     }
-    const runtime = new DeviceClientRuntime([
-      ...(options.clients ?? []),
-      ...plc.protocols().map((protocol) => {
-        const driver = plc.driver(protocol)
-        if (driver === undefined) throw new Error(`PLC 驱动 ${protocol} 未注册`)
-        return createPlcDeviceClient(
-          [driver.protocol, `plc4x:${driver.protocol}`],
-          (connection, timeoutMs) => plc.createFromConnectionString(connection.connectionString, {
-            name: connection.id ?? connection.name,
-            tags: [],
-          }),
-          addresses,
-        )
-      }),
-    ])
+    const runtime = new DeviceClientRuntime(options.clients ?? [])
     const opened = new ClientRuntime(fiber, plc, runtime, addresses)
+    for (const protocol of plc.protocols()) {
+      const driver = plc.driver(protocol)
+      if (driver === undefined) throw new Error(`PLC 驱动 ${protocol} 未注册`)
+      runtime.register(opened.plcClientOf(driver))
+    }
     const result = await opened.syncRuntimeDrivers(options.runtimeDrivers ?? [])
     if (result.failed.length > 0) {
       plc.onLog('warn', '启动时部分源码驱动未能装载，已跳过', { failed: result.failed })
@@ -177,7 +170,7 @@ export class ClientRuntime {
 
     for (const protocol of [...this.installed.keys()].sort()) {
       if (wanted.has(protocol)) continue
-      if (this.unregister(protocol)) {
+      if (await this.unregister(protocol)) {
         removed.push(protocol)
         this.plc.onLog('info', `已停用源码驱动 ${protocol}`, {})
       }
@@ -197,7 +190,9 @@ export class ClientRuntime {
         }
         if (existing !== undefined) await this.unregister(item.protocol)
         const dispose = this.plc.register(driver)
-        this.installed.set(item.protocol, { driver, dispose, version: item.version, hash: item.hash })
+        const client = this.plcClientOf(driver)
+        this.runtime.register(client)
+        this.installed.set(item.protocol, { driver, dispose, version: item.version, hash: item.hash, client })
         if (existing === undefined) added.push(item.protocol)
         else replaced.push(item.protocol)
         this.plc.onLog('info', `已装载源码驱动 ${item.protocol} v${item.version}`, {
@@ -245,7 +240,20 @@ export class ClientRuntime {
     if (entry === undefined) return false
     this.installed.delete(protocol)
     await this.closeProtocol(protocol)
+    this.runtime.unregister(entry.client)
     entry.dispose()
     return true
+  }
+
+  /** 一问一答驱动 → `DeviceClient`（内置与运行期源码驱动同一构造口径）。 */
+  private plcClientOf(driver: PlcDriver): DeviceClient {
+    return createPlcDeviceClient(
+      [driver.protocol, `plc4x:${driver.protocol}`],
+      (connection) => this.plc.createFromConnectionString(connection.connectionString, {
+        name: connection.id ?? connection.name,
+        tags: [],
+      }),
+      this.addresses,
+    )
   }
 }

@@ -45,8 +45,6 @@ import type {
 } from '../model/component-model.ts'
 import { bindId } from '@zjarlin/entity-model/backend'
 import { businessError, currentTimestamp, legacyIdGenerator } from '@zjarlin/system-api/backend'
-import type {
-import { nodeVisible } from './graph-visibility.ts'
 
 /**
  * 本域要的连接面。

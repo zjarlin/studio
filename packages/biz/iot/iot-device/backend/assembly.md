@@ -161,8 +161,9 @@ Draft 7 校验（`runtime/event-schema.ts`）。
   `@zjarlin/plc4x-ts/shared` 的 `convertPlc4xAddress()` / `plc4xPointTag()`，
   这里只补本包的身份规则（`read:<key>` / `write:<key>`）与双向地址。
   换算规则下沉的理由见 plc4x-ts 的 README「平台 PLC4X 地址 → 驱动地址」。
-- `runtime/plc-runtime.ts` —— 一个 Cordis 上下文 + plc4x-ts 服务，连接惰性建链，
-  连接串变化时换连接。
+- `@zjarlin/device-client-ts` 的 `ClientRuntime` —— 采集模块唯一的协议运行时：一个
+  `DeviceClientRuntime` 会话表同时注册 MQTT / OPC UA / IEC104 与 plc4x-ts 的一问一答驱动
+  （`PlcConnection` 经适配器变成 `DeviceSession`），连接惰性建链、连接串变化时换连接。
 - `runtime/telemetry-store.ts` —— latest / telemetry / collection-state 写入、
   `PENDING → RUNNING` 领单和终态回写，全部带 revision 守卫与方言分支。
 - `runtime/collection-worker.ts` —— 按装配启用状态起停轮询任务；部分成功按本轮成功，

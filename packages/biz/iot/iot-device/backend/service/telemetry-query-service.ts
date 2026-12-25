@@ -51,8 +51,6 @@ import { bindId } from '@zjarlin/entity-model/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import { instantMillisOrNull } from '@zjarlin/platform-wire/backend'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit'
-import type {
-import { AssemblyViewService } from './assembly-view-service.ts'
 import { compileAssemblyPlan } from './assembly-plan.ts'
 import { boolOf, effectiveConnectionStateOf, epochMillisOf, STALE_MILLIS } from './connection-state.ts'
 import { greaterThan, lessThan } from './value-predicates.ts'

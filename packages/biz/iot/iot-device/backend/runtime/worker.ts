@@ -3,7 +3,7 @@
  * 重复写库、重复向设备下发指令。待命实例会重试接班，仍可用进程本地的会话提供试读。
  */
 import type { Db } from '@zjarlin/tgm-ext/backend'
-import { ClientRuntime, type DeviceClient } from '@zjarlin/device-client-ts/backend'
+import { ClientRuntime, type ClientRuntimeOptions, type DeviceClient } from '@zjarlin/device-client-ts/backend'
 import { createIec104DeviceClient } from '@zjarlin/iec104-ts/backend'
 import { createMqttDeviceClient } from '@zjarlin/mqtt-ts/backend'
 import { createOpcUaDeviceClient } from '@zjarlin/opcua-ts/backend'
@@ -88,8 +88,8 @@ export interface WorkerHandle {
   /**
    * 试连端口（`/iot/driver/test` 的落点）。
    *
-   * 与 `preview` 同一形态、同一理由：`Plc4x` 实例起在 `PlcRuntime` 自己的
-   * `Context.isolate('plc')` 域里，宿主容器里**没有**这个服务，所以 HTTP 侧
+   * 与 `preview` 同一形态、同一理由：`Plc4x` 实例起在 `ClientRuntime` 自己的
+   * `Context` 域里，宿主容器里**没有**这个服务，所以 HTTP 侧
    * 「按服务名取 plc」恒为 `undefined`。要试连只能由持实例的这一侧把它交出来。
    *
    * 它**不**共享连接池（`Plc4x.probe()` 每次新建传输并关掉）：试连的对象是
@@ -144,14 +144,17 @@ export async function startWorker(db: Db, options: StartWorkerOptions = {}): Pro
   let runtimeDriverTimer: ReturnType<typeof setInterval> | undefined
   let refreshingDrivers = false
   try {
-    const activeRuntime = runtime = await ClientRuntime.open({
+    let activeRuntime: ClientRuntime
+    const runtimeOptions: ClientRuntimeOptions = {
       addresses: {
         tagOf: (connection, address, direction) => addressTagOf(activeRuntime, connection, address, direction),
       },
       clients: createSubscriptionClients(options.certificateStore),
-      plcTimeoutMillis: options.plcTimeoutMs,
-      runtimeDrivers: options.runtimeDrivers,
-    })
+      ...(options.plcTimeoutMs === undefined ? {} : { plcTimeoutMillis: options.plcTimeoutMs }),
+      ...(options.runtimeDrivers === undefined ? {} : { runtimeDrivers: options.runtimeDrivers }),
+    }
+    activeRuntime = await ClientRuntime.open(runtimeOptions)
+    runtime = activeRuntime
     runtimeDriverTimer = startRuntimeDriverRefresh(activeRuntime, options, logger, () => refreshingDrivers, (value) => {
       refreshingDrivers = value
     })
@@ -342,7 +345,8 @@ function startRuntimeDriverRefresh(
 
 /**
  * 一问一答协议的点位地址 → `PlcTag`：平台地址语法（`holding:2`、`DB1.DBW0`）到
- * 驱动地址的换算，按当前生效的协议表（含运行期源码驱动）解析。
+ * 驱动地址的换算。内置协议走库里的静态换算；运行期源码驱动的自定义
+ * `convertAddress()` 优先，它是作者声明的地址语法（见 `runtime-driver-worker.test.ts`）。
  */
 function addressTagOf(
   runtime: ClientRuntime,
@@ -356,6 +360,19 @@ function addressTagOf(
     undefined,
     runtime.protocols(),
   ).protocol
+  const driver = runtime.driverOf(protocol)
+  if (driver?.convertAddress !== undefined) {
+    const converted = driver.convertAddress(address, direction)
+    return {
+      id: `${direction}:${address}`,
+      address: converted.address,
+      dataType: converted.dataType,
+      length: converted.length,
+      ...(converted.dataFormat === undefined ? {} : { dataFormat: converted.dataFormat }),
+      access: 'readwrite',
+      metadata: { platformAddress: address },
+    }
+  }
   return pointToPlcTag(
     direction === 'write'
       ? { key: 'point', writeAddress: address }

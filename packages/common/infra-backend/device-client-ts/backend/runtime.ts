@@ -111,6 +111,20 @@ export class DeviceClientRuntime {
     }
   }
 
+  /** 注册一个协议客户端；同名（大小写不敏感）后注册者生效，返回摘除函数。 */
+  register(client: DeviceClient): () => void {
+    const keys = client.driverIds.map((id) => id.toLowerCase())
+    for (const key of keys) this.clients.set(key, client)
+    return () => this.unregister(client)
+  }
+
+  /** 摘除一个协议客户端，只删仍指向它的键。 */
+  unregister(client: DeviceClient): void {
+    for (const [key, registered] of this.clients) {
+      if (registered === client) this.clients.delete(key)
+    }
+  }
+
   /** 当前仍登记的连接 id（建链与已建好会话的都算）。 */
   list(): string[] {
     return [...new Set([...this.managed.keys(), ...this.pending.keys()])].sort()

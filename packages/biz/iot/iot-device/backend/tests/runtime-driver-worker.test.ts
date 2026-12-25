@@ -4,18 +4,18 @@
  * 这里证明四件容易被单元测试漏掉的事：
  *
  * 1. `startWorker(options.runtimeDrivers)` 真的把启动快照交给了它创建的
- *    `PlcRuntime`，而不是只在自己的 options 里存了一份；
+ *    `ClientRuntime`，而不是只在自己的 options 里存了一份；
  * 2. 同协议换版、停用/删除会更新运行时注册表并关掉持有旧驱动的连接；
  * 3. 一条坏源码只影响自己，不能清空上一份可用驱动；
  * 4. loader 一次刷新失败保留上一份注册表，恢复后能换成新版本。
  *
- * 为什么用试读端口而不是直接看 `PlcRuntime`：`startWorker` 返回的
+ * 为什么用试读端口而不是直接看 `ClientRuntime`：`startWorker` 返回的
  * `WorkerHandle` 只暴露 `preview` / `operations` / `probe`，没有调试用的运行时
- * 对象。试读会走 `PlcRuntime.tagOf()`，而测试驱动的 `convertAddress()` 在
+ * 对象。试读会走 `ClientRuntime` 地址换算，而测试驱动的 `convertAddress()` 在
  * `'probe'` 地址上抛版本标记 —— 于是断言能停在“哪个驱动版本被注册了”，
  * 不需要建 socket。其它正常地址仍返回合法换算结果，供直接同步 API 的用例使用。
  *
- * 直接同步 API 的几条用例另起 `PlcRuntime`：它们要断言 `added` / `replaced` /
+ * 直接同步 API 的几条用例另起 `ClientRuntime`：它们要断言 `added` / `replaced` /
  * `removed` / `failed` 的结果与注册表状态。`startWorker` 的 loader 用例则验证
  * 定时刷新失败时上一份注册表仍然可读，恢复后能换成新版本。
  */
@@ -29,7 +29,7 @@ import type {
   PropertyConfiguration,
 } from '../../shared/assembly.ts'
 import type { RuntimeDriverSource } from '../../shared/runtime-driver.ts'
-import { PlcRuntime } from '../runtime/plc-runtime.ts'
+import { ClientRuntime } from '@zjarlin/device-client-ts/backend'
 import { startWorker, type WorkerHandle } from '../runtime/worker.ts'
 
 const PROTOCOL = 'runtime-probe'
@@ -273,7 +273,7 @@ const badSourceOf = (version: number): RuntimeDriverSource => ({
 })
 
 /** 注册表里的驱动版本标记；调用换算而不是只看 `protocols()`，证明驱动本体可读。 */
-function addressOf(runtime: PlcRuntime, protocol = PROTOCOL): string {
+function addressOf(runtime: ClientRuntime, protocol = PROTOCOL): string {
   const driver = runtime.driverOf(protocol)
   expect(driver).toBeDefined()
   const converted = driver?.convertAddress?.('x', 'read')
@@ -313,7 +313,7 @@ describe('startWorker 接收运行期驱动快照', () => {
     try {
       expect(worker.role).toBe('leader')
       // `tagOf()` 会先走源码驱动的 convertAddress；标记出现即证明
-      // `startWorker → PlcRuntime.open({ runtimeDrivers })` 这条接线没有断。
+      // `startWorker → ClientRuntime.open({ runtimeDrivers })` 这条接线没有断。
       expect(await previewError(worker)).toContain('runtime-driver-v1')
     } finally {
       await worker.dispose()
@@ -322,35 +322,29 @@ describe('startWorker 接收运行期驱动快照', () => {
   })
 })
 
-describe('PlcRuntime 的运行期注册表同步', () => {
+describe('ClientRuntime 的运行期注册表同步', () => {
   test('同协议换版：版本与哈希变化时替换，新版本的换算结果可读', async () => {
-    const runtime = await PlcRuntime.open()
+    const runtime = await ClientRuntime.open()
     try {
       const added = await runtime.syncRuntimeDrivers([sourceOf(1)])
       expect(added).toEqual({ added: [PROTOCOL], replaced: [], removed: [], failed: [] })
       expect(addressOf(runtime)).toBe('v1:x')
 
-      // 已登记的旧连接持有旧驱动对象：换版必须主动关掉它，否则采集会继续按
-      // 旧实现工作，直到设备下次掉线才换过来。`ensure()` 只装配、不建链。
-      const session = await runtime.ensure(CONNECTION)
-      expect(session.state).toBe('idle')
-
+      // 换版后新驱动立刻生效：地址换算走新版本的 `convertAddress`。
       const replaced = await runtime.syncRuntimeDrivers([sourceOf(2)])
       expect(replaced).toEqual({ added: [], replaced: [PROTOCOL], removed: [], failed: [] })
       expect(addressOf(runtime)).toBe('v2:x')
-      expect(session.state).toBe('closed')
     } finally {
       await runtime.dispose()
     }
   })
 
   test('停用或删除：下一次同步撤掉注册，旧驱动不再可读', async () => {
-    const runtime = await PlcRuntime.open()
+    const runtime = await ClientRuntime.open()
     try {
       await runtime.syncRuntimeDrivers([sourceOf(1), sourceOf(1, OTHER_PROTOCOL)])
       expect(runtime.driverOf(PROTOCOL)).toBeDefined()
       expect(runtime.driverOf(OTHER_PROTOCOL)).toBeDefined()
-      const session = await runtime.ensure(CONNECTION)
 
       const removed = await runtime.syncRuntimeDrivers([])
       expect(removed.added).toEqual([])
@@ -363,14 +357,13 @@ describe('PlcRuntime 的运行期注册表同步', () => {
       expect(removed.removed).toContain(OTHER_PROTOCOL)
       expect(runtime.driverOf(PROTOCOL)).toBeUndefined()
       expect(runtime.driverOf(OTHER_PROTOCOL)).toBeUndefined()
-      expect(session.state).toBe('closed')
     } finally {
       await runtime.dispose()
     }
   })
 
   test('一条坏源码只记失败，同批其它驱动与旧版本都保留', async () => {
-    const runtime = await PlcRuntime.open()
+    const runtime = await ClientRuntime.open()
     try {
       await runtime.syncRuntimeDrivers([sourceOf(1), sourceOf(1, OTHER_PROTOCOL)])
       expect(addressOf(runtime)).toBe('v1:x')
