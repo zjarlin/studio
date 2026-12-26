@@ -11,8 +11,9 @@ COMPOSE_FILE="$COMPOSE_DIR/docker-compose.yml"
 ENV_FILE="$COMPOSE_DIR/.env"
 SOURCE_DIR="$CI_PROJECT_DIR/packages/plugin-foundation/std-studio"
 COMPOSE_SOURCE="$SOURCE_DIR/docker-compose.yml"
-SHORT_SHA="$(git -C "$CI_PROJECT_DIR" rev-parse --short=9 HEAD)"
-BUILD_TIME="$(git -C "$CI_PROJECT_DIR" log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S)"
+# GitLab CI 的提交变量比 HEAD 可靠：runner 同时服务四个仓库，work dir 可能被别的项目复用。
+SHORT_SHA="$(printf '%s' "${CI_COMMIT_SHA:?}" | cut -c1-9)"
+BUILD_TIME="$(printf '%s' "${CI_COMMIT_TIMESTAMP:-$(git -C "$CI_PROJECT_DIR" log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S)}" | cut -c1-19)"
 IMAGE="std-studio:main-$SHORT_SHA"
 
 [ -f "$COMPOSE_FILE" ] || { echo "缺少 Compose 文件：$COMPOSE_FILE" >&2; exit 1; }
