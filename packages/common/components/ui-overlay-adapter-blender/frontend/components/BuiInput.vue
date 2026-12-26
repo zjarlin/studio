@@ -79,12 +79,12 @@ defineExpose({ focus, select, blur, input })
   <div :class="['bui-input', `is-${size}`, isTextarea ? 'is-textarea' : '', rootClass]"
     :style="rootStyle">
     <div class="bui-input__wrapper" :class="{ 'bui-textarea__wrapper': isTextarea }">
-      <textarea v-if="isTextarea" ref="input" v-bind="inputAttrs" class="bui-input__inner el-textarea__inner"
-        :class="{ 'el-input__inner': true }" :value="String(modelValue ?? '')" :rows="rows"
+      <textarea v-if="isTextarea" ref="input" v-bind="inputAttrs" class="bui-input__inner"
+        :value="String(modelValue ?? '')" :rows="rows"
         :placeholder="placeholder" :disabled="disabled" :readonly="readonly" :maxlength="maxlength"
         :aria-label="ariaLabel" :aria-invalid="ariaInvalid" @input="onInput"
         @change="onChange" />
-      <input v-else ref="input" v-bind="inputAttrs" class="bui-input__inner el-input__inner"
+      <input v-else ref="input" v-bind="inputAttrs" class="bui-input__inner"
         :value="String(modelValue ?? '')" :type="type" :placeholder="placeholder" :disabled="disabled"
         :readonly="readonly" :maxlength="maxlength" :min="min" :max="max" :step="step"
         :aria-label="ariaLabel" :aria-invalid="ariaInvalid" @input="onInput"

@@ -47,7 +47,7 @@ import {
   GetMapping,
   PostMapping,
   PutMapping,
-  Request as RequestDecorator,
+  RequestContext,
   RequestQuery,
   RequestBody,
   createRoutePlugin,
@@ -284,17 +284,17 @@ export class SmsChannelController extends ApiController {
   }
 
   @PostMapping({ path: '/create', ...crudDetailOf(SMS_CHANNEL_META, 'CREATE') })
-  create(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  create(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.create(context, body)
   }
 
   @PostMapping({ path: '/upsert', ...crudDetailOf(SMS_CHANNEL_META, 'UPSERT') })
-  upsert(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  upsert(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.upsert(context, body)
   }
 
   @PutMapping({ path: '/update', ...crudDetailOf(SMS_CHANNEL_META, 'UPDATE') })
-  update(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  update(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.update(context, body)
   }
 
@@ -378,7 +378,7 @@ export class SmsTemplateController extends ApiController {
   }
 
   @PostMapping({ path: '/send-sms', summary: '按模板发送短信', tags: [SMS_TEMPLATE_META.tag] })
-  send(@RequestDecorator() context: HttpContext, @RequestBody() body: Readonly<Record<string, unknown>>) {
+  send(@RequestContext() context: HttpContext, @RequestBody() body: Readonly<Record<string, unknown>>) {
     return this.sms.send(context, body)
   }
 
@@ -388,17 +388,17 @@ export class SmsTemplateController extends ApiController {
   }
 
   @PostMapping({ path: '/create', ...crudDetailOf(SMS_TEMPLATE_META, 'CREATE') })
-  create(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  create(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.create(context, body)
   }
 
   @PostMapping({ path: '/upsert', ...crudDetailOf(SMS_TEMPLATE_META, 'UPSERT') })
-  upsert(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  upsert(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.upsert(context, body)
   }
 
   @PutMapping({ path: '/update', ...crudDetailOf(SMS_TEMPLATE_META, 'UPDATE') })
-  update(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  update(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.update(context, body)
   }
 
@@ -484,17 +484,17 @@ export class SmsLogController extends ApiController {
   }
 
   @PostMapping({ path: '/create', ...crudDetailOf(SMS_LOG_META, 'CREATE') })
-  create(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  create(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.create(context, body)
   }
 
   @PostMapping({ path: '/upsert', ...crudDetailOf(SMS_LOG_META, 'UPSERT') })
-  upsert(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  upsert(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.upsert(context, body)
   }
 
   @PutMapping({ path: '/update', ...crudDetailOf(SMS_LOG_META, 'UPDATE') })
-  update(@RequestDecorator() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
+  update(@RequestContext() context: HttpContext, @RequestBody('crud-write') body: Readonly<Record<string, unknown>>) {
     return this.crud.update(context, body)
   }
 

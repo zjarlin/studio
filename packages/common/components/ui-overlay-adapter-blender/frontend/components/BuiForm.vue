@@ -4,7 +4,7 @@ defineEmits<{ submit: [event: Event] }>()
 </script>
 
 <template>
-  <form :class="['bui-form', 'el-form', { 'is-inline': inline }]" @submit.prevent="$emit('submit', $event)">
+  <form :class="['bui-form', { 'is-inline': inline }]" @submit.prevent="$emit('submit', $event)">
     <slot />
   </form>
 </template>

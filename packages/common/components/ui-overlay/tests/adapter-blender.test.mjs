@@ -42,3 +42,46 @@ test('Blender 适配器自包含且默认按激活状态挂载样式', () => {
   assert.equal(adapterManifest.exports['./icons'], './frontend/icons.ts')
   assert.equal(adapterManifest.peerDependencies['@zjarlin/scada-blender-ui'], undefined)
 })
+
+const componentsDir = resolve(adapterDir, 'frontend/components')
+const stylesSource = readFileSync(resolve(adapterDir, 'frontend/styles.css'), 'utf8')
+const componentFiles = readdirSync(componentsDir).filter((name) => /^Bui.*\.vue$/.test(name))
+const eachComponent = (predicate) => {
+  const matched = []
+  const missed = []
+  for (const file of componentFiles) {
+    const source = readFileSync(resolve(componentsDir, file), 'utf8')
+    ;(predicate(source) ? matched : missed).push(file)
+  }
+  return { matched, missed }
+}
+
+test('Blender 皮肤组件只带 bui-* 类，不带 el-* 类（否则 Element Plus 全局样式会串进 Blender 皮肤）', () => {
+  const { missed } = eachComponent((source) => !/(?:class="[^"]*\bel-[a-z]|'el-[a-z]|"el-[a-z])/.test(source))
+  assert.deepEqual(missed, [], `这些 BUI 组件还带着 Element Plus 类名：${missed.join(', ')}`)
+})
+
+test('Blender 皮肤组件的每个 bui-* 类在 styles.css 里都有对应规则（多类名的每个类都要有，不接受「有样式但缺一块」）', () => {
+  const defined = new Set([...stylesSource.matchAll(/\.(bui-[a-z0-9_-]+)/g)].map((match) => match[1]))
+  const missing = new Map()
+  for (const file of componentFiles) {
+    const source = readFileSync(resolve(componentsDir, file), 'utf8')
+    // 只取模板 class 属性里的类名：`var(--bui-*)`、`data-bui-*`、id 前缀等不算。
+    for (const match of source.matchAll(/(?:class="([^"]*)"|:class="\[([^\]]*)\]")/g)) {
+      const classes = (match[1] ?? match[2] ?? '').match(/\bbui-[a-z0-9_-]+\b/g) ?? []
+      for (const name of classes) {
+        if (defined.has(name)) continue
+        const list = missing.get(file) ?? []
+        list.push(name)
+        missing.set(file, list)
+      }
+    }
+  }
+  assert.equal(missing.size, 0, `styles.css 缺少这些 bui-* 规则：${[...missing].map(([file, names]) => `${file}: ${[...new Set(names)].join(' ')}`).join('; ')}`)
+})
+
+test('Blender 样式把 --el-* 壳层变量对到 BUI 层级色，切到 blender 时壳不会停在浅色主题', () => {
+  assert.match(stylesSource, /html\[data-ui-style=['"]blender['"]\]\s*\{/)
+  assert.match(stylesSource, /--el-bg-color-page:\s*var\(--bui-bg\)/)
+  assert.match(stylesSource, /--el-text-color-primary:\s*var\(--bui-text-strong\)/)
+})

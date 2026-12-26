@@ -211,6 +211,30 @@
   height: 100%;
 }
 
+/* 顶栏横向菜单在 BUI 皮肤下：标题铺满顶栏高度，子菜单标题与普通菜单项同一行高，
+   避免下拉标题比普通菜单项矮一截。 */
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__item,
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__submenu > .bui-menu__submenu-title {
+  height: 100%;
+  padding-inline: 12px;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__item:hover,
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__submenu > .bui-menu__submenu-title:hover {
+  background: transparent;
+  color: var(--el-color-primary);
+}
+
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__item.is-active,
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__submenu.is-active > .bui-menu__submenu-title {
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
 .tags-view {
   position: sticky;
   top: var(--top-tool-height, 0px);
@@ -333,11 +357,16 @@
   width: 100%;
 }
 
-.settings-menu-mode .el-radio-button {
+.settings-menu-mode .el-radio-button,
+.settings-menu-mode .bui-radio-button {
   flex: 1;
 }
 
 .settings-menu-mode .el-radio-button__inner {
+  width: 100%;
+}
+.settings-menu-mode .bui-radio-group {
+  display: flex;
   width: 100%;
 }
 

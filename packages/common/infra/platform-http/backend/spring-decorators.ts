@@ -195,6 +195,7 @@ export type ParameterKind =
   | { readonly kind: 'requestHeader'; readonly name: string }
   | { readonly kind: 'request' }
   | { readonly kind: 'context' }
+  | { readonly kind: 'httpContext' }
   | { readonly kind: 'rawBody' }
   | { readonly kind: 'requestQuery' }
   | { readonly kind: 'requestUrl' }
@@ -279,6 +280,18 @@ export function RequestHeader(name: string): (target: object, propertyKey: strin
 export function Request(): (target: object, propertyKey: string | symbol, index: number) => void {
   return (target, propertyKey, index) => {
     pushParameter(target, propertyKey, index, { kind: 'request' })
+  }
+}
+
+/**
+ * `@RequestContext()`：把平台鉴权后的 `HttpContext`（`principal` / `visitTenantId` /
+ * `accessToken`）交进来 —— 与 `@Request()`（拿 `Request` 对象）不同。
+ *
+ * 旧协议控制器里几乎每条端点都要它（`write.create(model, context, body)` 之类）。
+ */
+export function RequestContext(): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'httpContext' })
   }
 }
 

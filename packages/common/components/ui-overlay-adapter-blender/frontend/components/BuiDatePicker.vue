@@ -63,7 +63,7 @@ function clear() { emit('update:modelValue', null); emit('change', null) }
 </script>
 
 <template>
-  <div :class="['bui-date', 'el-date-editor', isRange ? 'is-range' : '']">
+  <div :class="['bui-date', isRange ? 'is-range' : '']">
     <template v-if="isRange">
       <div class="bui-input__wrapper" style="gap:4px"><input class="bui-input__inner" :type="withTime ? 'datetime-local' : 'date'" :value="rangeValues[0]" :disabled="disabled" :placeholder="startPlaceholder" :aria-label="ariaLabel || startPlaceholder" @change="changeRange(0, $event)" /><span style="color:var(--bui-faint)">{{ rangeSeparator }}</span><input class="bui-input__inner" :type="withTime ? 'datetime-local' : 'date'" :value="rangeValues[1]" :disabled="disabled" :placeholder="endPlaceholder" :aria-label="ariaLabel || endPlaceholder" @change="changeRange(1, $event)" /><button v-if="clearable && rangeValues.some(Boolean)" type="button" class="bui-button is-text is-small" aria-label="清除" @click="clear">×</button></div>
     </template>

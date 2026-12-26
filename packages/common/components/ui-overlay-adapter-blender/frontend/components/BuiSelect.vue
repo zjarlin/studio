@@ -144,7 +144,7 @@ defineExpose({ focus: () => trigger.value?.focus(), blur: close })
 </script>
 
 <template>
-  <div :class="['bui-select', 'el-select', `is-${size}`, { 'is-open': open, 'is-disabled': disabled }]">
+  <div :class="['bui-select', `is-${size}`, { 'is-open': open, 'is-disabled': disabled }]">
     <button ref="trigger" type="button" class="bui-select__trigger" :disabled="disabled" :aria-label="ariaLabel"
       :aria-expanded="open" aria-haspopup="listbox" @click="toggle" @keydown="onKey">
       <span v-if="multiple && selectedOptions.length" class="bui-select__tags">

@@ -8,7 +8,8 @@
 //
 // 判据全部可机械检查：
 //
-//   1. 包名：任何 `package.json` 的 `name` 必须全小写连字符（scope 也是）。
+//   1. 包名：任何 `package.json` 的 `name` 必须全小写连字符（scope 也是），
+//      并且 `@zjarlin/<x>` 的 `<x>` 必须等于它所在的目录名。
 //      `@zjarlin/iotAlert-ui` 这类写法既违反 npm 惯例，也让 `@zjarlin/<包>` 的正则匹配出错。
 //   2. 组件目录：`<...>/components/<dir>` 与 `<...>/components/high-level/<dir>` 必须 kebab。
 //      目录是**包标识**（要出现在 import 路径与 exports 键里），所以用 kebab；
@@ -128,6 +129,18 @@ export function checkNaming(appRoot) {
               `目录名与 \`package.json\` 的 \`name\` 是同一个包名的两个写法，` +
               `一律小写连字符（\`iot-alert-ui/\`，不是 \`IotAlertUi/\`、也不是 \`iotAlertUi/\`）。`
           )
+        }
+        // `@zjarlin/foo` 必须住在 `foo/` 里：门禁只认这一个名字，包名和目录名
+        // 写成两个名字，改一处漏一处就会留下两边对不上的包。目录名或包名已经
+        // 因形状不合格报过的那条不再重复报同一个名字。
+        if (manifest.name.startsWith('@zjarlin/') && KEBAB.test(dirName) && KEBAB.test(manifest.name.slice('@zjarlin/'.length))) {
+          const declared = manifest.name.slice('@zjarlin/'.length)
+          if (declared !== dirName) {
+            problems.push(
+              `${at}: 包名 \`${manifest.name}\` 与所在目录 \`${dirName}\` 不一致。` +
+                `\`@zjarlin/\` 后面跟的名字必须和目录名相同，改成 \`${dirName}\` 或把目录改成 \`${declared}/\`。`
+            )
+          }
         }
         continue
       }

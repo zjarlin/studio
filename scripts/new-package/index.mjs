@@ -8,12 +8,12 @@
 //
 // 用法（在仓库根或 studio 根都行）：
 //   node studio/scripts/new-package/index.mjs --kind ui-backend --name @zjarlin/demo-ui \
-//     --dir studio/packages/biz/demo --slice demo --title 演示 --route /demo/demo \
+//     --dir studio/packages/biz/demo-ui --slice demo --title 演示 --route /demo/demo \
 //     --description "演示包：最小功能模板。"
 //
 //   --kind      ui | ui-backend | backend | shared（四类半边组合，见 templates.mjs）
 //   --name      包名，必须带 scope（`@zjarlin/...`）
-//   --dir       目标目录（相对当前 cwd；已存在同名文件即失败，绝不覆盖）
+//   --dir       目标目录（相对当前 cwd；目录名必须等于包名 `@zjarlin/` 后面的名字；已存在同名文件即失败，绝不覆盖）
 //   --slice     页面切片目录名（kebab；默认取包名最后一段去掉 `-ui`）
 //   --title     菜单名（中文，写进 `v-meta`；默认取 slice）
 //   --route     routeKey（`/` 开头；默认 `/` + 包名最后一段）
@@ -22,7 +22,7 @@
 //
 // 退出码：0 成功 / 1 参数错误或目标已存在（打印全部冲突，不写半个包）。
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { KINDS, PLACEHOLDERS, REQUIRED, placeholdersIn, renderKind } from './templates.mjs'
@@ -74,6 +74,16 @@ export function plan(options) {
   if (!KINDS.includes(options.kind)) problems.push(`--kind 必须是 ${KINDS.join(' / ')}（收到 ${options.kind ?? '(空)'}）`)
   if (!PACKAGE.test(options.name ?? '')) problems.push(`--name 必须是带 scope 的 kebab 包名（如 @zjarlin/system-post-ui）`)
   if (!options.dir) problems.push('--dir 必填')
+  // 与 naming-check 同一条规矩：`@zjarlin/<名字>` 必须落在名为 `<名字>` 的目录里。
+  if (options.dir && options.name?.startsWith('@zjarlin/')) {
+    const declared = options.name.slice('@zjarlin/'.length)
+    const dirName = basename(options.dir)
+    if (!KEBAB.test(dirName)) {
+      problems.push(`--dir 的目录名必须是 kebab（收到 ${dirName}）`)
+    } else if (dirName !== declared) {
+      problems.push(`--dir 的目录名 \`${dirName}\` 必须与包名 \`${options.name}\` 一致（\`${declared}\`）`)
+    }
+  }
   if (!KEBAB.test(options.slice ?? '')) problems.push(`--slice 必须是 kebab（收到 ${options.slice ?? '(空)'}）`)
   if (!options.route?.startsWith('/')) problems.push('--route 必须以 `/` 开头（与 Kotlin `routeKey` 同形）')
   if (!options.description?.trim()) problems.push('--description 必填：包清单与文档门禁都读它')

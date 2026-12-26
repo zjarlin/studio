@@ -153,12 +153,14 @@ const layoutLabels = computed(() => ({
     height: 100%;
 }
 
-.settings-tabs > :deep(.el-tabs__header) {
+.settings-tabs > :deep(.el-tabs__header),
+.settings-tabs > :deep(.bui-tabs__header) {
     flex-shrink: 0;
     margin-bottom: 0;
 }
 
-.settings-tabs > :deep(.el-tabs__content) {
+.settings-tabs > :deep(.el-tabs__content),
+.settings-tabs > :deep(.bui-tabs__content) {
     min-height: 0;
     overflow-y: auto;
     padding: 16px 2px;

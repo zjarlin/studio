@@ -9,4 +9,4 @@ const pages = computed(() => {
 })
 function go(page: number) { const next = Math.max(1, Math.min(pageCount.value, page)); emit('update:current-page', next); emit('current-change', next) }
 </script>
-<template><nav class="bui-pagination el-pagination" aria-label="分页"><button type="button" :disabled="currentPage <= 1" @click="go(currentPage - 1)">‹</button><button v-for="page in pages" :key="page" type="button" :class="{ 'is-active': page === currentPage }" @click="go(page)">{{ page }}</button><button type="button" :disabled="currentPage >= pageCount" @click="go(currentPage + 1)">›</button><span style="color:var(--bui-faint);font-size:11px">{{ total }} 条</span></nav></template>
+<template><nav class="bui-pagination" aria-label="分页"><button type="button" :disabled="currentPage <= 1" @click="go(currentPage - 1)">‹</button><button v-for="page in pages" :key="page" type="button" :class="{ 'is-active': page === currentPage }" @click="go(page)">{{ page }}</button><button type="button" :disabled="currentPage >= pageCount" @click="go(currentPage + 1)">›</button><span style="color:var(--bui-faint);font-size:11px">{{ total }} 条</span></nav></template>

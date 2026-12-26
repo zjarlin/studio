@@ -177,10 +177,11 @@ node studio/scripts/new-package/catalog.mjs --check
 
 # 5) 生成一个包
 node studio/scripts/new-package/index.mjs --kind ui-backend --name @zjarlin/demo-ui \
-  --dir studio/packages/biz/demo --slice demo --title 演示 --route /demo/demo \
+  --dir studio/packages/biz/demo-ui --slice demo --title 演示 --route /demo/demo \
   --description "演示包：最小功能模板。" [--dry-run]
 ```
 
+`--dir` 的目录名必须等于 `--name` 里 `@zjarlin/` 后面的名字（`@zjarlin/demo-ui` → `demo-ui/`）。
 `index.mjs` 拒绝对已存在的文件写入（列出全部冲突、不写半个包），占位符渲染后有残留直接失败，
 并在工作区根缺 catalogs 分组成员时提前报出来（否则那行报错出现在 `bun install` 时、离这里很远）。
 
@@ -192,7 +193,7 @@ bun run test:new-package
 
 # 端到端：在隔离副本里生成包 → 包内 typecheck / test → 两条门禁（别污染工作树）
 cd /tmp/pkg-template-e2e && node studio/scripts/new-package/index.mjs --kind ui-backend \
-  --name @zjarlin/gate2-demo-ui --dir studio/packages/biz/gate2-demo --slice gate2 \
+  --name @zjarlin/gate2-demo-ui --dir studio/packages/biz/gate2-demo-ui --slice gate2 \
   --title 门禁验证二 --route /gate2/demo --description "门禁验证二。"
 node studio/scripts/feature-package-check/cli.mjs     # 28 个页面包 0 问题
 node studio/scripts/naming-check/cli.mjs              # 86 个包名全一致

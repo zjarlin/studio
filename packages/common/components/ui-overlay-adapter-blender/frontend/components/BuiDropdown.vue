@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" :class="['bui-dropdown', 'el-dropdown', { 'is-disabled': disabled }]"
+  <div ref="root" :class="['bui-dropdown', { 'is-disabled': disabled }]"
     @mouseenter="trigger === 'hover' && !disabled && (open = true)" @mouseleave="trigger === 'hover' && (open = false)">
     <span role="button" tabindex="0" :aria-expanded="open" aria-haspopup="menu"
       @click="trigger === 'click' && toggle()" @keydown.enter.prevent="trigger === 'click' && toggle()"

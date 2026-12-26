@@ -32,6 +32,7 @@ export type ArgumentSource =
   | { readonly kind: "requestHeader"; readonly name: string }
   | { readonly kind: "request" }
   | { readonly kind: "context" }
+  | { readonly kind: "httpContext" }
   | { readonly kind: "rawBody" }
   | { readonly kind: "requestQuery" }
   | { readonly kind: "requestUrl" }
@@ -51,6 +52,8 @@ interface RouteContext {
   readonly body?: unknown
   readonly rawBody?: unknown
   readonly rawBytes?: unknown
+  /** 平台鉴权后的 `HttpContext`（`createRoutePlugin` 的 `derive` 挂在 ctx 上）。 */
+  readonly context?: unknown
 }
 
 function contextOf(value: unknown): RouteContext {
@@ -211,7 +214,7 @@ export function argumentOf(source: ArgumentSource, context: unknown): unknown {
     case "requestParam":
       return pick(route.query, source.name)
     case "requestBody":
-      return requestBodyOf(route)
+      return requestBodyOf(route, source.mode)
     case "requestHeader": {
       const request = route.request
       if (!(request instanceof Request)) return ""
@@ -221,6 +224,8 @@ export function argumentOf(source: ArgumentSource, context: unknown): unknown {
       return route.request
     case "context":
       return context
+    case "httpContext":
+      return route.context
     case "rawBody":
       return route.rawBody
     case "requestQuery":

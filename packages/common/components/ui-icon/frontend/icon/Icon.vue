@@ -46,6 +46,9 @@ const getSvgClass = computed(() => `iconify ${props.svgClass}`)
 
 const updateIcon = async (icon: string) => {
   if (unref(isLocal)) return
+  // `ep:*` 走模板里的本地组件。这里绝不能先清空节点再返回：
+  // `textContent = ''` 会把 Vue 已经挂上的 svg 抹掉，图标就空了。
+  if (localIcon.value) return
 
   const el = unref(elRef)
   if (!el) return
@@ -57,17 +60,10 @@ const updateIcon = async (icon: string) => {
     return
   }
 
-  // 优先宿主绑定的 iconify 渲染端口；未绑定或集合里没有该图标时，`ep:*` 回落到
-  // `resolveIcon` 的本地 Element Plus 图标组件，保证 `ep:*` 永远画得出来。
   const svg = iconRenderer()?.renderSVG(icon, {})
   el.textContent = ''
   if (svg) {
     el.appendChild(svg)
-    return
-  }
-
-  if (localIcon.value && typeof localIcon.value === 'object') {
-    // 本地图标是组件（不是 DOM 节点）：命令式路径不处理，交给模板里的动态组件。
     return
   }
 

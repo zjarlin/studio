@@ -6,11 +6,15 @@
 
 **分工只有一句：目录与包名是包标识，用 kebab-case 且不含大写；组件名是类型名，用 PascalCase。**
 
+第 1 条还要求 **`@zjarlin/<x>` 的 `<x>` 必须等于所在目录名**（`@zjarlin/system-post` 住在 `system-post/` 里）。
+目录名是 `file:` 依赖、`--filter` 与 CI 缓存键用的名字，包名是 import 说明符用的名字；两个名字各写一份，
+改一处漏一处就会留下两个名字对不上的包。`new-package` 生成时同样按这条拦。
+
 ## 五条判据
 
 | # | 检查对象 | 规则 | 反例 |
 | --- | --- | --- | --- |
-| 1 | 包名 | `package.json` 的 `name`（`scope/name` 两段）**与它所在的目录名**都是 kebab | `@zjarlin/iotAlert-ui`、`packages/biz/IotAlertUi/` |
+| 1 | 包名 | `package.json` 的 `name`（`scope/name` 两段）**与它所在的目录名**都是 kebab，且 `@zjarlin/<x>` 的 `<x>` 等于目录名 | `@zjarlin/iotAlert-ui`、`packages/biz/IotAlertUi/`、`@zjarlin/scada-editor` 放在 `scada-2d/` |
 | 2 | 组件目录 | `components/<dir>/` 与 `components/high-level/<dir>/` 都是 kebab（`dict-tag/`） | `components/DictTag/` |
 | 3 | `.vue` 文件名 | Pascal（`DictTag.vue`），`index.vue` 只留给文件式路由视图 | `dict-tag/dict-tag.vue` |
 | 4 | 声明一致 | `defineOptions({ name })` 等于文件名；单组件目录里 `kebab(文件名) === 目录名` | `dict-tag/DictTag.vue` 里写 `name: 'DictTagItem'` |

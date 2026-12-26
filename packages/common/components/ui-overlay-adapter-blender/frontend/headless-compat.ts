@@ -4,12 +4,12 @@ interface MenuContext {
   active: Ref<string>
   mode: () => string
   collapsed: () => boolean
+  /** 菜单当前展开着的那一个子菜单 index；同一层级永远只展开一个。 */
+  opened: Ref<string>
   select: (index: string) => void
 }
 
 const MENU_CONTEXT: InjectionKey<MenuContext> = Symbol('bui-menu-context')
-const MENU_OPENED: InjectionKey<Ref<string>> = Symbol('bui-menu-opened')
-const MENU_TOGGLE: InjectionKey<(index: string, expanded: boolean) => void> = Symbol('bui-menu-toggle')
 
 export const BuiMenu = defineComponent({
   name: 'BuiMenu',
@@ -23,25 +23,20 @@ export const BuiMenu = defineComponent({
   setup(props, { attrs, emit, slots }) {
     const active = ref(props.defaultActive)
     watch(() => props.defaultActive, (value) => { active.value = value })
-    // 每个子菜单的展开态都留在子组件本地；菜单只广播「现在轮到谁展开」，
-    // 手风琴与横向下拉互相排斥都靠它，被挤掉的子菜单自己收起。
+    // 每个子菜单把展开态推导成「菜单记的是不是我」；菜单只记「现在谁展开」这一项，
+    // 手风琴、横向下拉互斥与点击菜单项后收起都靠它，被挤掉的子菜单自己收起。
     const openedIndex = ref('')
-    // 自己展开时把自己记为展开项；自己收起时只清空自己，不抢别人的展开态。
-    const toggleSubMenu = (index: string, expanding: boolean) => {
-      openedIndex.value = expanding ? index : openedIndex.value === index ? '' : openedIndex.value
-    }
     provide(MENU_CONTEXT, {
       active,
       mode: () => props.mode,
       collapsed: () => props.collapse,
+      opened: openedIndex,
       select(index) {
         active.value = index
         openedIndex.value = ''
         emit('select', index)
       },
     })
-    provide(MENU_OPENED, openedIndex)
-    provide(MENU_TOGGLE, toggleSubMenu)
     return () => h('div', {
       ...attrs,
       class: ['bui-menu', `is-${props.mode}`, { 'is-collapsed': props.collapse }, attrs.class],
@@ -92,9 +87,7 @@ export const BuiSubMenu = defineComponent({
   },
   setup(props, { attrs, slots }) {
     const menu = inject(MENU_CONTEXT)
-    const opened = inject(MENU_OPENED, null)
-    const toggleSubMenu = inject(MENU_TOGGLE, null)
-    const expanded = ref(opened?.value === props.index)
+    const expanded = ref(menu?.opened.value === props.index)
     const title = ref<HTMLButtonElement>()
     const children = ref<HTMLDivElement>()
     const horizontal = () => menu?.mode() === 'horizontal'
@@ -119,31 +112,21 @@ export const BuiSubMenu = defineComponent({
       const popupWidth = panel.offsetWidth + 8
       panel.style.left = `${Math.max(4, Math.min(rect.left, viewport - popupWidth))}px`
     }
-    // 菜单只记一个展开项：被别人抢走、点菜单项清空、或点击菜单外时这里跟着收起。
-    watch(() => opened?.value ?? '', (value) => {
+    // 展开唯一的来源是菜单的 opened：被别人抢走、点菜单项清空、或点击菜单外，这里跟着收起。
+    watch(() => menu?.opened.value, (value) => {
       const next = value === props.index
       if (next === expanded.value) return
       expanded.value = next
       if (next) place()
     })
     const toggle = () => {
-      if (props.disabled) return
-      if (toggleSubMenu) {
-        const next = !expanded.value
-        expanded.value = next
-        toggleSubMenu(props.index, !next)
-        if (next) place()
-        return
-      }
-      expanded.value = !expanded.value
-      if (expanded.value) place()
+      if (props.disabled || !menu) return
+      menu.opened.value = expanded.value ? '' : props.index
     }
     const onOutside = (event: MouseEvent) => {
       const target = event.target instanceof Node ? event.target : null
       if (target && (title.value?.contains(target) || children.value?.contains(target))) return
-      if (!expanded.value) return
-      expanded.value = false
-      toggleSubMenu?.(props.index, false)
+      if (expanded.value && menu) menu.opened.value = ''
     }
     onMounted(() => {
       document.addEventListener('click', onOutside, true)

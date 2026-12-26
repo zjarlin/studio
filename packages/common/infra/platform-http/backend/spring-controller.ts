@@ -209,13 +209,15 @@ function sourceOf(binding: ParameterBinding["binding"]): ArgumentSource {
     case "requestParam":
       return { kind: "requestParam", name: binding.name ?? "" }
     case "requestBody":
-      return { kind: "requestBody" }
+      return binding.mode === undefined ? { kind: "requestBody" } : { kind: "requestBody", mode: binding.mode }
     case "requestHeader":
       return { kind: "requestHeader", name: binding.name }
     case "request":
       return { kind: "request" }
     case "context":
       return { kind: "context" }
+    case "httpContext":
+      return { kind: "httpContext" }
     case "rawBody":
       return { kind: "rawBody" }
     case "requestQuery":

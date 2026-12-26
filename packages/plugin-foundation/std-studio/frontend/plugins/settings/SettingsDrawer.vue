@@ -165,12 +165,13 @@ const reset = () => {
   height: 100%;
 }
 
-.settings-tabs > :deep(.el-tabs__header) {
+/* 页签与内容的尺寸由无头皮肤自己给；这里只约束滚动与间隙，不绑 el-* 类。 */
+.settings-tabs > :deep(.bui-tabs__header) {
   margin-bottom: 16px;
   flex-shrink: 0;
 }
 
-.settings-tabs > :deep(.el-tabs__content) {
+.settings-tabs > :deep(.bui-tabs__content) {
   min-height: 0;
   overflow-y: auto;
   padding-right: 2px;

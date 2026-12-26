@@ -52,7 +52,7 @@ defineExpose({ focus: () => input.value?.focus(), blur: () => input.value?.blur(
 <template>
   <div :class="['bui-number', `is-${size}`]">
     <div class="bui-number__wrapper">
-      <input ref="input" class="bui-number__inner el-input__inner" type="number" :value="modelValue ?? ''"
+      <input ref="input" class="bui-number__inner" type="number" :value="modelValue ?? ''"
         :min="min" :max="max" :step="step" :disabled="disabled" :placeholder="placeholder"
         :aria-label="ariaLabel" @input="onInput" @change="(event: Event) => emit('change', (event.target as HTMLInputElement).value === '' ? null : Number((event.target as HTMLInputElement).value))"
         @focus="(event: FocusEvent) => emit('focus', event)" @blur="(event: FocusEvent) => emit('blur', event)"

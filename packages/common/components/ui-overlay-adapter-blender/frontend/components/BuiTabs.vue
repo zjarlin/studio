@@ -19,9 +19,9 @@ onMounted(() => {})
 </script>
 
 <template>
-  <div class="bui-tabs el-tabs">
-    <div class="bui-tabs__header el-tabs__header">
-      <button v-for="pane in panes" :key="pane.id" type="button" :class="['bui-tabs__item', 'el-tabs__item', { 'is-active': String(modelValue) === pane.name }]" :disabled="pane.disabled" @click="select(pane.name, $event)">{{ pane.label }}</button>
+  <div class="bui-tabs">
+    <div class="bui-tabs__header">
+      <button v-for="pane in panes" :key="pane.id" type="button" :class="['bui-tabs__item', { 'is-active': String(modelValue) === pane.name }]" :disabled="pane.disabled" @click="select(pane.name, $event)">{{ pane.label }}</button>
       <slot name="header" />
     </div>
     <div class="bui-tabs__content"><slot /></div>

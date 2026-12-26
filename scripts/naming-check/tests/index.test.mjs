@@ -61,6 +61,15 @@ test('`name` 合规但包目录名大驼峰 → 单独点名', () => {
   assert.match(problems[0], /包所在目录 `IotAlertUi` 不是 kebab-case/)
 })
 
+test('包名与目录名都合规但不相等 → 点名', () => {
+  const root = fixture()
+  write(root, 'studio/packages/biz/scada-2d/package.json', JSON.stringify({ name: '@zjarlin/scada-editor' }))
+  const { problems } = checkNaming(root)
+  cleanup()
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /包名 `@zjarlin\/scada-editor` 与所在目录 `scada-2d` 不一致/)
+})
+
 test('包分组目录里的子包不被当成组件目录（`packages/common/components/canvas-kernel`）', () => {
   const root = fixture()
   write(

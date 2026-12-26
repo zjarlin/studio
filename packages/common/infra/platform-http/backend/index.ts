@@ -107,6 +107,7 @@ export {
   RawBody,
   RequestQuery,
   RequestUrl,
+  RequestContext,
   parameterBindingsOf,
   responseStatusOf,
   type MappingOptions,

@@ -54,7 +54,7 @@ function clear() { emit('update:modelValue', undefined); emit('change', undefine
 </script>
 
 <template>
-  <div class="bui-cascader el-cascader">
+  <div class="bui-cascader">
     <div class="bui-input__wrapper" style="position:relative;padding-right:20px">
       <select class="bui-input__inner" :value="current" :disabled="disabled" :aria-label="ariaLabel || placeholder" @change="change">
         <option value="" disabled>{{ display || placeholder }}</option>

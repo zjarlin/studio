@@ -8,12 +8,24 @@
       :value="dict.value"
     />
   </UiSelect>
-  <UiRadioGroup v-if="selectType === 'radio'" style="width: 100%" v-bind="attrs">
-    <UiRadio v-for="(dict, index) in getDictOptions" :key="index" :value="dict.value">
+  <UiRadioGroup
+    v-if="selectType === 'radio'"
+    style="width: 100%"
+    v-bind="attrs"
+  >
+    <UiRadio
+      v-for="(dict, index) in getDictOptions"
+      :key="index"
+      :value="dict.value"
+    >
       {{ dict.label }}
     </UiRadio>
   </UiRadioGroup>
-  <UiCheckboxGroup v-if="selectType === 'checkbox'" style="width: 100%" v-bind="attrs">
+  <UiCheckboxGroup
+    v-if="selectType === 'checkbox'"
+    style="width: 100%"
+    v-bind="attrs"
+  >
     <UiCheckbox
       v-for="(dict, index) in getDictOptions"
       :key="index"
@@ -24,10 +36,21 @@
 </template>
 
 <script lang="ts" setup>
-import { UiSelect, UiOption, UiRadioGroup, UiRadio, UiCheckboxGroup, UiCheckbox } from '@zjarlin/ui-overlay'
-import { computed, useAttrs } from 'vue'
-import { getBoolDictOptions, getIntDictOptions, getStrDictOptions } from '../../dict-store.ts'
-import type { DictSelectProps } from './types.ts'
+import {
+  UiCheckbox,
+  UiCheckboxGroup,
+  UiOption,
+  UiRadio,
+  UiRadioGroup,
+  UiSelect,
+} from "@zjarlin/ui-overlay";
+import { computed, useAttrs } from "vue";
+import {
+  getBoolDictOptions,
+  getIntDictOptions,
+  getStrDictOptions,
+} from "../../dict-store.js";
+import type { DictSelectProps } from "./types.js";
 
 /**
  * 字典下拉字段（form-create 的 `dict-select`）。
@@ -43,27 +66,27 @@ import type { DictSelectProps } from './types.ts'
  *   * 通用「URL → 选项」：`@zjarlin/ui-form-kit/form-create` 的 `useApiSelect`；
  *   * 字典「dictType → 选项」：本文件，入口 `@zjarlin/system-dict-ui/DictSelect.vue`。
  */
-defineOptions({ name: 'DictSelect' })
+defineOptions({ name: "DictSelect" });
 
-const attrs = useAttrs()
+const attrs = useAttrs();
 
 const props = withDefaults(defineProps<DictSelectProps>(), {
-  valueType: 'str',
-  selectType: 'select'
-})
+  valueType: "str",
+  selectType: "select",
+});
 
 // 选项直接读本包 store（同一份读模型，`getDictObj` / `DictTag` 也是它）：
 // 不绕宿主端口，因为「怎么把字典值转成选项」正是本包自己的知识。
 const getDictOptions = computed(() => {
   switch (props.valueType) {
-    case 'str':
-      return getStrDictOptions(props.dictType)
-    case 'int':
-      return getIntDictOptions(props.dictType)
-    case 'bool':
-      return getBoolDictOptions(props.dictType)
+    case "str":
+      return getStrDictOptions(props.dictType);
+    case "int":
+      return getIntDictOptions(props.dictType);
+    case "bool":
+      return getBoolDictOptions(props.dictType);
     default:
-      return []
+      return [];
   }
-})
+});
 </script>

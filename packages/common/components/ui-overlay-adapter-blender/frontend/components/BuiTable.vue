@@ -107,7 +107,7 @@ onBeforeUnmount(() => { columns.splice(0) })
 </script>
 
 <template>
-  <div :class="['bui-table', 'el-table', `is-${size}`, { 'is-striped': stripe }]">
+  <div :class="['bui-table', `is-${size}`, { 'is-striped': stripe }]">
     <div class="bui-table__scroll" :style="scrollStyle">
       <table role="table">
         <thead><tr>

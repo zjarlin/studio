@@ -29,7 +29,7 @@ if (problems.length) {
   process.exit(1)
 }
 console.log(
-  `[naming-check] 通过：${packages} 个包名都是 kebab-case，` +
+  `[naming-check] 通过：${packages} 个包名都是 kebab-case 且与所在目录同名，` +
     `${identifierDirs} 个标识目录名不含大写，` +
     `${componentDirs} 个组件目录都是 kebab-case，${componentFiles} 个组件文件名都是 PascalCase，` +
     `目录 / 文件 / defineOptions 三处名字一致。`

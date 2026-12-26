@@ -189,17 +189,17 @@ function toCloneable(value: unknown): Record<string, unknown> {
   }
 }
 
-// 图元自报的尺寸（`scada.setSize`）：桥返回给 iframe 的是组件自己的布局像素，
-// 画布层用的盒子 = 布局宽高 × 缩放（设计态的 scale 也吃），取整避免小数像素抖成 1px 缝。
+// 图元自报的尺寸（`scada.setSize`）：桥返回给 iframe 的是组件自己的布局像素。
+// 外层 transform 负责缩放，盒子本身不再乘 scale，取整避免小数像素抖成 1px 缝。
 // Vue 的响应式会追踪这里读到的条目；只有声明 `scada.setSize` 的图元才会走到。
 const reportedSize = reactive(new Map<string, { width: number; height: number }>())
 function sizeOf(item: { id: string; width: number; height: number; scale: number; scaleX?: number; scaleY?: number }) {
   const size = reportedSize.get(item.id)
   if (!size) return { width: item.width, height: item.height }
-  // 自报尺寸按图元原来的缩放/翻转一起换算：节点几何仍保留自报前的宽高与缩放。
+  // CSS 宽高是布局像素，外层 transform 已经乘了 scale。这里再乘一次会把图元放大两遍。
   return {
-    width: Math.max(1, Math.round(size.width * Math.abs(item.scaleX ?? item.scale))),
-    height: Math.max(1, Math.round(size.height * Math.abs(item.scaleY ?? item.scale)))
+    width: Math.max(1, Math.round(size.width)),
+    height: Math.max(1, Math.round(size.height))
   }
 }
 function reportSize(id: string, width: number, height: number) {
@@ -265,7 +265,7 @@ function onMessage(event: MessageEvent) {
     if (item) { push(item); configureSource(id) }
     return
   }
-  if (data.kind === 'resize' && !props.editing) {
+  if (data.kind === 'resize') {
     const width = Number(data.width)
     const height = Number(data.height)
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return
