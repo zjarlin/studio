@@ -191,7 +191,7 @@ export function PatchMapping(argument?: MappingArgument) {
 export type ParameterKind =
   | { readonly kind: 'pathVariable'; readonly name?: string }
   | { readonly kind: 'requestParam'; readonly name?: string }
-  | { readonly kind: 'requestBody' }
+  | { readonly kind: 'requestBody'; readonly mode?: BodyMode }
   | { readonly kind: 'requestHeader'; readonly name: string }
   | { readonly kind: 'request' }
   | { readonly kind: 'context' }
@@ -247,10 +247,24 @@ export function RequestParam(name?: string): (target: object, propertyKey: strin
   }
 }
 
-/** `@RequestBody()`：把请求体按 `content-type` 解析后传入。 */
-export function RequestBody(): (target: object, propertyKey: string | symbol, index: number) => void {
+/**
+ * 请求体通道（与平台 `route-app.ts` 的三条 `receive*Body` 一一对应）：
+ *
+ * - `'json'`：`receiveJsonBody`（严格：必须 `application/json`、空体 400）—— 默认；
+ * - `'text'`：`receiveTextBody`（宽容读：空体 / `null` 折 `{}`，不看 Content-Type）；
+ * - `'crud-write'`：`receiveCrudWriteBody`（旧协议写侧：不看 Content-Type，空体 400）；
+ * - `'object'`：`receiveObjectBody`（空体 400，`请求必须是 JSON 对象`）。
+ *
+ * 四条**不能合并**：JVM 侧它们是四个不同入口（`call.receive<T>()` /
+ * `receiveOptionalCrudEntity` / `call.receiveCrudEntity<T>()` / `jsonObjectBody()`），
+ * 实测行为确实不同。
+ */
+export type BodyMode = 'json' | 'text' | 'crud-write' | 'object'
+
+/** `@RequestBody('text')` 等：按通道解析请求体后传入。 */
+export function RequestBody(mode: BodyMode = 'json'): (target: object, propertyKey: string | symbol, index: number) => void {
   return (target, propertyKey, index) => {
-    pushParameter(target, propertyKey, index, { kind: 'requestBody' })
+    pushParameter(target, propertyKey, index, { kind: 'requestBody', mode })
   }
 }
 

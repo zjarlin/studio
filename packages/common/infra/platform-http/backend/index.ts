@@ -45,6 +45,7 @@ export {
   receiveJsonBody,
   receiveObjectBody,
   receiveTextBody,
+  receiveCrudWriteBody,
   ROUTE_CONTEXT,
   ROUTE_ERROR_MARK,
   type RawRouteResponse,

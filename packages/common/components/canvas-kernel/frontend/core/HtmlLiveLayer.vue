@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { HTML_LIVE_MESSAGE, HTML_LIVE_REPLY } from '../template/html-symbol.mjs'
 import { CANVAS_EVENT_TYPES } from '../events/event-map.mjs'
 import type { CanvasEventType } from '../events/event-map.mjs'
@@ -95,6 +95,11 @@ const emit = defineEmits<{
   pointer: [payload: { id: string; type: string; local: { x: number; y: number } }]
   /** 图元主动发起的数据请求（`scada.emitRequest`）；设计态不转发。 */
   request: [request: NodeDataRequest]
+  /**
+   * 图元自报尺寸（`scada.setSize(width, height)`）：内容随参数伸缩的图元
+   * （如顶部菜单）在挂载后按实际项数重算，宿主据此写回节点宽高。
+   */
+  resize: [payload: { id: string; width: number; height: number }]
 }>()
 
 const frames = new Map<string, HTMLIFrameElement>()
@@ -184,6 +189,27 @@ function toCloneable(value: unknown): Record<string, unknown> {
   }
 }
 
+// 图元自报的尺寸（`scada.setSize`）：桥返回给 iframe 的是组件自己的布局像素，
+// 画布层用的盒子 = 布局宽高 × 缩放（设计态的 scale 也吃），取整避免小数像素抖成 1px 缝。
+// Vue 的响应式会追踪这里读到的条目；只有声明 `scada.setSize` 的图元才会走到。
+const reportedSize = reactive(new Map<string, { width: number; height: number }>())
+function sizeOf(item: { id: string; width: number; height: number; scale: number; scaleX?: number; scaleY?: number }) {
+  const size = reportedSize.get(item.id)
+  if (!size) return { width: item.width, height: item.height }
+  // 自报尺寸按图元原来的缩放/翻转一起换算：节点几何仍保留自报前的宽高与缩放。
+  return {
+    width: Math.max(1, Math.round(size.width * Math.abs(item.scaleX ?? item.scale))),
+    height: Math.max(1, Math.round(size.height * Math.abs(item.scaleY ?? item.scale)))
+  }
+}
+function reportSize(id: string, width: number, height: number) {
+  const item = props.items.find((entry) => entry.id === id)
+  if (!item) return
+  reportedSize.set(id, { width, height })
+  // 写回节点的是组件自报的布局尺寸（不乘缩放）：节点几何里 scale 会把它放大到画布上。
+  emit('resize', { id, width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) })
+}
+
 function push(item: { id: string; payload: Record<string, unknown> }) {
   const frame = frames.get(item.id)
   if (!frame?.contentWindow || !ready.value.has(item.id)) return
@@ -237,6 +263,13 @@ function onMessage(event: MessageEvent) {
     if (!ready.value.has(id)) ready.value = new Set([...ready.value, id])
     const item = props.items.find((entry) => entry.id === id)
     if (item) { push(item); configureSource(id) }
+    return
+  }
+  if (data.kind === 'resize' && !props.editing) {
+    const width = Number(data.width)
+    const height = Number(data.height)
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return
+    reportSize(id, width, height)
     return
   }
   if (data.kind === 'pointer') {
@@ -321,6 +354,7 @@ watch(
     const retained = new Set(entries.map(([id]) => id))
     for (const id of lastDocuments.keys()) {
       if (retained.has(id)) continue
+      reportedSize.delete(id)
       apiBridge.cancelNode(id, '图元已卸载')
       routerBridge.cancelNode(id, '图元已卸载')
       authBridge.cancelNode(id, '图元已卸载')
@@ -332,6 +366,7 @@ watch(
     }
     for (const [id, document] of entries) {
       if (lastDocuments.get(id) === document) continue
+      reportedSize.delete(id)
       apiBridge.cancelNode(id, '图元文档已改变')
       routerBridge.cancelNode(id, '图元文档已改变')
       authBridge.cancelNode(id, '图元文档已改变')
@@ -360,8 +395,8 @@ defineExpose({ confirmSourceRoute })
       :data-source-renderer="renderers[item.id] === 'native' ? 'source-native' : 'dom'"
       :data-source-reason="renderers[item.id] || 'pending'"
       :style="{
-        width: item.width + 'px',
-        height: item.height + 'px',
+        width: sizeOf(item).width + 'px',
+        height: sizeOf(item).height + 'px',
         transform: `translate(${item.x}px, ${item.y}px) rotate(${item.rotation}deg) scale(${item.scaleX ?? item.scale}, ${item.scaleY ?? item.scale})`,
         // 设计态把指针让给画布：否则点图元只是点进 iframe，选不中也拖不动。
         pointerEvents: editing ? 'none' : 'auto'

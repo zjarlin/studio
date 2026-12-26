@@ -1525,6 +1525,13 @@ export function htmlLiveBridgeScript(buildConfig = {}, storageSnapshot = { local
     `scada.ready=function(){` +
     `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'ready'},'*')}catch(e){}` +
     `};` +
+    // 内容随参数伸缩的图元（如顶部菜单按菜单项数算宽度）自报尺寸：宿主写回节点宽高，
+    // 画布上的 iframe 盒子与命中区才能跟着一起变。数值只收正整数像素外的有限值。
+    `scada.setSize=function(width,height){` +
+    `width=Number(width);height=Number(height);` +
+    `if(!(width>0)||!(height>0)||!Number.isFinite(width)||!Number.isFinite(height))return;` +
+    `try{parent.postMessage({channel:${JSON.stringify(HTML_LIVE_REPLY)},kind:'resize',width:width,height:height},'*')}catch(e){}` +
+    `};` +
     // 指针兜底：iframe 是独立浏览上下文，Leafer 在画布上收不到这里面的点击。
     //
     // 挂在**冒泡**阶段的 window 上，而不是捕获阶段：这样作者在元素上

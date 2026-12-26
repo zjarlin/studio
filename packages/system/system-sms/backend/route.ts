@@ -1,6 +1,20 @@
 /**
- * 三组旧协议路由：`/system/sms-channel`、`/system/sms-template`、`/system/sms-log`，
- * 外加 `/system/sms/callback`（四条匿名回调）。
+ * 三个 `/system/sms-*` 模块与 `/system/sms/callback` 的路由工厂。
+ *
+ * 端点**实现**已经迁到 `controller/sms-controllers.ts` 的四个 `@Controller` 类
+ * （Spring 注解式：`@Controller` + `@GetMapping` / `@PostMapping` / …）。这四个
+ * 工厂只保留「构造实例 + 取它装好的路由」的薄壳，签名与导出名不变：
+ *
+ * | 工厂 | 对应 Controller |
+ * | --- | --- |
+ * | `smsChannelHttpPlugin(read, write, sms)` | `SmsChannelController` |
+ * | `smsTemplateHttpPlugin(read, write, sms)` | `SmsTemplateController` |
+ * | `smsLogHttpPlugin(read, write)` | `SmsLogController` |
+ * | `smsCallbackHttpPlugin()` | `SmsCallbackController` |
+ *
+ * 委派的意义：既有用例（`tests/route-metadata.test.ts` 与宿主契约）直接用这四个
+ * 工厂、不跑容器，构造一个 Controller 实例就等于装配了路由（`installControllers`
+ * 在 `createRoutePlugin` 里把注解表翻成路由）。
  *
  * ## 端点表（`r1.py` 逐格实测，JVM `:48095` / 库 `wt_user_probe`）
  *
@@ -30,155 +44,35 @@
  * 3. **`/system/sms/callback/**` 只有四条具体路径**，没有 wildcard：
  *    `/system/sms/callback/nope` 在 JVM 上是 **404**（`a1.py`），补一条通配会让它
  *    变成 405，等于凭空造了一个端点。
- *
- * ## 请求体三条通道（`v1.py` / `s1.py` 逐条实测）
- *
- * | 端点族 | 通道 | 空体 | `text/plain` + 合法 JSON |
- * | --- | --- | --- | --- |
- * | 五条写（`create` / `upsert` / `update`） | `receiveCrudWriteBody` | 400 | **200** |
- * | `POST list-by-condition` | `receiveTextBody` | **200**（全量） | 200 |
- * | `POST send-sms` | `receiveJsonBody`（严格） | 400 | **400** |
- *
- * 三条不能合并：JVM 侧它们是三个不同的入口（`receiveCrudEntity` /
- * `receiveOptionalCrudEntity` / `call.receive<SmsLog>()`），行为确实不同。
- *
- * ## 接口文档字段（`summary` / `tags`）
- *
- * 43 条 operation 每条都声明了 `{ detail: { summary, tags } }`：接口库把 operation
- * 变成卡片时，`summary` 是标题、`tags` 是分栏。不声明时标题回落成 `operationId`
- * （`post_system_sms_callback_aliyun`），分栏回落成路径前两段 —— 于是
- * `sms-channel` / `sms-template` / `sms-log` / `sms` 被切成四栏，最后一栏里只有
- * 一个 `callback`。
- *
- * 两条约定：
- *
- * | 约定 | 为什么 |
- * | --- | --- |
- * | 分栏**只有** {@link SMS_DOC_TAG} 一个词 | 四个基址是同一条业务链（回调是渠道的服务商入口） |
- * | 通用 CRUD 的动作只用 `crudDetailOf`，不在本文件写第二份词表 | 抄错一个字不是编译错误，是某张卡片写成「新建短信模板」却在日志下面 |
- *
- * 五条手写端点各有自己的句子：渠道的两条只回 `status = 1`（与通用 `simpleList`
- * 语义不同），`send-sms` 是命令不是查询，四条回调是收据 —— 套通用词表会得到
- * 「查询短信渠道列表」「新建短信模板」这种既对又没用的标题。
  */
-import type { HttpContext } from '@zjarlin/platform-http-contract/shared'
-import { createRoutePlugin, defineRuntimeRoutes, receiveJsonBody, receiveTextBody, type AnyElysia, type RouteHandlerContext, type RuntimeRoutes } from '@zjarlin/platform-http/backend'
+import type { AnyElysia } from '@zjarlin/platform-http/backend'
 import {
-  crudDetailOf,
-  legacyIdentifier,
-  legacyIdentifiers,
-  legacyOptionalInt,
-  legacySingleParameter,
-  receiveCrudWriteBody,
-  type CrudOperation,
-  type LegacyCrudMetadata,
-  type LegacyRouteDetail,
-} from '@zjarlin/system-api/backend'
-import type { SmsModelCode } from './service/sms-read.ts'
-import { SmsReadService, type SmsConditions } from './service/sms-read.ts'
-import { SmsWriteService } from './service/sms-write.ts'
-import { SmsService } from './service/sms-service.ts'
+  SmsCallbackController,
+  SmsChannelController,
+  SmsLogController,
+  SmsTemplateController,
+} from './controller/sms-controllers.ts'
+import type { SmsReadService } from './service/sms-read.ts'
+import type { SmsService } from './service/sms-service.ts'
+import type { SmsWriteService } from './service/sms-write.ts'
 
-/** 三个 `routeKey`，与 Kotlin 各 Controller 的 `routeKey` 逐字一致。 */
-export const SMS_CHANNEL_ROUTE_KEY = '/system/sms-channel'
-export const SMS_TEMPLATE_ROUTE_KEY = '/system/sms-template'
-export const SMS_LOG_ROUTE_KEY = '/system/sms-log'
-export const SMS_CALLBACK_ROUTE_KEY = '/system/sms/callback'
-
-/** `CrudController` 的 `pageNo ?: 1` / `pageSize ?: 10`。 */
-const DEFAULT_PAGE_NO = 1
-const DEFAULT_PAGE_SIZE = 10
+export {
+  SMS_CALLBACK_ROUTE_KEY,
+  SMS_CHANNEL_ROUTE_KEY,
+  SMS_LOG_ROUTE_KEY,
+  SMS_TEMPLATE_ROUTE_KEY,
+} from './route-keys.ts'
 
 /**
- * 三个模块 + 回调在接口库里的名字与分栏。
- *
- * 四个基址归「短信」一栏：渠道 / 模板 / 日志是同一组菜单下的三个页面，回调是渠道的
- * 服务商入口（UI 上不出现，但它属于同一条业务链）。按前缀劈成「短信」与
- * 「短信回调」两块，只会让人在接口库里为了找一条回执再翻一栏。
- *
- * `displayName` 是**显示名**，不是路径末段 —— 拼进标题的是「短信模板」，
- * 不是 `sms-template`。
- */
-const SMS_DOC_TAG = '短信'
-const SMS_CHANNEL_META: LegacyCrudMetadata = { displayName: '短信渠道', tag: SMS_DOC_TAG }
-const SMS_TEMPLATE_META: LegacyCrudMetadata = { displayName: '短信模板', tag: SMS_DOC_TAG }
-const SMS_LOG_META: LegacyCrudMetadata = { displayName: '短信日志', tag: SMS_DOC_TAG }
-
-/**
- * `SIMPLE_LIST_PATHS` 的六个别名，**相对** `routeKey`。
- *
- * 顺序照抄 Kotlin（`simple-list` / `list` / `list-all` / `list-by-condition` /
- * `list-simple` / `list-all-simple`）。
- */
-const SMS_SIMPLE_LIST_ALIASES: readonly string[] = [
-  '/simple-list', '/list', '/list-all', '/list-by-condition', '/list-simple', '/list-all-simple',
-]
-
-/**
- * 三个模块的 `enabledOperations`（契约逐字）。
- *
- * channel **没有 `SIMPLE_LIST`**（见文件头第 1 条）；三个都没有 Excel 能力
- * （`excel: null`，所以 `export-excel` 一族在 JVM 上是 404）。
- */
-const CHANNEL_OPERATIONS: readonly CrudOperation[] = [
-  'CREATE', 'DELETE', 'DELETE_LIST', 'GET', 'LIST_BY_CONDITION', 'PAGE', 'UPDATE', 'UPSERT',
-]
-const TEMPLATE_OPERATIONS: readonly CrudOperation[] = [...CHANNEL_OPERATIONS, 'SIMPLE_LIST']
-const LOG_OPERATIONS: readonly CrudOperation[] = [...CHANNEL_OPERATIONS, 'SIMPLE_LIST']
-
-/**
- * `/system/sms-channel` 的旧协议路由。
- *
- * 读侧 3 + 2 条（`page`、`get`、两条手写读），`POST list-by-condition`，写侧 5 条。
- * 契约里有、但**一条都不注册**的路径是 `SIMPLE_LIST` 的其余四个别名与
- * Excel 三条 —— 见文件头。
+ * `/system/sms-channel` 的旧协议路由：读侧 3 + 2 条（`page`、`get`、两条手写读），
+ * `POST list-by-condition`，写侧 5 条。
  */
 export function smsChannelHttpPlugin(
   read: SmsReadService,
   write: SmsWriteService,
   sms: SmsService,
 ): AnyElysia {
-  return createRoutePlugin<HttpContext>(SMS_CHANNEL_ROUTE_KEY, (app) => {
-    const routes = defineRuntimeRoutes(app)
-    writeEndpoints(
-      routes
-        .get('/page', ({ request }) => {
-          const query = searchParamsOf(request)
-          // 三条 `const` 的顺序就是 `CrudController.page` 的逐行顺序：
-          // `pageNo` → `pageSize` → `crudQueryConditions`。**不要**内联进下面那次调用。
-          const pageNo = pageNumberOf(query)
-          const pageSize = pageSizeOf(query)
-          return read.findPage('smsChannel', pageNo, pageSize, conditionsOf(query))
-        }, crudDetailOf(SMS_CHANNEL_META, 'PAGE'))
-        .get('/get', ({ request }) => {
-          return read.findOne('smsChannel', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-        }, crudDetailOf(SMS_CHANNEL_META, 'GET'))
-        // 两条**手写**读：Kotlin `installSmsChannelEndpoints` 把它们都指向
-        // `SmsService.findEnabledChannels()`，且**完全不读查询参数**。
-        //
-        // 它们的 `summary` 也**不**用通用词表的「查询短信渠道列表」：这两条只回
-        // `status = 1` 的行，与 `/simple-list` 在别的基址上的语义（通用 `simpleList`）
-        // 不同。接口库里写成同一句话，会让调用方以为它也能按 `?status=0` 筛。
-        .get('/simple-list', () => sms.findEnabledChannels(), {
-          summary: '查询启用中的短信渠道',
-          tags: [SMS_CHANNEL_META.tag],
-        })
-        .get('/list-all-simple', () => sms.findEnabledChannels(), {
-          summary: '查询启用中的短信渠道',
-          tags: [SMS_CHANNEL_META.tag],
-        })
-        // `POST list-by-condition` 是**读**：Kotlin 走 `receiveOptionalCrudEntity`
-        // = `receiveText()` + `readValue`，所以判据是宽容的 `receiveTextBody`
-        // （空体 / `null` / 裸 `text/plain` 都能进），**不是**写侧那条严格通道。
-        .post('/list-by-condition', ({ rawBody }) => {
-          return read.findListByCondition('smsChannel', receiveTextBody(rawBody))
-        }, crudDetailOf(SMS_CHANNEL_META, 'LIST_BY_CONDITION')),
-      write,
-      'smsChannel',
-      SMS_CHANNEL_META,
-    )
-    return app
-  })
+  return new SmsChannelController(read, write, sms).routeApp
 }
 
 /**
@@ -193,36 +87,7 @@ export function smsTemplateHttpPlugin(
   write: SmsWriteService,
   sms: SmsService,
 ): AnyElysia {
-  return createRoutePlugin<HttpContext>(SMS_TEMPLATE_ROUTE_KEY, (app) => {
-    const routes = defineRuntimeRoutes(app)
-    writeEndpoints(
-      simpleListEndpoints(
-        routes
-          .get('/page', ({ request }) => {
-            const query = searchParamsOf(request)
-            const pageNo = pageNumberOf(query)
-            const pageSize = pageSizeOf(query)
-            return read.findPage('smsTemplate', pageNo, pageSize, conditionsOf(query))
-          }, crudDetailOf(SMS_TEMPLATE_META, 'PAGE'))
-          .get('/get', ({ request }) => {
-            return read.findOne('smsTemplate', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-          }, crudDetailOf(SMS_TEMPLATE_META, 'GET'))
-          .post('/send-sms', ({ context, rawBody, request }) => {
-            return sms.send(context as HttpContext, receiveJsonBody(rawBody, request.headers.get('content-type')))
-          }, { summary: '按模板发送短信', tags: [SMS_TEMPLATE_META.tag] })
-          .post('/list-by-condition', ({ rawBody }) => {
-            return read.findListByCondition('smsTemplate', receiveTextBody(rawBody))
-          }, crudDetailOf(SMS_TEMPLATE_META, 'LIST_BY_CONDITION')),
-        read,
-        'smsTemplate',
-        SMS_TEMPLATE_META,
-      ),
-      write,
-      'smsTemplate',
-      SMS_TEMPLATE_META,
-    )
-    return app
-  })
+  return new SmsTemplateController(read, write, sms).routeApp
 }
 
 /**
@@ -235,33 +100,7 @@ export function smsLogHttpPlugin(
   read: SmsReadService,
   write: SmsWriteService,
 ): AnyElysia {
-  return createRoutePlugin<HttpContext>(SMS_LOG_ROUTE_KEY, (app) => {
-    const routes = defineRuntimeRoutes(app)
-    writeEndpoints(
-      simpleListEndpoints(
-        routes
-          .get('/page', ({ request }) => {
-            const query = searchParamsOf(request)
-            const pageNo = pageNumberOf(query)
-            const pageSize = pageSizeOf(query)
-            return read.findPage('smsLog', pageNo, pageSize, conditionsOf(query))
-          }, crudDetailOf(SMS_LOG_META, 'PAGE'))
-          .get('/get', ({ request }) => {
-            return read.findOne('smsLog', legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-          }, crudDetailOf(SMS_LOG_META, 'GET'))
-          .post('/list-by-condition', ({ rawBody }) => {
-            return read.findListByCondition('smsLog', receiveTextBody(rawBody))
-          }, crudDetailOf(SMS_LOG_META, 'LIST_BY_CONDITION')),
-        read,
-        'smsLog',
-        SMS_LOG_META,
-      ),
-      write,
-      'smsLog',
-      SMS_LOG_META,
-    )
-    return app
-  })
+  return new SmsLogController(read, write).routeApp
 }
 
 /**
@@ -274,151 +113,5 @@ export function smsLogHttpPlugin(
  * 因为短信服务商回调时不会带平台令牌。
  */
 export function smsCallbackHttpPlugin(): AnyElysia {
-  return createRoutePlugin<HttpContext>(SMS_CALLBACK_ROUTE_KEY, (app) => {
-    const routes = defineRuntimeRoutes(app)
-    for (const provider of SMS_CALLBACK_PROVIDERS) {
-      // 匿名标注写在这一行：适配器据此走 `anonymous()` 而不是 `authenticated()`
-      // （`createRoutePlugin` 从 `app.routes[i].hooks.detail` 反查）。
-      //
-      // `summary` 展开在同一个对象里而不是再传一次 `detail`：后者会把
-      // `anonymous` 覆盖掉，症状是四条回调突然要令牌（服务商那边只会看到 401，
-      // 而本仓的用例全绿 —— 它们直接 `new` 工厂、不读 `anonymous` 的消费方）。
-      routes.post(`/${provider}`, () => true, { ...callbackDetailOf(provider), anonymous: true })
-    }
-    return app
-  })
-}
-
-/** `SmsCallbackController.kt` 的四个服务商，顺序逐字。 */
-const SMS_CALLBACK_PROVIDERS: readonly string[] = ['aliyun', 'tencent', 'huawei', 'qiniu']
-
-/**
- * 四条回调端点的显示名。
- *
- * 用**表**而不是把厂商名 `switch` 进模板串：`aliyun` 拼成「阿里云」不是拼写规则
- * （`tencent` → 「腾讯云」、`qiniu` → 「七牛云」，每个都多一个字），只能查表。
- * 查不到的厂商直接抛错 —— 更可能是「加了第五个服务商却忘了这里是中文名」，
- * 而回落成 `接收aliyun短信回执` 会把这个疏漏一路带到接口库里。
- */
-const SMS_CALLBACK_DISPLAY_NAMES: Readonly<Record<string, string>> = {
-  aliyun: '阿里云',
-  tencent: '腾讯云',
-  huawei: '华为云',
-  qiniu: '七牛云',
-}
-
-function callbackDetailOf(provider: string): LegacyRouteDetail {
-  const displayName = SMS_CALLBACK_DISPLAY_NAMES[provider]
-  if (displayName === undefined) {
-    throw new Error(`短信回调 ${provider} 没有中文名：请在 SMS_CALLBACK_DISPLAY_NAMES 里补一条`)
-  }
-  return { summary: `接收${displayName}短信回执`, tags: [SMS_DOC_TAG] }
-}
-
-/**
- * 六个 `SIMPLE_LIST` 别名（template / log 用，channel 不用 —— 见文件头第 1 条）。
- *
- * 循环注册而不是抄六遍：Kotlin 那六条是 `SIMPLE_LIST_PATHS.forEach` 里的同一个
- * lambda，手抄之后「改了一处漏了五处」不会报错、只会让某个别名悄悄走旧逻辑。
- * `app.routes` 反查出来的仍然是六条独立路由。
- *
- * 六条都**认条件**（`template/list?status=1` 与 `page?status=1` 同集合，
- * 只是顺序不同 —— `r1.py`），条件解析与 `page` 共用 `conditionsOf()`。
- */
-function simpleListEndpoints(
-  routes: RuntimeRoutes,
-  read: SmsReadService,
-  model: SmsModelCode,
-  meta: LegacyCrudMetadata,
-): RuntimeRoutes {
-  for (const alias of SMS_SIMPLE_LIST_ALIASES) {
-    // 六条走同一段 lambda（Kotlin 那六条也是 `SIMPLE_LIST_PATHS.forEach` 里的同一个
-    // 闭包）。`/list-by-condition` 这一条与 `POST /list-by-condition` 是**两条**路由
-    // （方法不同），GET 版本走的仍是 `operations.simpleList(conditions)` —— 无需分支。
-    routes.get(alias, ({ request }) => {
-      return read.findSimpleList(model, conditionsOf(searchParamsOf(request)))
-    }, crudDetailOf(meta, 'SIMPLE_LIST'))
-  }
-  return routes
-}
-
-/**
- * 五条写端点：`create` / `upsert` / `update` / `delete` / `delete-list`。
- *
- * 三个模块的清单与语义完全相同（Kotlin 侧就是同一个 `PersistentCrudOperations`），
- * 差别只有「哪个模型」。写三遍的后果不是多 50 行，而是三份会各自漂移的
- * 「哪个方法配哪个路径」。
- *
- * 请求体走 {@link receiveCrudWriteBody}（宽容通道）：这三个模块的写端点在 JVM 上是
- * `call.receiveCrudEntity<T>()` = `receiveText()` + `readValue`，**不看 Content-Type**
- * —— `text/plain`、`application/vnd.api+json`、完全不带 Content-Type 的合法 JSON
- * 都是 200（`v1.py` 逐条实测）。
- *
- * `delete-list` 的 `ids` 只认重复参数：`?ids=1,2` 在 JVM 上是
- * `400 请求参数 ids 格式错误`（`w2.py`），只有 `?ids=1&ids=2` 合法。
- * 前端的 `deleteXxxList()` 正是 `ids.join(',')` —— 补一层逗号切分就等于悄悄修掉
- * 一个前端 bug，而迁移的判据是「同一请求两端同结果」。
- */
-function writeEndpoints(
-  routes: RuntimeRoutes,
-  write: SmsWriteService,
-  model: SmsModelCode,
-  meta: LegacyCrudMetadata,
-): RuntimeRoutes {
-  routes
-    .post('/create', ({ context, rawBody }) => {
-      return write.create(model, context as HttpContext, receiveCrudWriteBody(rawBody))
-    }, crudDetailOf(meta, 'CREATE'))
-    .post('/upsert', ({ context, rawBody }) => {
-      return write.upsert(model, context as HttpContext, receiveCrudWriteBody(rawBody))
-    }, crudDetailOf(meta, 'UPSERT'))
-    .put('/update', ({ context, rawBody }) => {
-      return write.update(model, context as HttpContext, receiveCrudWriteBody(rawBody))
-    }, crudDetailOf(meta, 'UPDATE'))
-    .delete('/delete', ({ request }) => {
-      return write.delete(model, legacyIdentifier(legacySingleParameter(searchParamsOf(request), 'id')))
-    }, crudDetailOf(meta, 'DELETE'))
-    .delete('/delete-list', ({ request }) => {
-      return write.deleteList(model, legacyIdentifiers(searchParamsOf(request), 'ids'))
-    }, crudDetailOf(meta, 'DELETE_LIST'))
-  return routes
-}
-
-function searchParamsOf(request: Request): URLSearchParams {
-  return new URL(request.url).searchParams
-}
-
-/** `CrudController` 的 `pageNo ?: 1`；重复键 / 空串 / 越界都是 400。 */
-function pageNumberOf(query: URLSearchParams): number {
-  return legacyOptionalInt(legacySingleParameter(query, 'pageNo'), 'pageNo') ?? DEFAULT_PAGE_NO
-}
-
-/** `CrudController` 的 `pageSize ?: 10`；同上三条边界。 */
-function pageSizeOf(query: URLSearchParams): number {
-  return legacyOptionalInt(legacySingleParameter(query, 'pageSize'), 'pageSize') ?? DEFAULT_PAGE_SIZE
-}
-
-/**
- * 六别名与 `page` 共用的条件：**每个参数取第一个出现的值**。
- *
- * 与 `id` / `pageNo` / `pageSize` 那类「委托参数」不同：Kotlin 这里是
- * `request.queryParameters.entries().associate { … }`，重复键后覆盖前、净效果是
- * 取第一个且不报错。不做逗号切分、也不在这里解析 —— `values()` 的「按逗号切 /
- * trim / 丢空段」与 `name[]` 回退都在 `parameterConditions` 里（`system-api`），
- * 搬到这里就会出现第二份会分叉的实现。
- *
- * 参数名清单不做白名单：`parameterFilters()` 只认 `queryFields` 里声明过的名字，
- * 其余参数在那边就是「静默忽略」（实测 `?foo=bar` 回全量）。
- */
-function conditionsOf(query: URLSearchParams): SmsConditions {
-  const conditions: Record<string, readonly string[]> = {}
-  for (const [name, value] of query.entries()) {
-    if (name === 'pageNo' || name === 'pageSize') {
-      continue
-    }
-    if (!(name in conditions)) {
-      conditions[name] = [value]
-    }
-  }
-  return conditions
+  return new SmsCallbackController().routeApp
 }

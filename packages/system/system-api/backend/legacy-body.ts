@@ -64,8 +64,9 @@
  */
 
 import { platformError } from '@zjarlin/platform-http-contract/shared'
-import { exactIntegerTextAt, parseJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
+import { exactIntegerTextAt } from '@zjarlin/json-kit/shared'
 import { javaLongOrNullOf } from '@zjarlin/scalar-kit/shared'
+import { receiveCrudWriteBody as receiveCrudWriteBodyPlatform } from '@zjarlin/platform-http/backend'
 import { coerceDateTime, localDateOf } from './legacy-conditions.ts'
 
 /**
@@ -123,20 +124,10 @@ function bodyShapeError(): Error {
  * `receiveDeptWriteBody`（部门写侧）此前的口径完全相同。
  */
 export function receiveCrudWriteBody(raw: string): Readonly<Record<string, unknown>> {
-  const trimmed = raw.trim()
-  if (trimmed.length === 0) {
-    throw bodyShapeError()
-  }
-  let value: unknown
-  try {
-    value = parseJsonPreservingIntegers(trimmed)
-  } catch {
-    throw bodyShapeError()
-  }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw bodyShapeError()
-  }
-  return value as Readonly<Record<string, unknown>>
+  // 判据与文案只有一份：实现在 `@zjarlin/platform-http/backend`（`receive*Body`
+  // 三条通道并列的那一组），这里转调而不是再抄一遍 —— `@RequestBody('crud-write')`
+  // 与旧调用点必须给出同一个 400。
+  return receiveCrudWriteBodyPlatform(raw)
 }
 
 /** 键是否**出现过**：`undefined` 与缺键都算「没给」，显式 `null` 算「给了空」。 */

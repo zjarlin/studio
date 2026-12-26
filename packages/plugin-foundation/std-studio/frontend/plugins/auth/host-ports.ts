@@ -3,6 +3,7 @@ import { createStaticResolver, installServiceResolver } from '@zjarlin/cordis-ex
 import { HOST_ACCOUNT, type HostAccountPort, type HostAccountState } from '@zjarlin/ui-ports/shared/account'
 import { HOST_AUTH, type HostAuthPort } from '@zjarlin/ui-ports/shared/auth'
 import { HOST_PERMISSION, createPermissionChecks } from '@zjarlin/ui-ports/shared/permission'
+import { HOST_ICON_RENDERER } from '@zjarlin/ui-ports/shared/icon-renderer'
 
 type Principal = {
   user: string
@@ -110,6 +111,9 @@ export function installHostPorts(session: SessionLike): () => void {
       [HOST_AUTH, auth],
       [HOST_ACCOUNT, account],
       [HOST_PERMISSION, permission],
+      // 底座没有接 iconify 的构建管线，`renderSVG` 恒缺省；`ep:*` 由 `@zjarlin/ui-icon`
+      // 的 `Icon` 回落到本地 Element Plus 图标组件，其余 iconify 名保持 `span.iconify`。
+      [HOST_ICON_RENDERER, { renderSVG: () => undefined }],
     ]),
   )
 }

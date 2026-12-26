@@ -1,13 +1,15 @@
-import { defineComponent, h, inject, provide, ref, watch, type Component, type InjectionKey, type PropType, type Ref } from 'vue'
+import { defineComponent, h, inject, onBeforeUnmount, onMounted, provide, ref, watch, type Component, type InjectionKey, type PropType, type Ref } from 'vue'
 
 interface MenuContext {
   active: Ref<string>
+  mode: () => string
   collapsed: () => boolean
   select: (index: string) => void
-  open: (index: string, current: () => boolean) => boolean
 }
 
 const MENU_CONTEXT: InjectionKey<MenuContext> = Symbol('bui-menu-context')
+const MENU_OPENED: InjectionKey<Ref<string>> = Symbol('bui-menu-opened')
+const MENU_TOGGLE: InjectionKey<(index: string, expanded: boolean) => void> = Symbol('bui-menu-toggle')
 
 export const BuiMenu = defineComponent({
   name: 'BuiMenu',
@@ -21,23 +23,25 @@ export const BuiMenu = defineComponent({
   setup(props, { attrs, emit, slots }) {
     const active = ref(props.defaultActive)
     watch(() => props.defaultActive, (value) => { active.value = value })
-    const opened = ref('')
-    const menu: MenuContext = {
+    // 每个子菜单的展开态都留在子组件本地；菜单只广播「现在轮到谁展开」，
+    // 手风琴与横向下拉互相排斥都靠它，被挤掉的子菜单自己收起。
+    const openedIndex = ref('')
+    // 自己展开时把自己记为展开项；自己收起时只清空自己，不抢别人的展开态。
+    const toggleSubMenu = (index: string, expanding: boolean) => {
+      openedIndex.value = expanding ? index : openedIndex.value === index ? '' : openedIndex.value
+    }
+    provide(MENU_CONTEXT, {
       active,
+      mode: () => props.mode,
       collapsed: () => props.collapse,
       select(index) {
         active.value = index
-        opened.value = ''
+        openedIndex.value = ''
         emit('select', index)
       },
-      open(index, current) {
-        if (opened.value && opened.value !== index) opened.value = ''
-        const next = !current()
-        opened.value = next ? index : ''
-        return next
-      },
-    }
-    provide(MENU_CONTEXT, menu)
+    })
+    provide(MENU_OPENED, openedIndex)
+    provide(MENU_TOGGLE, toggleSubMenu)
     return () => h('div', {
       ...attrs,
       class: ['bui-menu', `is-${props.mode}`, { 'is-collapsed': props.collapse }, attrs.class],
@@ -88,20 +92,70 @@ export const BuiSubMenu = defineComponent({
   },
   setup(props, { attrs, slots }) {
     const menu = inject(MENU_CONTEXT)
-    const expanded = ref(false)
+    const opened = inject(MENU_OPENED, null)
+    const toggleSubMenu = inject(MENU_TOGGLE, null)
+    const expanded = ref(opened?.value === props.index)
+    const title = ref<HTMLButtonElement>()
+    const children = ref<HTMLDivElement>()
+    const horizontal = () => menu?.mode() === 'horizontal'
     const active = () => {
       const value = menu?.active.value ?? ''
       return value === props.index || value.startsWith(`${props.index}/`) || value.startsWith(`${props.index}:`)
     }
+    // 横向浮层在标题下方左对齐；右侧超出视口时向左收，底部不够时向上翻（用 bottom 贴标题上沿）。
+    const place = () => {
+      const anchor = title.value
+      const panel = children.value
+      if (!horizontal() || !anchor || !panel) return
+      const rect = anchor.getBoundingClientRect()
+      const viewport = document.documentElement.clientWidth
+      const below = window.innerHeight - rect.bottom
+      const above = rect.top
+      const height = panel.offsetHeight + 4
+      panel.style.minWidth = `${Math.max(160, rect.width)}px`
+      const fitsBelow = below >= height || below >= above
+      panel.style.top = fitsBelow ? `${rect.bottom}px` : 'auto'
+      panel.style.bottom = fitsBelow ? 'auto' : `${window.innerHeight - rect.top}px`
+      const popupWidth = panel.offsetWidth + 8
+      panel.style.left = `${Math.max(4, Math.min(rect.left, viewport - popupWidth))}px`
+    }
+    // 菜单只记一个展开项：被别人抢走、点菜单项清空、或点击菜单外时这里跟着收起。
+    watch(() => opened?.value ?? '', (value) => {
+      const next = value === props.index
+      if (next === expanded.value) return
+      expanded.value = next
+      if (next) place()
+    })
     const toggle = () => {
       if (props.disabled) return
-      expanded.value = menu ? menu.open(props.index, () => expanded.value) : !expanded.value
+      if (toggleSubMenu) {
+        const next = !expanded.value
+        expanded.value = next
+        toggleSubMenu(props.index, !next)
+        if (next) place()
+        return
+      }
+      expanded.value = !expanded.value
+      if (expanded.value) place()
     }
+    const onOutside = (event: MouseEvent) => {
+      const target = event.target instanceof Node ? event.target : null
+      if (target && (title.value?.contains(target) || children.value?.contains(target))) return
+      if (!expanded.value) return
+      expanded.value = false
+      toggleSubMenu?.(props.index, false)
+    }
+    onMounted(() => {
+      document.addEventListener('click', onOutside, true)
+      if (expanded.value) place()
+    })
+    onBeforeUnmount(() => document.removeEventListener('click', onOutside, true))
     return () => h('div', {
       ...attrs,
       class: ['bui-menu__submenu', { 'is-expanded': expanded.value, 'is-active': active() }, attrs.class],
     }, [
       h('button', {
+        ref: title,
         type: 'button',
         class: 'bui-menu__item bui-menu__submenu-title',
         disabled: props.disabled || undefined,
@@ -111,7 +165,7 @@ export const BuiSubMenu = defineComponent({
         h('span', { class: 'bui-menu__icon' }, slots.title?.()),
         expanded.value ? h('span', { class: 'bui-menu__chevron' }, '▾') : h('span', { class: 'bui-menu__chevron' }, '▸'),
       ]),
-      expanded.value ? h('div', { class: 'bui-menu__children', role: 'group' }, slots.default?.()) : null,
+      expanded.value ? h('div', { ref: children, class: 'bui-menu__children', role: 'group' }, slots.default?.()) : null,
     ])
   },
 })

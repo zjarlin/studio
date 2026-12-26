@@ -1102,6 +1102,34 @@ export function receiveTextBody(raw: string): Readonly<Record<string, unknown>> 
 }
 
 /**
+ * 旧协议**写端点**的请求体判据：`call.receiveCrudEntity<T>()`。
+ *
+ * 与 {@link receiveTextBody}（宽容读）的区别只有两条：
+ *
+ * - 空体 / 全空白 → **400**（宽容读给 `{}`）；
+ * - `null` / 非对象 → **400**（宽容读折 `{}`）。
+ *
+ * 与 {@link receiveJsonBody} 的区别：**不看 `Content-Type`**（`text/plain` 与完全
+ * 不带头都能读）。三条通道各自对应一类端点，**不能合并**。
+ */
+export function receiveCrudWriteBody(raw: string): Readonly<Record<string, unknown>> {
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) {
+    throw bodyShapeError()
+  }
+  let value: unknown
+  try {
+    value = parseJsonPreservingIntegers(trimmed)
+  } catch {
+    throw bodyShapeError()
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw bodyShapeError()
+  }
+  return value as Readonly<Record<string, unknown>>
+}
+
+/**
  * 旧宿主 `jsonObjectBody()` 的判据（第三套，与上面两条都不同）。
  *
  * 三条通道各自对应一类端点，**不能合并**：

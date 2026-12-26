@@ -21,12 +21,14 @@
  */
 
 import { isMultipartContentType, parseMultipartBody, type MultipartPart } from "@zjarlin/platform-wire/backend"
+import { receiveCrudWriteBody, receiveJsonBody, receiveObjectBody, receiveTextBody } from "./route-app.ts"
+import type { BodyMode } from "./spring-decorators.ts"
 
 /** 方法形参的取值来源。 */
 export type ArgumentSource =
   | { readonly kind: "pathVariable"; readonly name: string }
   | { readonly kind: "requestParam"; readonly name: string }
-  | { readonly kind: "requestBody" }
+  | { readonly kind: "requestBody"; readonly mode?: BodyMode }
   | { readonly kind: "requestHeader"; readonly name: string }
   | { readonly kind: "request" }
   | { readonly kind: "context" }
@@ -171,16 +173,33 @@ export function multipartBodyOf(context: unknown): Record<string, unknown> | und
 }
 
 /**
- * `@RequestBody()` 的解析：`multipart/form-data` → 字段/文件对象；其余走 JSON 通道。
+ * `@RequestBody()` 的解析：`multipart/form-data` → 字段/文件对象；其余按通道取值。
+ *
+ * 通道与平台 `route-app.ts` 的四条 `receive*Body` 一一对应，行为不能合并：
+ * 严格 JSON 要 `application/json`、宽容读把空体折 `{}`、旧协议写侧不看
+ * Content-Type、`object` 空体也是「不是对象」。
  */
-export function requestBodyOf(context: unknown): unknown {
+export function requestBodyOf(context: unknown, mode?: BodyMode): unknown {
   const route = contextOf(context)
   const request = route.request
   if (request instanceof Request && isMultipartContentType(request.headers.get("content-type"))) {
     const multipart = multipartBodyOf(route)
     if (multipart !== undefined) return multipart
   }
-  return bodyOf(route)
+  const raw = typeof route.rawBody === "string" ? route.rawBody : ""
+  const contentType = request instanceof Request ? request.headers.get("content-type") : null
+  switch (mode) {
+    case undefined:
+    case "json":
+      // 严格通道与 `receiveJsonBody` 同判据：必须 `application/json`、空体 400。
+      return receiveJsonBody(raw, contentType)
+    case "text":
+      return receiveTextBody(raw)
+    case "crud-write":
+      return receiveCrudWriteBody(raw)
+    case "object":
+      return receiveObjectBody(raw)
+  }
 }
 
 /** 解析一个参数来源；缺省值由处理器的默认参数决定。 */
