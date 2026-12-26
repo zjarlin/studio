@@ -76,6 +76,18 @@ export interface MappingOptions {
   readonly headers?: unknown
   /** Elysia `detail`：`summary` / `description` / `tags` / `anonymous` 等。 */
   readonly detail?: Record<string, unknown>
+  /**
+   * 文档字段的扁平写法（与 Spring 的 `@Get…(value, summary, tags)` 无关，是本层
+   * 为了让 `crudDetailOf(meta, 'PAGE')` 这类现成的 `{ summary, tags }` 直接可传）：
+   * 写了 `summary` / `tags` / `anonymous` / `rawBody` / `rawResponse` 时合并进
+   * `hook.detail`，`routeSpecsOf` 与适配器读到的仍是同一格。
+   */
+  readonly summary?: string
+  readonly description?: string
+  readonly tags?: readonly string[]
+  readonly anonymous?: boolean
+  readonly rawBody?: boolean
+  readonly rawResponse?: boolean
   readonly [key: string]: unknown
 }
 
@@ -99,8 +111,35 @@ export function splitMapping(argument: MappingArgument | undefined): SplitMappin
   const methods = options.method === undefined
     ? []
     : (typeof options.method === 'string' ? [options.method] : options.method)
-  const { path: _path, method: _method, ...hook } = options
+  const { path: _path, method: _method, summary, description, tags, anonymous, rawBody, rawResponse, detail: explicitDetail, ...rest } = options
+  // 文档字段（`summary` / `tags` / `anonymous` / `rawBody` / `rawResponse`）统一落
+  // 进 `hook.detail`：`routeSpecsOf` 与鉴权切面、适配器读的是那一格，不认根上的键。
+  const detail: Record<string, unknown> = fromDetailParts({
+    ...(explicitDetail ?? {}),
+    ...(summary === undefined ? {} : { summary }),
+    ...(description === undefined ? {} : { description }),
+    ...(tags === undefined ? {} : { tags }),
+    ...(anonymous === undefined ? {} : { anonymous }),
+    ...(rawBody === undefined ? {} : { rawBody }),
+    ...(rawResponse === undefined ? {} : { rawResponse }),
+  })
+  const hook: Record<string, unknown> = { ...rest }
+  if (Object.keys(detail).length > 0) hook['detail'] = detail
   return { paths, methods, hook: hook as MappingHook }
+}
+
+/**
+ * 把文档字段里值为 `undefined` 的键剔掉：`{ summary: undefined }` 会把
+ * `routeSpecsOf` 的 `detail?.summary` 变成 `undefined`（无害），但 `anonymous: undefined`
+ * 会让鉴权切面读成「没声明」—— 作者显式写了 `anonymous: true` 才是放开。
+ */
+function fromDetailParts(parts: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(parts)) {
+    if (value === undefined) continue
+    result[key] = value
+  }
+  return result
 }
 
 /**
@@ -157,6 +196,8 @@ export type ParameterKind =
   | { readonly kind: 'request' }
   | { readonly kind: 'context' }
   | { readonly kind: 'rawBody' }
+  | { readonly kind: 'requestQuery' }
+  | { readonly kind: 'requestUrl' }
   | { readonly kind: 'requestFile'; readonly name: string }
   | { readonly kind: 'requestForm'; readonly name: string }
 
@@ -273,5 +314,19 @@ export function RequestForm(name: string): (target: object, propertyKey: string 
 export function RawBody(): (target: object, propertyKey: string | symbol, index: number) => void {
   return (target, propertyKey, index) => {
     pushParameter(target, propertyKey, index, { kind: 'rawBody' })
+  }
+}
+
+/** `@RequestQuery()`：请求的 `URLSearchParams`（旧协议端点几乎每条都要它）。 */
+export function RequestQuery(): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'requestQuery' })
+  }
+}
+
+/** `@RequestUrl()`：请求的完整 URL 文本（少见的逃生口）。 */
+export function RequestUrl(): (target: object, propertyKey: string | symbol, index: number) => void {
+  return (target, propertyKey, index) => {
+    pushParameter(target, propertyKey, index, { kind: 'requestUrl' })
   }
 }

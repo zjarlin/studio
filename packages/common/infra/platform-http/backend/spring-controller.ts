@@ -218,6 +218,10 @@ function sourceOf(binding: ParameterBinding["binding"]): ArgumentSource {
       return { kind: "context" }
     case "rawBody":
       return { kind: "rawBody" }
+    case "requestQuery":
+      return { kind: "requestQuery" }
+    case "requestUrl":
+      return { kind: "requestUrl" }
     case "requestFile":
       return { kind: "requestFile", name: binding.name }
     case "requestForm":

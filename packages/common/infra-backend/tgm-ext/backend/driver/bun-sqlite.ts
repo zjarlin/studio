@@ -98,16 +98,20 @@ function driverFacingDatabase(database: Database): unknown {
         },
         all(params: readonly unknown[] = []): unknown[][] {
           const values = params.map(bindValue)
-          if (statement.columnNames.length === 0) {
-            const info = values.length === 0 ? statement.run() : statement.run(...values as never[])
-            const rows: unknown[][] = []
-            recordRawSqlMeta(rows, { rowCount: Number(info.changes), columns: [] })
+          try {
+            if (statement.columnNames.length === 0) {
+              const info = values.length === 0 ? statement.run() : statement.run(...values as never[])
+              const rows: unknown[][] = []
+              recordRawSqlMeta(rows, { rowCount: Number(info.changes), columns: [] })
+              return rows
+            }
+            const columns = [...statement.columnNames]
+            const rows = (values.length === 0 ? statement.values() : statement.values(...values as never[])) as unknown[][]
+            recordRawSqlMeta(rows, { rowCount: rows.length, columns })
             return rows
+          } finally {
+            statement.finalize()
           }
-          const columns = [...statement.columnNames]
-          const rows = (values.length === 0 ? statement.values() : statement.values(...values as never[])) as unknown[][]
-          recordRawSqlMeta(rows, { rowCount: rows.length, columns })
-          return rows
         },
       }
     },
@@ -132,18 +136,22 @@ function runQuery<R extends object = Record<string, unknown>>(
 ): DbQueryResult<R> {
   const statement = database.prepare(text)
   const values = (params ?? []).map(bindValue)
-  if (statement.columnNames.length > 0) {
-    const columns = [...statement.columnNames]
-    const rawRows = (values.length === 0 ? statement.values() : statement.values(...values as never[])) as unknown[][]
-    const rows = rawRows.map((raw) => {
-      const row: Record<string, unknown> = {}
-      for (const [index, column] of columns.entries()) row[column] = raw[index]
-      return row as R
-    })
-    return { rows, rowCount: rows.length, columns }
+  try {
+    if (statement.columnNames.length > 0) {
+      const columns = [...statement.columnNames]
+      const rawRows = (values.length === 0 ? statement.values() : statement.values(...values as never[])) as unknown[][]
+      const rows = rawRows.map((raw) => {
+        const row: Record<string, unknown> = {}
+        for (const [index, column] of columns.entries()) row[column] = raw[index]
+        return row as R
+      })
+      return { rows, rowCount: rows.length, columns }
+    }
+    const info = values.length === 0 ? statement.run() : statement.run(...values as never[])
+    return { rows: [], rowCount: Number(info.changes), columns: [] }
+  } finally {
+    statement.finalize()
   }
-  const info = values.length === 0 ? statement.run() : statement.run(...values as never[])
-  return { rows: [], rowCount: Number(info.changes), columns: [] }
 }
 
 function bindValue(value: unknown): unknown {

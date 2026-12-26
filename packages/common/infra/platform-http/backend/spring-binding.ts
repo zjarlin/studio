@@ -31,6 +31,8 @@ export type ArgumentSource =
   | { readonly kind: "request" }
   | { readonly kind: "context" }
   | { readonly kind: "rawBody" }
+  | { readonly kind: "requestQuery" }
+  | { readonly kind: "requestUrl" }
   | { readonly kind: "requestFile"; readonly name: string }
   | { readonly kind: "requestForm"; readonly name: string }
 
@@ -202,9 +204,21 @@ export function argumentOf(source: ArgumentSource, context: unknown): unknown {
       return context
     case "rawBody":
       return route.rawBody
+    case "requestQuery":
+      return requestQueryOf(route)
+    case "requestUrl":
+      return (route.request as Request | undefined)?.url ?? ""
     case "requestFile":
       return filePartOf(partsOf(route), source.name)
     case "requestForm":
       return formTextOf(partsOf(route), source.name)
   }
+}
+
+/** 请求的 `URLSearchParams`（旧协议控制器几乎每条端点都用它）。 */
+function requestQueryOf(context: RouteContext): URLSearchParams {
+  const request = context.request
+  if (request instanceof Request) return new URL(request.url).searchParams
+  // `@RequestQuery()` 用在非 Request 上下文（极少）时给空串表，不抛。
+  return new URLSearchParams()
 }

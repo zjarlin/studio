@@ -104,6 +104,8 @@ export {
   RequestFile,
   RequestForm,
   RawBody,
+  RequestQuery,
+  RequestUrl,
   parameterBindingsOf,
   responseStatusOf,
   type MappingOptions,
