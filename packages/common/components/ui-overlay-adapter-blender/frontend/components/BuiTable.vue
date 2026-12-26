@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, reactive, ref, type CSSProperties } from 'vue'
+import { computed, onBeforeUnmount, provide, reactive, ref, type CSSProperties, type VNodeChild } from 'vue'
 import CellRenderer from './CellRenderer'
 
 export interface BuiTableColumnMeta {
@@ -79,10 +79,17 @@ function sort(column: BuiTableColumnMeta) {
   ;(column as BuiTableColumnMeta & { _sort?: string })._sort = next ?? undefined
   emit('sort-change', { prop: column.prop, order: next })
 }
-function cellText(column: BuiTableColumnMeta, row: Record<string, unknown>, index: number) {
-  if (column.type === 'index') return String(typeof column.index === 'function' ? column.index(index) : index + 1)
-  if (column.slots.default) return column.cell(row, index)
+function cellText(column: BuiTableColumnMeta, row: Record<string, unknown>, index: number): VNodeChild {
+  if (column.type === 'index') {
+    return String(typeof column.index === 'function' ? column.index(index) : index + 1)
+  }
+  if (column.slots.default) {
+    return column.cell(row, index) as VNodeChild
+  }
   return String(row[column.prop] ?? '')
+}
+function expandCell(column: BuiTableColumnMeta, row: Record<string, unknown>, index: number): VNodeChild {
+  return column.slots.default?.({ row, $index: index }) as VNodeChild
 }
 function rowClass(row: Record<string, unknown>, index: number) {
   return typeof props.rowClassName === 'function' ? props.rowClassName({ row, rowIndex: index }) : props.rowClassName
@@ -118,7 +125,7 @@ onBeforeUnmount(() => { columns.splice(0) })
               <td v-if="expandColumn"><button type="button" class="bui-button is-text is-small" :aria-label="expanded.has(index) ? '收起' : '展开'" @click.stop="expanded.has(index) ? expanded.delete(index) : expanded.add(index)">{{ expanded.has(index) ? '▾' : '▸' }}</button></td>
               <td v-for="column in visibleColumns" :key="column.id" :style="{ textAlign: column.align || 'left' }"><CellRenderer :nodes="cellText(column, row, index)" /></td>
             </tr>
-            <tr v-if="expandColumn && expanded.has(index)" class="bui-table__expanded"><td :colspan="visibleColumns.length + (selectionColumn ? 1 : 0) + 1"><CellRenderer :nodes="expandColumn.slots.default?.({ row, $index: index })" /></td></tr>
+            <tr v-if="expandColumn && expanded.has(index)" class="bui-table__expanded"><td :colspan="visibleColumns.length + (selectionColumn ? 1 : 0) + 1"><CellRenderer :nodes="expandCell(expandColumn, row, index)" /></td></tr>
           </template>
           <tr v-if="!rows.length"><td :colspan="visibleColumns.length + (selectionColumn ? 1 : 0) + (expandColumn ? 1 : 0)" class="bui-table__empty">暂无数据</td></tr>
         </tbody>

@@ -3,14 +3,14 @@ import BuiSelect from './BuiSelect.vue'
 import BuiOption from './BuiOption.vue'
 
 withDefaults(defineProps<{
-  modelValue?: unknown
+  modelValue?: string | number | boolean | null | object
   options?: Array<{ label?: string; value?: unknown; disabled?: boolean; [key: string]: unknown }>
   filterable?: boolean
   clearable?: boolean
   multiple?: boolean
   placeholder?: string
   disabled?: boolean
-}>(), { options: () => [], filterable: false, clearable: false, multiple: false, placeholder: '请选择', disabled: false })
+}>(), { modelValue: '', options: () => [], filterable: false, clearable: false, multiple: false, placeholder: '请选择', disabled: false })
 const emit = defineEmits<{ 'update:modelValue': [value: unknown]; change: [value: unknown] }>()
 </script>
 

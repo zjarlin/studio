@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref,
 interface SelectOption { id: number; value: unknown; label: string; disabled: boolean; group: string }
 
 const props = withDefaults(defineProps<{
-  modelValue?: unknown
+  modelValue?: string | number | boolean | null | object
   multiple?: boolean
   filterable?: boolean
   clearable?: boolean
@@ -20,7 +20,7 @@ const props = withDefaults(defineProps<{
   remote?: boolean
   ariaLabel?: string
 }>(), {
-  multiple: false, filterable: false, clearable: false, collapseTags: false,
+  modelValue: '', multiple: false, filterable: false, clearable: false, collapseTags: false,
   collapseTagsTooltip: false, disabled: false, placeholder: '请选择', size: 'default', loading: false,
   loadingText: '加载中', noMatchText: '无匹配数据', noDataText: '暂无数据', remote: false
 })

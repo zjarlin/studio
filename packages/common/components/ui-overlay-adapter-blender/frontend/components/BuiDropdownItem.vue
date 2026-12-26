@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { inject, type Component } from 'vue'
-const props = withDefaults(defineProps<{ command?: unknown; disabled?: boolean; divided?: boolean; icon?: string | Component }>(), { command: '', disabled: false, divided: false })
+const props = withDefaults(defineProps<{ command?: string | number | boolean | null | object; disabled?: boolean; divided?: boolean; icon?: string | Component }>(), { command: '', disabled: false, divided: false })
 const dropdown = inject<{ run: (command: unknown) => void } | null>('bui-dropdown', null)
 function run() { if (!props.disabled) dropdown?.run(props.command) }
 </script>

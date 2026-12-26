@@ -13,7 +13,7 @@ interface TreeNode {
 }
 
 const props = withDefaults(defineProps<{
-  modelValue?: unknown
+  modelValue?: string | number | boolean | null | object
   data?: TreeNode[]
   props?: Record<string, string>
   disabled?: boolean
@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   ariaLabel?: string
 }>(), {
+  modelValue: '',
   data: () => [],
   props: () => ({ value: 'value', label: 'label', children: 'children', disabled: 'disabled' }),
   disabled: false,

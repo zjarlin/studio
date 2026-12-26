@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { getCurrentInstance, inject, onBeforeUnmount, onMounted, watchEffect } from 'vue'
 
-const props = withDefaults(defineProps<{ value?: unknown; label?: string | number; disabled?: boolean }>(), {
-  label: '', disabled: false
+const props = withDefaults(defineProps<{ value?: string | number | boolean | null | object; label?: string | number; disabled?: boolean }>(), {
+  value: '', label: '', disabled: false
 })
 const slots = defineSlots<{ default?: () => unknown }>()
 const group = inject<{ label: string } | null>('bui-option-group', null)
