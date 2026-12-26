@@ -508,6 +508,15 @@
         "vue": "catalog:peer",
       },
     },
+    "packages/common/components/ui-overlay-adapter-blender": {
+      "name": "@zjarlin/ui-overlay-adapter-blender",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "@zjarlin/ui-icon": "workspace:*",
+        "@zjarlin/ui-overlay": "workspace:*",
+        "vue": "catalog:peer",
+      },
+    },
     "packages/common/components/ui-overlay-adapter-element-plus": {
       "name": "@zjarlin/ui-overlay-adapter-element-plus",
       "version": "0.1.0",
@@ -1183,6 +1192,7 @@
         "@zjarlin/tgm-ext": "workspace:*",
         "@zjarlin/ui-icon": "workspace:*",
         "@zjarlin/ui-overlay": "workspace:*",
+        "@zjarlin/ui-overlay-adapter-blender": "workspace:*",
         "@zjarlin/ui-overlay-adapter-element-plus": "workspace:*",
         "@zjarlin/ui-ports": "workspace:*",
         "deep-chat": "2.5.1",
@@ -2540,6 +2550,8 @@
     "@zjarlin/ui-map-picker": ["@zjarlin/ui-map-picker@workspace:packages/common/components/ui-map-picker"],
 
     "@zjarlin/ui-overlay": ["@zjarlin/ui-overlay@workspace:packages/common/components/ui-overlay"],
+
+    "@zjarlin/ui-overlay-adapter-blender": ["@zjarlin/ui-overlay-adapter-blender@workspace:packages/common/components/ui-overlay-adapter-blender"],
 
     "@zjarlin/ui-overlay-adapter-element-plus": ["@zjarlin/ui-overlay-adapter-element-plus@workspace:packages/common/components/ui-overlay-adapter-element-plus"],
 

@@ -126,7 +126,7 @@ test('无头包源码不依赖具体视觉库', () => {
     }
   }
   walk(frontend)
-  const forbidden = /from\s+['"](?:element-plus|@element-plus\/[^'"]+|@zjarlin\/scada-blender-ui(?:\/[^'"]*)?)['"]/g
+  const forbidden = /from\s+['"](?:element-plus|@element-plus\/[^'"]+|@zjarlin\/ui-overlay-adapter-[^'"]+)['"]/g
   const violations = files.flatMap((file) => {
     const matches = [...readFileSync(file, 'utf8').matchAll(forbidden)].map((match) => match[0])
     return matches.map((match) => `${file.slice(frontend.length + 1)}: ${match}`)

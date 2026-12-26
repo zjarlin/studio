@@ -43,6 +43,7 @@
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-overlay-adapter-blender": "workspace:*",
     "@zjarlin/ui-overlay-adapter-element-plus": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "deep-chat": "2.5.1",

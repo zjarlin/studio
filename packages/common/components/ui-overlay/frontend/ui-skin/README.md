@@ -3,7 +3,7 @@
 无头组件只写结构与交互；视觉实现由独立适配器包提供：
 
 - `@zjarlin/ui-overlay-adapter-element-plus`：Element Plus
-- `@zjarlin/ui-overlay-adapter-blender`：Blender/BUI
+- `@zjarlin/ui-overlay-adapter-blender`：Blender/BUI（控件与样式内聚在适配包中）
 
 适配器实现统一的 `UiSkin`，包含稳定的 `name`、设置页展示的 `label`、排序值 `order` 和组件映射。
 样式挂载函数 `installStyles` 只在皮肤激活期间调用，切走时立即卸载。
@@ -11,9 +11,11 @@
 ```ts
 import { UiSkinPlugin, UiSkinRegistry } from '@zjarlin/ui-overlay/ui-skin'
 import { registerElementPlusSkin } from '@zjarlin/ui-overlay-adapter-element-plus'
+import { registerBlenderSkin } from '@zjarlin/ui-overlay-adapter-blender'
 
 const skins = new UiSkinRegistry()
 registerElementPlusSkin(skins)
+registerBlenderSkin(skins)
 app.use(UiSkinPlugin, { registry: skins })
 ```
 

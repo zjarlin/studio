@@ -1,0 +1,36 @@
+{
+  "name": "@zjarlin/ui-overlay-adapter-blender",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Blender/BUI 皮肤适配器：内置 BUI 控件与消息服务，并接入无头 ui-overlay 契约。",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./frontend/index.ts",
+    "./components": "./frontend/components.ts",
+    "./icons": "./frontend/icons.ts",
+    "./message": "./frontend/message.ts",
+    "./styles.css": "./frontend/styles.css",
+    "./ui": "./frontend/ui.ts"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "SKILL.md",
+    "frontend",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "sideEffects": [
+    "frontend/styles.css",
+    "frontend/ui.ts"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@zjarlin/ui-icon": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "vue": "catalog:peer"
+  }
+}

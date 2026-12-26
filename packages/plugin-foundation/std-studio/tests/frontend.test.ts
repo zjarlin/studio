@@ -298,3 +298,14 @@ test('全屏与后台布局复用同一 AdminLayout 实例，切运行态不重�
   expect(adminLayout).toContain('v-if="!props.bare"')
   expect(shellCss).toContain('.studio-shell.is-bare #content')
 })
+
+
+test('壳直接装配 Element Plus 与 Blender 两套皮肤，不依赖业务插件补注册', () => {
+  const bootstrap = readFileSync(new URL('../frontend/bootstrap.ts', import.meta.url), 'utf8')
+  const elementRegistration = bootstrap.indexOf('registerElementPlusSkin(skins)')
+  const blenderRegistration = bootstrap.indexOf('registerBlenderSkin(skins)')
+  const mount = bootstrap.indexOf('app.mount')
+  expect(elementRegistration).toBeGreaterThan(-1)
+  expect(blenderRegistration).toBeGreaterThan(elementRegistration)
+  expect(mount).toBeGreaterThan(blenderRegistration)
+})

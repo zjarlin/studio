@@ -12,6 +12,7 @@ import App from './App.vue'
 import { contextKey } from './kernel/registry'
 import { UiSkinPlugin } from '@zjarlin/ui-overlay/ui-skin'
 import { registerElementPlusSkin } from '@zjarlin/ui-overlay-adapter-element-plus'
+import { registerBlenderSkin } from '@zjarlin/ui-overlay-adapter-blender'
 import auth from './plugins/auth'
 import router from './plugins/router'
 import layout from './plugins/layout'
@@ -43,6 +44,7 @@ export async function mountStudio(root: Context, devToolsReady?: Promise<unknown
   const skins = root.get('std:ui-skins')
   if (skins) {
     registerElementPlusSkin(skins)
+    registerBlenderSkin(skins)
     app.use(UiSkinPlugin, { registry: skins })
   }
   await navigation.isReady()
