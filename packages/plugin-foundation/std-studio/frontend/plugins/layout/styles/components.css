@@ -1,0 +1,382 @@
+/* 布局组件的结构样式。这里只承接组件自身排布和最小可读样式，
+   宿主尺寸、配色由 tokens 或后续宿主样式覆盖。 */
+
+.app-sidebar {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--layout-sidebar-width, 200px);
+  min-height: 0;
+  height: 100%;
+}
+
+.app-sidebar.is-collapsed {
+  width: var(--layout-sidebar-collapsed-width, 56px);
+}
+
+.app-sidebar--columns {
+  width: var(--layout-columns-sidebar-width, 240px);
+}
+
+.app-sidebar--columns.is-collapsed {
+  width: var(--layout-columns-collapsed-width, 64px);
+}
+
+.app-navigation {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.app-sidebar-columns {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.app-menu-rail {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: var(--layout-menu-rail-width, 64px);
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.app-menu-rail__item {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.app-menu-rail__item:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+
+.app-menu-rail__item:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+
+.app-menu-rail__item.is-active {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.app-menu-rail__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-submenu-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-submenu-column > .navigation-menu {
+  flex: 1;
+  min-height: 0;
+}
+
+.app-submenu-title {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.header-navigation,
+.header-actions {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.header-navigation {
+  flex: 1;
+  min-width: 0;
+  gap: var(--layout-header-gap, 24px);
+}
+
+.header-navigation .el-breadcrumb {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.header-actions {
+  flex: none;
+  gap: 2px;
+  margin-left: auto;
+}
+
+/* 顶栏插件的挂载点会被全局壳样式隔离，这里显式复用宿主图标按钮外观。 */
+.header-actions .icon-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--top-icon-button-width, 28px);
+  height: var(--top-icon-button-width, 28px);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--top-icon-font-size, 16px);
+  cursor: pointer;
+}
+
+.header-actions .icon-button:hover {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.header-actions .header-user {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 6px;
+  width: auto;
+  min-width: var(--top-icon-button-width, 28px);
+  max-width: 160px;
+  height: var(--top-icon-button-width, 28px);
+  padding: 0 3px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.header-actions .header-user:hover {
+  background: var(--el-fill-color-light);
+}
+
+.header-actions .header-user:focus-visible,
+.header-actions .icon-button:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+
+.header-actions .header-user-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-actions .header-user-arrow {
+  flex: none;
+  font-size: 12px;
+}
+
+.app-header-menu {
+  flex: 1;
+  min-width: 0;
+  height: var(--top-tool-height, 100%);
+  overflow: hidden;
+}
+
+.app-header-menu .navigation-menu {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+
+/* 顶栏横向菜单在 BUI 皮肤下：标题铺满顶栏高度，子菜单标题与普通菜单项同一行高，
+   避免下拉标题比普通菜单项矮一截。 */
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__item,
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__submenu > .bui-menu__submenu-title {
+  height: 100%;
+  padding-inline: 12px;
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__item:hover,
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__submenu > .bui-menu__submenu-title:hover {
+  background: transparent;
+  color: var(--el-color-primary);
+}
+
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__item.is-active,
+.app-header-menu .bui-menu.is-horizontal > .bui-menu__submenu.is-active > .bui-menu__submenu-title {
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.tags-view {
+  position: sticky;
+  top: var(--top-tool-height, 0px);
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-width: 0;
+  height: var(--tags-view-height, 40px);
+  background: var(--panel-bg-color, var(--el-bg-color));
+  border-bottom: 1px solid var(--panel-border-color, var(--el-border-color-lighter));
+}
+
+.tags-scroll {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+  padding-inline: 4px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.tags-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.tags-scroll > .el-dropdown {
+  flex: none;
+}
+
+.tags-tool-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--tags-view-height, 40px);
+  height: var(--tags-view-height, 40px);
+  padding: 0;
+  border: 0;
+  color: var(--el-text-color-secondary);
+  background: var(--panel-bg-color, var(--el-bg-color));
+  font-size: 16px;
+}
+
+.tags-tool-button:hover {
+  background: var(--top-header-hover-color, var(--el-fill-color-light));
+  color: var(--el-text-color-primary);
+}
+
+.page-tab {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: calc(var(--tags-view-height, 40px) - 7px);
+  border-radius: 5px;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+
+.page-tab a {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.page-tab button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.page-tab:not(.is-active):hover {
+  background: var(--top-header-hover-color, var(--el-fill-color-light));
+  color: var(--el-text-color-primary);
+}
+
+.page-tab button:hover {
+  background: var(--el-fill-color);
+  color: var(--el-text-color-primary);
+}
+
+.page-tab.is-active {
+  background: color-mix(in srgb, var(--el-color-primary) 12%, var(--panel-bg-color, var(--el-bg-color)));
+  color: color-mix(in srgb, var(--el-color-primary) 62%, var(--el-text-color-primary));
+  font-weight: 600;
+}
+
+.layout-settings-fields h3 {
+  margin: 0 0 12px;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.layout-settings-mode {
+  margin-bottom: 14px;
+}
+
+.layout-settings-mode__label {
+  margin-bottom: 8px;
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+}
+
+.settings-menu-mode {
+  width: 100%;
+}
+
+.settings-menu-mode .el-radio-button,
+.settings-menu-mode .bui-radio-button {
+  flex: 1;
+}
+
+.settings-menu-mode .el-radio-button__inner {
+  width: 100%;
+}
+.settings-menu-mode .bui-radio-group {
+  display: flex;
+  width: 100%;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+}
