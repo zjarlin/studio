@@ -1,4 +1,0 @@
-[submodule "packages/plugin-foundation"]
-	path = packages/plugin-foundation
-	url = https://gitlab.lyokm.cn/zjarlin/plugin-foundation.git
-	branch = main
