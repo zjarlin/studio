@@ -3,15 +3,15 @@ import { watchEffect } from 'vue'
 import {
   createCatalogSync,
   type CatalogSink,
-} from '../../../../studio/packages/common/infra-ui/permission-meta/frontend/sync.ts'
+} from '../../../../../common/infra-ui/permission-meta/frontend/sync.ts'
 import type {
   MenuCatalog,
-} from '../../../../studio/packages/common/infra-ui/permission-meta/frontend/catalog/contracts.ts'
+} from '../../../../../common/infra-ui/permission-meta/frontend/catalog/contracts.ts'
 import type {
   PluginMenuSource,
   PluginPageAction,
   PluginPageMenu,
-} from '../../../../studio/packages/common/infra-ui/permission-meta/frontend/plugin-menus.ts'
+} from '../../../../../common/infra-ui/permission-meta/frontend/plugin-menus.ts'
 import type { Entry, Registry } from '../../kernel/registry'
 
 const APPLICATION = 'std-studio'

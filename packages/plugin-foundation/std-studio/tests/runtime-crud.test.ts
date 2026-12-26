@@ -60,13 +60,19 @@ test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内�
     const call = (sub: string, init?: RequestInit, principal: RuntimeCrudHttpPrincipal = admin) =>
       handle(new Request(`http://localhost/api/plugins/runtime-crud${sub}`, init), principal)
 
-    const before = await (await call('/resources')).json() as Array<{ code: string; label: string }>
+    const before = await (await call('/resources')).json() as Array<{ code: string; label: string; menu?: { parentPath?: string } }>
+    const byCode = Object.fromEntries(before.map(item => [item.code, item]))
     // 日志只有 operation-log 一个入口：领域资源清单里不能再出现登录日志 / 操作日志。
     expect(before.map(item => item.code)).toEqual([
       'runtime_resource', 'system_post', 'system_role', 'system_dept', 'system_tenant',
       'system_tenant_package',
     ])
-    expect(before.find(item => item.code === 'system_role')?.label).toBe('角色管理')
+    expect(byCode.system_role?.label).toBe('角色管理')
+    // 系统管理下的领域资源按二级目录分组；元数据管理（登记表自身）也在平台配置下。
+    expect(['system_post', 'system_role', 'system_dept', 'system_tenant', 'system_tenant_package', 'runtime_resource']
+      .map(code => byCode[code]?.menu?.parentPath))
+      .toEqual(['/system/organization', '/system/organization', '/system/organization',
+        '/system/tenant', '/system/tenant', '/system/platform'])
 
     // 登记表自身的元数据由包内解析器产出（权限位、rowKey 与列定义）。
     const registry = await call('/runtime_resource/metadata')

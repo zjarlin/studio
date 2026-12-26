@@ -131,7 +131,7 @@ export default {
       id: 'system/views',
       title: '视图管理',
       icon: 'ep:grid',
-      menu: { parentName: '系统管理', parent: '/system', path: '/system/views', order: 89 },
+      menu: { parentName: ['系统管理', '平台配置'], parent: '/system', path: '/system/views', order: 89 },
       component: ViewManagement,
     }))
     if (session) {

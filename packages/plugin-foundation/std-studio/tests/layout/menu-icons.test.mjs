@@ -18,6 +18,7 @@ test('未知图标回落到 CPU，空值不渲染', () => {
 test('目录名有稳定图标，未知目录回落到图层', () => {
   expect(directoryIconFor('RBAC')).toBe('user')
   expect(directoryIconFor('日志管理')).toBe('document')
+  expect(directoryIconFor('平台配置')).toBe('set-up')
   expect(directoryIconFor('未知目录')).toBe('layers')
   expect(directoryIconFor()).toBeUndefined()
 })

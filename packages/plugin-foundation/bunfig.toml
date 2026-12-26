@@ -1,5 +1,0 @@
-# plugin-foundation 工作区统一使用提升布局：与 std-aio 根同一套 bunfig 规则。
-[install]
-linker = "hoisted"
-exact = true
-registry = "https://registry.npmmirror.com"

@@ -1,28 +1,13 @@
 {
-  "name": "plugin-foundation-workspace",
+  "name": "plugin-foundation",
   "private": true,
-  "packageManager": "bun@1.4.5",
-  "engines": {
-    "bun": ">=1.4.5"
-  },
-  "workspaces": [
-    "std-plugin-sdk",
-    "std-studio",
-    "studio/packages/common/*",
-    "studio/packages/common/*/*",
-    "studio/packages/common/*/*/*",
-    "studio/packages/system/*",
-    "studio/packages/system/*/*",
-    "studio/packages/biz/*",
-    "studio/packages/biz/*/*",
-    "studio/packages/deadcode/*"
-  ],
   "scripts": {
     "test:plugin-sdk": "bun test std-plugin-sdk/tests",
     "test:std-studio": "bun run --cwd std-studio test",
     "typecheck:std-studio": "bun run --cwd std-studio typecheck",
     "build:std-studio": "bun run --cwd std-studio build",
-    "check:std-studio": "bun run typecheck:std-studio && bun run test:std-studio"
+    "check:std-studio": "bun run typecheck:std-studio && bun run test:std-studio",
+    "test:layout": "bun test std-studio/tests/layout"
   },
   "catalogs": {
     "peer": {

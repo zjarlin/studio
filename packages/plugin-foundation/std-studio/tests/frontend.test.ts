@@ -88,6 +88,20 @@ test('registerPage 的菜单路径、层级、排序与按钮声明进入壳导�
   expect(() => registry.register('page', { id: 'duplicate', title: '冲突', menu: { path: '/system/notices' }, mount() {} })).toThrow('菜单路径冲突')
 })
 
+test('二级 parentName 分组：同组页面并成一个目录，URL 与外层目录不变', () => {
+  const shell = createRegistry()
+  shell.register('page', { id: 'dept', title: '部门管理', menu: { parentName: ['系统管理', '组织与权限'], parent: '/system', path: '/system/dept', order: 10 }, mount() {} })
+  shell.register('page', { id: 'role', title: '角色管理', menu: { parentName: ['系统管理', '组织与权限'], parent: '/system', path: '/system/role', order: 20 }, mount() {} })
+  shell.register('page', { id: 'views', title: '视图管理', menu: { parentName: ['系统管理', '平台配置'], parent: '/system', path: '/system/views', order: 89 }, mount() {} })
+  shell.register('page', { id: 'loose', title: '散页', menu: { parentName: '系统管理', parent: '/system', path: '/system/loose', order: 50 }, mount() {} })
+  const menu = buildShellMenu(Array.from(shell.pages.values()))
+  expect(menu.map((item) => item.title)).toEqual(['系统管理'])
+  expect(menu[0]?.children?.map((item) => item.title)).toEqual(['组织与权限', '散页', '平台配置'])
+  const organization = menu[0]?.children?.[0]
+  expect(organization?.children?.map((item) => item.title)).toEqual(['部门管理', '角色管理'])
+  expect(flattenShellMenu(menu).map((item) => item.path).sort()).toEqual(['/system/dept', '/system/loose', '/system/role', '/system/views'])
+})
+
 test('刷新时插件页面稍后注册仍能解析移动端布局', () => {
   const registry = createRegistry()
   const routePath = ref('/iot-mobile/mobile')

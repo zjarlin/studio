@@ -27,7 +27,7 @@ export const REGISTRY_RESOURCE = {
   menu: {
     name: '元数据管理',
     path: 'metadata',
-    parentPath: '/system',
+    parentPath: '/system/platform',
     icon: 'grid',
     sort: 90,
     visible: true,
@@ -56,6 +56,31 @@ export const REGISTRY_RESOURCE = {
 } as const
 
 /**
+ * 「系统管理」下的二级目录：字典/配置类页面默认归入「平台配置」，其余保持平级。
+ *
+ * 只认 `parentPath === '/system'`：管理员在元数据管理里改成别的父目录后不再改写。
+ */
+const SYSTEM_CHILD_GROUPS: Readonly<Record<string, string>> = {
+  dict_type: '/system/platform',
+  dict_data: '/system/platform',
+  system_config: '/system/platform',
+}
+
+function groupSystemMenu(code: string, definition: string): string {
+  const parentPath = SYSTEM_CHILD_GROUPS[code]
+  if (!parentPath || definition === '{}') return definition
+  let doc: unknown
+  try { doc = JSON.parse(definition) } catch { return definition }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return definition
+  const record = doc as Record<string, unknown>
+  const menu = record.menu
+  if (!menu || typeof menu !== 'object' || Array.isArray(menu)) return definition
+  const menuRecord = menu as Record<string, unknown>
+  if (menuRecord.parentPath !== '/system') return definition
+  return JSON.stringify({ ...record, menu: { ...menuRecord, parentPath } })
+}
+
+/**
  * 旧低代码登记的收口迁移。
  *
  * `system-lowcode` 退役后 `std_lowcode_resource` 不再被读取：字典等既有页面必须
@@ -74,11 +99,23 @@ async function migrateLegacyLowcode(db: HostDatabase): Promise<void> {
   for (const row of rows) {
     // 日志只走 operation-log 一个入口：旧登记行不再搬进 runtime_resource，已有的一并清掉。
     if (logCodes.has(row.code)) continue
-    const definition = domainCodes.has(row.code) ? '{}' : row.definition
+    const definition = domainCodes.has(row.code) ? '{}' : groupSystemMenu(row.code, row.definition)
     await db.query(
       'INSERT INTO runtime_resource(code,definition) VALUES(?,?) ON CONFLICT(code) DO NOTHING',
       [row.code, definition],
     )
+  }
+}
+
+/** 已落库的登记按默认分组补齐（只把仍挂在 `/system` 的改到二级目录，手写改动保留）。 */
+async function regroupSystemResources(db: HostDatabase): Promise<void> {
+  for (const [code, parentPath] of Object.entries(SYSTEM_CHILD_GROUPS)) {
+    const [row] = await db.query<{ definition: string }>(
+      'SELECT definition FROM runtime_resource WHERE code=?', [code])
+    if (!row) continue
+    const next = groupSystemMenu(code, row.definition)
+    if (next === row.definition) continue
+    await db.query('UPDATE runtime_resource SET definition=? WHERE code=?', [next, code])
   }
 }
 
@@ -89,6 +126,7 @@ export async function seedRuntimeRegistry(db: HostDatabase): Promise<void> {
     ['runtime_resource', JSON.stringify(REGISTRY_RESOURCE)],
   )
   await migrateLegacyLowcode(db)
+  await regroupSystemResources(db)
   for (const code of LOG_RESOURCE_CODES) {
     await db.query('DELETE FROM runtime_resource WHERE code=?', [code])
   }

@@ -7,11 +7,11 @@ import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import UnoCSS from 'unocss/vite'
 import { presetWind3 } from 'unocss'
-import { vueDevTools } from '../../studio/packages/common/infra-ui/devtools/frontend/vite.ts'
+import { vueDevTools } from '../../common/infra-ui/devtools/frontend/vite.ts'
 import {
   markSourceElements,
   sourceLocatorPlugin,
-} from '../../studio/packages/common/infra-ui/element-picker/frontend/vite.ts'
+} from '../../common/infra-ui/element-picker/frontend/vite.ts'
 import vueDevtools from 'vite-plugin-vue-devtools'
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url))
@@ -55,7 +55,7 @@ function gitOut(args: string): string {
 const buildVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0.0.0'
 const buildCommit = process.env.STD_BUILD_COMMIT || gitOut('rev-parse --short HEAD')
 const buildTime = process.env.STD_BUILD_TIME || gitOut('log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S') || new Date().toISOString()
-const elementPickerRoot = fileURLToPath(new URL('../../studio/packages/common/infra-ui/element-picker/frontend/', import.meta.url))
+const elementPickerRoot = fileURLToPath(new URL('../../common/infra-ui/element-picker/frontend/', import.meta.url))
 
 /** 读取部署侧提供的编辑器工程路径；没有显式配置时回落到本地开发目录。 */
 function resolveEditorLink(command: string): unknown {

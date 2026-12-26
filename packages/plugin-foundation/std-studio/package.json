@@ -66,10 +66,6 @@
     "vue-router": "5.6.1",
     "vue-tsc": "3.4.0"
   },
-  "workspaces": [
-    "../../studio/packages/*/*",
-    "../../studio/packages/*/*/*"
-  ],
   "catalogs": {
     "peer": {
       "@amap/amap-jsapi-loader": "^1.0.1",

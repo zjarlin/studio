@@ -11,7 +11,7 @@ export default {
       title: '操作日志',
       icon: 'document',
       menu: {
-        parentName: '系统管理',
+        parentName: ['系统管理', '审计日志'],
         parent: '/system',
         path: 'operate-log-page',
         order: 20,

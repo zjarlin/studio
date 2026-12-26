@@ -19,6 +19,7 @@ import { ShellRuntimeCrudService } from './service.ts'
 
 const parentSegmentNames: Record<string, string> = {
   system: '系统管理',
+  platform: '平台配置',
   infra: '基础设施',
   biz: '业务管理',
   iot: '物联网',
@@ -29,7 +30,7 @@ const parentSegmentNames: Record<string, string> = {
   mail: '邮件管理',
   sms: '短信管理',
   notify: '站内信管理',
-  organization: 'RBAC',
+  organization: '组织与权限',
   tenant: '租户管理',
 }
 
@@ -111,7 +112,7 @@ export default {
       title: '元数据管理',
       icon: 'ep:grid',
       menu: {
-        parentName: '系统管理',
+        parentName: ['系统管理', '平台配置'],
         parent: '/system',
         path: '/system/metadata',
         order: 90,

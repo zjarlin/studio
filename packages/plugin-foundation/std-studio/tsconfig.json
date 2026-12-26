@@ -25,16 +25,16 @@
         "../../node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"
       ],
       "@zjarlin/element-picker/browser": [
-        "../../studio/packages/common/infra-ui/element-picker/frontend/browser.ts"
+        "../../common/infra-ui/element-picker/frontend/browser.ts"
       ],
       "@zjarlin/element-picker/location": [
-        "../../studio/packages/common/infra-ui/element-picker/frontend/location.ts"
+        "../../common/infra-ui/element-picker/frontend/location.ts"
       ],
       "@zjarlin/element-picker/editor-bridge": [
-        "../../studio/packages/common/infra-ui/element-picker/frontend/editor-bridge.ts"
+        "../../common/infra-ui/element-picker/frontend/editor-bridge.ts"
       ],
       "@zjarlin/element-picker/vite": [
-        "../../studio/packages/common/infra-ui/element-picker/frontend/vite.ts"
+        "../../common/infra-ui/element-picker/frontend/vite.ts"
       ]
     },
     "jsx": "preserve",
@@ -45,7 +45,7 @@
     "backend/**/*",
     // 页面包通过 Vite 虚拟模块拿 catalog；类型声明在 ui-kit 的公共 shim 里，
     // std-studio 的 program 不显式收进来就会报 TS2307。
-    "../../studio/packages/common/ui-kit/frontend/types/vue-shims.d.ts",
+    "../../common/ui-kit/frontend/types/vue-shims.d.ts",
     "scripts/legacy/*.ts",
     "vite.config.ts",
     "vite.vue-runtime.config.ts"
