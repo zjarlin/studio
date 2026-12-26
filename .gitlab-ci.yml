@@ -76,7 +76,7 @@ verify:std-studio:
     when: manual
 
 # 底座部署：复用挂载 docker.sock 的 std-studio 专用 runner，按当前提交构建本地镜像并更新 Compose。
-# 需要 runner 同时挂载 /data/compose/DockerCompose/std-studio 到同一路径，保证 Compose 相对数据目录不变。
+# 部署脚本把仓库的 docker-compose.yml 同步到 /data/compose/DockerCompose/std-studio，再按相对路径解析数据目录。
 deploy:std-studio:
   stage: deploy
   image: docker.m.daocloud.io/library/docker:27-cli

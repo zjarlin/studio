@@ -10,11 +10,16 @@ COMPOSE_DIR="${STD_STUDIO_COMPOSE_DIR:-/data/compose/DockerCompose/std-studio}"
 COMPOSE_FILE="$COMPOSE_DIR/docker-compose.yml"
 ENV_FILE="$COMPOSE_DIR/.env"
 SOURCE_DIR="$CI_PROJECT_DIR/packages/plugin-foundation/std-studio"
+COMPOSE_SOURCE="$SOURCE_DIR/docker-compose.yml"
 SHORT_SHA="$(git -C "$CI_PROJECT_DIR" rev-parse --short=9 HEAD)"
 BUILD_TIME="$(git -C "$CI_PROJECT_DIR" log -1 --format=%cd --date=format:%Y-%m-%dT%H:%M:%S)"
 IMAGE="std-studio:main-$SHORT_SHA"
 
 [ -f "$COMPOSE_FILE" ] || { echo "缺少 Compose 文件：$COMPOSE_FILE" >&2; exit 1; }
+# 仓库 compose 是挂载与运行参数的唯一来源，部署时同步到部署目录。
+cp "$COMPOSE_SOURCE" "$COMPOSE_FILE.tmp.$$"
+chmod 644 "$COMPOSE_FILE.tmp.$$"
+mv "$COMPOSE_FILE.tmp.$$" "$COMPOSE_FILE"
 [ -f "$ENV_FILE" ] || { echo "缺少部署环境文件：$ENV_FILE" >&2; exit 1; }
 
 env_value() {
