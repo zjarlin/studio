@@ -30,6 +30,7 @@ RUN bun install --production --filter std-studio --frozen-lockfile --ignore-scri
   && echo 'std-studio:x:1000:1000:std-studio:/home/std-studio:/usr/sbin/nologin' >> /etc/passwd \
   && echo 'std-studio:x:1000:' >> /etc/group \
   && chown -R 1000:1000 /home/std-studio
+ENV XDG_DATA_HOME=/home/std-studio/.local/share
 COPY backend backend
 COPY shared shared
 COPY --from=build /src/studio/packages/plugin-foundation/std-studio/dist dist

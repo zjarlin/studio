@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { homedir } from 'node:os'
+import { legacyStudioDataDirs, studioDataDir } from './data-dir.ts'
 import { Accounts, type Login } from './service/accounts.ts'
 import { systemServices } from './system/index.ts'
 import { Audit } from './system/audit.ts'
@@ -27,10 +27,9 @@ import { AgentToolStore, PiAgentChatEngine } from '@zjarlin/system-agent-ui/back
 import { UserSettingsStore } from './service/user-settings.ts'
 import { createDatabaseTransfer } from '@zjarlin/database-transfer'
 
-// XDG 数据目录：$XDG_DATA_HOME/std-studio（默认 ~/.local/share/std-studio），
-// 不再把库文件放进源码/工作目录。容器内 HOME=/home/std-studio，挂载到 /home/std-studio/.local/share/std-studio。
-const dataHome = process.env.XDG_DATA_HOME?.trim() || path.join(homedir(), '.local', 'share')
-const appDataDir = path.join(dataHome, 'std-studio')
+// 应用数据目录按平台解析：Linux 走 XDG，macOS 走 Application Support，Windows 走 LOCALAPPDATA。
+// 容器内由 Compose 把宿主机数据目录挂到同一路径。
+const appDataDir = studioDataDir()
 const env = z.object({
   ADMIN_PASSWORD: z.preprocess(value => value === '' ? undefined : value, z.string().min(8).optional()),
   STD_DATABASE_URL: z.string().default(`sqlite:${path.join(appDataDir, 'studio.sqlite')}`),
@@ -43,6 +42,9 @@ const env = z.object({
   STD_PUBLIC_ORIGINS: z.string().default(''),
   STD_OPERATION_LOG_TTL_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 }).parse(process.env)
+// 插件（如桌面安装器）与子进程按同一份解析结果定位数据库。
+process.env.STD_DATABASE_URL ??= env.STD_DATABASE_URL
+process.env.STD_RESOURCE_DATABASE ??= env.STD_RESOURCE_DATABASE
 const publicOrigins = env.STD_PUBLIC_ORIGINS.split(',').map(value => value.trim()).filter(Boolean).map(value => {
   const origin = new URL(value).origin
   if (origin !== value.replace(/\/$/, '')) throw new Error(`STD_PUBLIC_ORIGINS 只接受完整来源，不接受路径：${value}`)
@@ -66,27 +68,34 @@ const baseAbout = {
 }
 const root = new Context()
 mkdirSync(appDataDir, { recursive: true, mode: 0o700 })
-// 旧布局（工作目录 data/）的文件自动复制到 XDG 数据目录；目标已存在或源即目标时不覆盖。
+// 旧布局（工作目录 data/ 或旧版统一使用的 ~/.local/share/std-studio）的文件复制到当前平台数据目录；目标已存在或源即目标时不覆盖。
 function migrateLegacyDataFile(name: string, target: string) {
-  const legacy = path.resolve('data', name)
   const destination = path.resolve(target)
-  if (legacy === destination || !existsSync(legacy) || !statSync(legacy).isFile() || existsSync(destination)) return false
+  if (existsSync(destination)) return undefined
+  const candidates = [
+    path.resolve('data', name),
+    ...legacyStudioDataDirs().map(dir => path.resolve(dir, name)),
+  ]
+  const legacy = candidates.find(candidate => candidate !== destination && existsSync(candidate) && statSync(candidate).isFile())
+  if (!legacy) return undefined
   mkdirSync(path.dirname(destination), { recursive: true, mode: 0o700 })
   copyFileSync(legacy, destination)
-  return true
+  return legacy
 }
 if (env.STD_DATABASE_URL.startsWith('sqlite:')) {
   const target = path.resolve(env.STD_DATABASE_URL.slice('sqlite:'.length))
   mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 })
-  if (migrateLegacyDataFile('studio.sqlite', target)) {
-    console.warn(`已把旧 data/studio.sqlite 复制到 ${target}；确认启动正常后可删除旧文件。`)
+  const migrated = migrateLegacyDataFile('studio.sqlite', target)
+  if (migrated) {
+    console.warn(`已把旧库 ${migrated} 复制到 ${target}；确认启动正常后可删除旧文件。`)
   }
   for (const suffix of ['-wal', '-shm']) {
     migrateLegacyDataFile(`studio.sqlite${suffix}`, `${target}${suffix}`)
   }
 }
-if (migrateLegacyDataFile('scada-resource.sqlite', env.STD_RESOURCE_DATABASE)) {
-  console.warn(`已把旧 data/scada-resource.sqlite 复制到 ${path.resolve(env.STD_RESOURCE_DATABASE)}。`)
+const migratedResource = migrateLegacyDataFile('scada-resource.sqlite', env.STD_RESOURCE_DATABASE)
+if (migratedResource) {
+  console.warn(`已把旧素材库 ${migratedResource} 复制到 ${path.resolve(env.STD_RESOURCE_DATABASE)}。`)
 }
 const db = await openDatabase(env.STD_DATABASE_URL, runtime)
 const databaseTransfer = createDatabaseTransfer(db)
