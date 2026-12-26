@@ -34,11 +34,11 @@ app.use(UiSkinPlugin, { registry: uiSkins })
 - 皮肤注册：`import { registerBlenderSkin } from '@zjarlin/ui-overlay-adapter-blender'`，见下文。
 - 包只声明 `@zjarlin/ui-icon`、`@zjarlin/ui-overlay` 与 `vue` 为 peer；源码直出，由宿主 Vite 构建。
 
-## 迁移规则（重要）
+## 边界约定（重要）
 
-- 本包导出 `ElButton`、`ElSelect` 等 Element Plus 兼容名（见 `frontend/compat.ts`），仅为平滑迁移。
-- **新代码一律用 `Bui*` 本名**；不要新增对 `El*` 别名的依赖。
-- 现有 `El*` 兼容别名可删，迁移完成后不要保留新别名。
+- 本包不导出 `ElButton`、`ElSelect` 等 Element Plus 兼容别名。
+- `Bui*` 只供同包适配器内部使用；业务与宿主模板一律从 `@zjarlin/ui-overlay` 引入 `Ui*`。
+- 不得再增加 `El* = Bui*` 一类的双轨别名。
 
 ## 组件清单（真实导出）
 
