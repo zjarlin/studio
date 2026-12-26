@@ -3,7 +3,7 @@
  *
  * `/iot/component/protocols`、装配能力清单与接入预览都属于设备域路由，但它们的
  * 数据与解析规则归驱动域。Controller 通过这个 shared 契约取能力，不直接 import
- * `@zjarlin/iot-driver-ui/backend`。
+ * `@zjarlin/iot-driver/backend`。
  */
 import type { NumberSources } from '@zjarlin/json-kit/shared'
 import type { DriverDescriptor } from './catalog.ts'

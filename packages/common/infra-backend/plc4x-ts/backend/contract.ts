@@ -2,6 +2,7 @@ import type { PlcAddress, PlcAddressDefaults } from "../shared/address.ts"
 import type { ConvertedPlcPoint, PlcAddressDirection } from "../shared/plc4x-address.ts"
 import type { PlcParameterSpec, PlcUriAuth } from "../shared/uri.ts"
 import type { PlcDataFormat } from "../shared/byte-order.ts"
+import type { PlcError } from "../shared/errors.ts"
 import type { PlcHealth } from "../shared/health.ts"
 import type { PlcSample } from "../shared/quality.ts"
 import type { PlcTag } from "../shared/tag.ts"
@@ -55,10 +56,11 @@ export interface PlcSession {
    *   驱动内部仍可在同一条链路里逐批发，但对上层保持一次调用；
    * - 每项返回值必须与 `read()` 的字节口径一致（位读每字节 0/1，字读大端原字节），
    *   连接层按同样的编解码规则解释，不能因为走了批量就改变语义；
+   * - 某一项读失败时，在对应位置放 `PlcError`，不要抛掉整批。抛错只会让连接层把已经成功的点再读一遍；
    * - **可选**：未实现的驱动由 `PlcConnectionImpl` 回退到逐点 `read()`。
    *   这样第三方驱动、测试替身不必为了升级契约而改一遍，也不会静默改变行为。
    */
-  readMany?(requests: readonly PlcReadRequest[]): Promise<readonly Uint8Array[]>
+  readMany?(requests: readonly PlcReadRequest[]): Promise<readonly (Uint8Array | PlcError)[]>
   /**
    * 协议层批量写：一次调用内完成全部写入，不返回逐项结果（成功即全部写入）。
    *
@@ -229,7 +231,22 @@ export interface PlcWriteEntry {
 }
 
 /**
- * 一条连接对外暴露的全部能力。
+ * `ctx.plc.connect` 交出去的客户端。
+ * 寄存器连接自己按周期读。MQTT、OPC UA、IEC 104 在值到达时产出。
+ * `close()` 结束 `subscribe`。
+ */
+export interface PlcClient {
+  readonly id: string
+  readonly protocol: string
+  readonly uri: string
+  read(target: PlcTarget): Promise<PlcSample>
+  write(target: PlcTarget, value: PlcScalar | readonly PlcScalar[]): Promise<PlcSample>
+  subscribe(targets: readonly string[]): AsyncIterable<PlcSample>
+  close(): Promise<void>
+}
+
+/**
+ * 一条寄存器连接对外暴露的全部能力。
  *
  * 设计取向：**面向点表**，不是面向 `ReadInt16(address)` 这类字符串方法。
  * 后者在业务代码里会散成几十个分支（读之前先判 `IsSuccess`、再判 `Content` 空不空），
@@ -240,7 +257,7 @@ export interface PlcWriteEntry {
  * `OperateResult`，调用方要继续判 `IsSuccess` + `Content` 是否为空），
  * 迁移时应该显式改成按点表 `read` / `write`，让类型检查指出每一处调用点。
  */
-export interface PlcConnection {
+export interface PlcConnection extends PlcClient {
   readonly id: string
   readonly protocol: string
   /**

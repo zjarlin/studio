@@ -1,5 +1,5 @@
 /**
- * 驱动目录（`@zjarlin/iot-driver-ui/backend/catalog`）。
+ * 驱动目录（`@zjarlin/iot-driver/backend/catalog`）。
  *
  * 两件事在这里合成一个出口：
  *

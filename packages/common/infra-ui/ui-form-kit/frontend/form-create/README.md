@@ -30,7 +30,7 @@ import { useApiSelect } from '@ui-kit/components/form-create'
 否则「页面发出去的请求」会有第二个真相源。
 
 > **`DictSelect` 不在这里**：它只认 `dictType`，选项来自字典 store，属字典领域。
-> 入口是 `@zjarlin/system-dict-ui/DictSelect.vue`，文档同住字典域。
+> 入口是 `@zjarlin/system-dict/DictSelect.vue`，文档同住字典域。
 > 判据是「一个字段的知识属于谁」，不是「两个字段都长得像 form-create 适配器」。
 
 ## 形态

@@ -1,5 +1,5 @@
 /**
- * 平台词汇 → `plc4x-ts` 协议与连接参数（`@zjarlin/iot-driver-ui/backend/mapping`）。
+ * 平台词汇 → `plc4x-ts` 协议与连接参数（`@zjarlin/iot-driver/backend/mapping`）。
  *
  * 这是**唯一**把三套口径收敛到一处的地方：
  *

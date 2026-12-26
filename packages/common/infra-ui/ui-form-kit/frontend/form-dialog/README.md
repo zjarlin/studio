@@ -31,7 +31,7 @@ defineExpose({ open })
 
 `FormDialog` 面向的是**仍有独立 REST 契约**的表单。已经由 `runtime_resource` 元数据接管的
 页面（例如邮件账号 / 邮件模板 / 邮件记录）不需要它：那里的字段、校验与提交都由
-`@zjarlin/runtime-crud-ui` 的 `RuntimeCrud` 直接解释 `option`，页面本身只剩一行资源编码。
+`@zjarlin/runtime-crud` 的 `RuntimeCrud` 直接解释 `option`，页面本身只剩一行资源编码。
 
 ## 省略了什么
 

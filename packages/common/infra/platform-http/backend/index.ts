@@ -170,6 +170,7 @@ export {
   defineRuntimeRoutes,
   objectBodyOf,
   type RouteDetail,
+  type RouteDetailLike,
   type RouteHandlerContext,
   type RuntimeMultipartPart,
   type RuntimeRoutes,

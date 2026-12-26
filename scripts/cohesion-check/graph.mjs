@@ -12,7 +12,7 @@
 // 为什么不用正则扫 import：仓库里大量「反例注释」写着 `import request from '@ui-kit/http'`，
 // 正则会把它们当成真实边，凭空造出耦合。这里复用 frontend-architecture-check 的 TS AST 读取器。
 //
-// 裸包说明符（`@zjarlin/http/client`、`@zjarlin/system-dict-ui/dict`）也要进图：跨包依赖
+// 裸包说明符（`@zjarlin/http/client`、`@zjarlin/system-dict/dict`）也要进图：跨包依赖
 // 有一半写成包名而不是别名，漏掉它们会让「`useApiSelect` → `@zjarlin/http`」这样的边消失，
 // 于是一步可达的两个文件被算成 Infinity —— 结论从「很近」翻成「够不着」，
 // 而这两种答案在评审里指向完全相反的动作。解析走 workspace 的 `node_modules` 符号链接

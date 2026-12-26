@@ -10,7 +10,7 @@
 
 ```vue
 <script setup lang="ts">
-import { AiAgentChatLauncher } from '@zjarlin/system-agent-ui/components/ai-agent-chat'
+import { AiAgentChatLauncher } from '@zjarlin/system-agent/components/ai-agent-chat'
 </script>
 
 <template>
@@ -45,7 +45,7 @@ import { AiAgentChatLauncher } from '@zjarlin/system-agent-ui/components/ai-agen
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { AiAgentChatPanel } from '@zjarlin/system-agent-ui/components/ai-agent-chat'
+import { AiAgentChatPanel } from '@zjarlin/system-agent/components/ai-agent-chat'
 
 const open = ref(false)
 </script>

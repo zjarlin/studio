@@ -19,7 +19,7 @@
   studio/packages/biz/iot/frontend/features/alarm/**                        ← 通道/纯函数
 ```
 
-装 `@zjarlin/iot-device-ui` 并不等于装上告警。换一个宿主（比如本应用）就得把这些目录
+装 `@zjarlin/iot-device` 并不等于装上告警。换一个宿主（比如本应用）就得把这些目录
 再拼一遍，拼错一处就是白屏或静默不注册。
 
 ## 十七条判定
@@ -56,7 +56,7 @@ studio 的 pin 却停在该包合入之前（包只在另一条分支上）。�
 
 ### 第 7 条为什么不能按「菜单前缀」判
 
-前缀太粗：`iot-device/` 会被 `@zjarlin/iot-device-ui` 覆盖，所以 `iot-alert`、`iot-rule`（当时还是独立包）整个包都没装，
+前缀太粗：`iot-device/` 会被 `@zjarlin/iot-device` 覆盖，所以 `iot-alert`、`iot-rule`（当时还是独立包）整个包都没装，
 「前缀下有没有页面」照样通过——这条判定对那次事故完全失效。
 
 改成按 component 判：先算出「最终仍下发」的 component，再看它由谁提供。

@@ -7,5 +7,5 @@ export interface ApiSelectProps {
   isDict?: boolean // 是否字典选择器
 }
 
-// `DictSelectProps` 跟着 `DictSelect` 搬到 `@zjarlin/system-dict-ui`：
+// `DictSelectProps` 跟着 `DictSelect` 搬到 `@zjarlin/system-dict`：
 // 「dictType → 选项」是字典领域知识，通用层不再持有这种形状的类型。

@@ -104,10 +104,19 @@ export class StubSession implements PlcSession {
     }
   }
 
-  async readMany(requests: readonly PlcReadRequest[]): Promise<readonly Uint8Array[]> {
+  async readMany(requests: readonly PlcReadRequest[]): Promise<readonly (Uint8Array | PlcError)[]> {
     this.batchReads.push([...requests])
-    const out: Uint8Array[] = []
-    for (const request of requests) out.push(await this.read(request))
+    const out: (Uint8Array | PlcError)[] = []
+    for (const request of requests) {
+      try {
+        out.push(await this.read(request))
+      } catch (error) {
+        out.push(error instanceof PlcError ? error : new PlcError({
+          code: "PROTOCOL_ERROR",
+          message: error instanceof Error ? error.message : String(error),
+        }))
+      }
+    }
     return out
   }
 

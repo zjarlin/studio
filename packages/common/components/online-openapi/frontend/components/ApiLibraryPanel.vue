@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useMessageBox } from '@zjarlin/ui-ports/host/message'
 import { UiButton, UiSelect, UiOption, UiInput, UiEmpty, UiPagination } from '@zjarlin/ui-overlay'
 import CardMatrix from '@zjarlin/ui-compose/card-matrix'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue'
@@ -93,8 +92,6 @@ const {
 })
 /** 面板根节点：快捷键要靠它判断自己现在是不是可见页签（见 `shortcutBlocked`）。 */
 const libraryRoot = ref<HTMLElement | null>(null)
-/** 新建文件夹对话框里的待输入名称。 */
-const newFolderName = ref('')
 /* --------------------------- Cmd/Ctrl+O 导入 curl ---------------------------
  * 在线 Postman 的肌肉记忆是「Cmd+O 打开一条请求」，这里落到「粘贴 curl 建接口」：
  * 只有一条输入框、粘完直接进表单填方法/地址/头/体，比先点按钮再找入口少两步。
@@ -115,20 +112,6 @@ function onShortcut(event: KeyboardEvent) {
     event.preventDefault()
     openCurl()
 }
-async function handleNewFolder() {
-    if (props.disabled || saving.value) return
-    try {
-      const { value: name } = await useMessageBox().prompt('请输入文件夹名称', '新建文件夹', {
-        confirmButtonText: '创建',
-        cancelButtonText: '取消',
-        inputErrorMessage: '文件夹名称不能为空'
-      })
-      if (!name || !name.trim()) return
-      createFolder(name.trim())
-    } catch {
-      // 用户点取消或按 Esc
-    }
-  }
 onMounted(() => window.addEventListener('keydown', onShortcut))
 onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut))
 const existing = computed(() => Boolean(form.id))
@@ -185,11 +168,6 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
                   :value="folder.id"
                 />
               </UiSelect>
-              <UiButton
-                :disabled="props.disabled || saving"
-                @click="handleNewFolder"
-                size="small"
-              >新建文件夹</UiButton>
               <UiInput v-model="keyword" clearable placeholder="搜索名称、标识或 URL" />
                 <UiButton v-if="syncAvailable" type="primary" plain
                     :loading="syncBusy"
@@ -199,7 +177,6 @@ watch([() => props.selectedCode, () => filtered.value.length], async ([code]) =>
                 <UiButton :disabled="disabled || saving" @click="openImport">导入 OpenAPI</UiButton>
                 <UiButton :disabled="disabled || saving" title="粘贴 curl 新建接口（⌘O / Ctrl+O）" @click="openCurl">粘贴
                     curl<span class="api-library__shortcut" aria-hidden="true">⌘O</span></UiButton>
-                <UiButton type="primary" :disabled="disabled || saving" @click="openCreate">新建接口</UiButton>
             </div>
         </header>
         <div class="api-library__summary">

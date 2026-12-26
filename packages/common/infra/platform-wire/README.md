@@ -19,7 +19,7 @@
 
 拆之前 `iot-rule`（现并入 `iot-alert`）为了解析一段 MQTT 报文里的 19 位整数，要在依赖图里写上
 `@zjarlin/platform-http` —— 一个带 `elysia` 与 `@zjarlin/aspectt` 的 HTTP 包。
-`mqtt-ts` / `opcua-ts` 这类协议包要复用时更直接：它们与服务器框架毫无关系。
+协议包要复用时更直接：它们与服务器框架毫无关系。
 
 ## 它不依赖契约包
 

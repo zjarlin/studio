@@ -1,4 +1,4 @@
-# @zjarlin/online-openapi-ui
+# @zjarlin/online-openapi
 
 赋予应用「在线调用接口」能力的通用前端包：维护一份 Postman 式的接口资产
 （方法 + URL + 请求头 + 请求体），支持 OpenAPI / curl 导入、单次试读与图元式的取值轮询。
@@ -65,7 +65,7 @@ interface ApiLibraryPorts {
 因为本包被 studio 内的 biz 包反向引用，软链展开后子路径导出解析不到：
 
 ```ts
-{ find: '@zjarlin/online-openapi-ui', replacement: pathResolve('../studio/packages/common/components/online-openapi/frontend') }
+{ find: '@zjarlin/online-openapi', replacement: pathResolve('../studio/packages/common/components/online-openapi/frontend') }
 ```
 
 ## 验证

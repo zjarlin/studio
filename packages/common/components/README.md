@@ -20,7 +20,7 @@
 | `mobile-components` | `mobile-components/` | 移动端页面用的通用件，靠宿主的 Vant 全局注册；见 [`okm-nav-bar`](./mobile-components/okm-nav-bar/README.md) |
 | [`@zjarlin/canvas-kernel`](./canvas-kernel/README.md) | `canvas-kernel/` | LeaferJS 画布内核：视口、插件注册表、图元模板 / HTML 图元编译器，零业务认知 |
 | [`@zjarlin/large-screen-cockpit`](./large-screen-cockpit/README.md) | `large-screen-cockpit/` | 首屏驾驶舱**槽位**：选哪份画面、呈现器 SPI；画面本身由业务插件注册 |
-| [`@zjarlin/online-openapi-ui`](./online-openapi/README.md) | `online-openapi/` | 接口资产（方法 + URL + 头 + 体）的编辑、OpenAPI / curl 导入与在线取值；不发 HTTP，端口由宿主注入 |
+| [`@zjarlin/online-openapi`](./online-openapi/README.md) | `online-openapi/` | 接口资产（方法 + URL + 头 + 体）的编辑、OpenAPI / curl 导入与在线取值；不发 HTTP，端口由宿主注入 |
 
 ## 依赖方向
 

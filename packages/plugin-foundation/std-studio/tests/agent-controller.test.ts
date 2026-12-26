@@ -9,7 +9,7 @@ import {
   PiAgentChatEngine,
   type PiAgentSessionHandle,
   type PiChatRuntime,
-} from '@zjarlin/system-agent-ui/backend/pi-agent-core'
+} from '@zjarlin/system-agent/backend/pi-agent-core'
 import { AgentController } from '../backend/agent/controller.ts'
 import { PagePromptStore } from '../backend/agent/page-prompts.ts'
 import { PiConfigStore } from '../backend/agent/pi-config.ts'

@@ -33,7 +33,7 @@ export interface StdoutLoggerOptions {
 /**
  * 造一个写 stdout/stderr 的日志出口。
  *
- * 与业务无关：功能包只接收 `Logger` 接口（见 `@zjarlin/iot-device-ui` 的
+ * 与业务无关：功能包只接收 `Logger` 接口（见 `@zjarlin/iot-device` 的
  * `WorkerOptions.logger`），宿主决定往哪写。
  */
 export function createStdoutLogger(options: StdoutLoggerOptions = {}): Logger {

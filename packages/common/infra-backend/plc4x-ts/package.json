@@ -10,12 +10,20 @@
     "./shared": "./shared/index.ts",
     "./drivers": "./backend/drivers/index.ts",
     "./debug": "./backend/debug/index.ts",
-    "./web": "./web/index.ts"
+    "./web": "./web/index.ts",
+    "./device": "./backend/device/index.ts",
+    "./device/shared": "./shared/device/index.ts",
+    "./device/shared/contract": "./shared/device/contract.ts",
+    "./opcua": "./backend/opcua/index.ts",
+    "./opcua/shared": "./shared/opcua/index.ts",
+    "./mqtt": "./backend/mqtt/index.ts",
+    "./mqtt/shared": "./shared/mqtt/index.ts",
+    "./iec104": "./backend/iec104/index.ts",
+    "./iec104/shared": "./shared/iec104/index.ts"
   },
   "files": [
     "package.json",
-    "AGENTS.md",
-    "README.md",
+    "SKILL.md",
     "web",
     "backend",
     "shared",
@@ -29,13 +37,18 @@
   },
   "dependencies": {
     "@deepseek-ai/cordis": "catalog:runtime",
-    "@zjarlin/json-kit": "workspace:*",
-    "@zjarlin/platform-logger": "workspace:*",
+    "mqtt": "5.17.0",
+    "node-opcua-certificate-manager": "2.189.0",
+    "node-opcua-client": "2.189.0",
+    "node-opcua-data-value": "2.189.0",
+    "node-opcua-nodeid": "2.189.0",
+    "node-opcua-variant": "2.189.0",
     "zod": "catalog:backend"
   },
   "devDependencies": {
     "@types/bun": "catalog:tooling",
-    "@zjarlin/iot-driver-ui": "workspace:*",
+    "fast-check": "3.23.2",
+    "@zjarlin/iot-driver": "workspace:*",
     "typescript": "catalog:tooling"
   }
 }

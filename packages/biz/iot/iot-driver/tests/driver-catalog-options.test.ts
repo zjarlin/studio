@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { BUILTIN_DRIVERS, describeDriverRegistry } from "@zjarlin/plc4x-ts"
 import { parsePlcUri } from "@zjarlin/plc4x-ts/shared"
-import { parseIec104Connection } from "@zjarlin/iec104-ts/shared"
+import { parseIec104Connection } from "@zjarlin/plc4x-ts/iec104/shared"
 
 import { allDrivers, driversOf, visibleDriversOf } from "../backend/catalog/driver-catalog.ts"
 import type { DriverDescriptor } from "../shared/index.ts"
@@ -388,7 +388,7 @@ describe("表计驱动：645 可写可遥控，188 仍只读", () => {
   test("`opcua` 只出现一条（plc4x 示例表里那条重复项已移除）", () => {
     const entries = drivers.filter((driver) => driver.code === "opcua")
     expect(entries.length).toBe(1)
-    // 留下的这条是 `@zjarlin/opcua-ts` 的那份声明：`plc4x:opcua` 那一份被
+    // 留下的这条是 `@zjarlin/plc4x-ts/opcua` 的那份声明：`plc4x:opcua` 那一份被
     // `industrialOf()` 一律写成 READ/WRITE/OBSERVE，选到它之后事件绑定就选不到这条连接。
     expect(entries[0]?.driverId).toBe("opcua")
     expect(entries[0]?.operations).toEqual(["READ", "WRITE", "INVOKE", "OBSERVE", "EVENTS"])
@@ -400,8 +400,8 @@ describe("表计驱动：645 可写可遥控，188 仍只读", () => {
  *
  * 它与 plc4x 族的两点不同，这两点也正是它一度「实现了却选不到」的原因：
  *
- * 1. 实现方是 `@zjarlin/iec104-ts`（订阅栈 `DeviceClient`），**没有**
- *    `PlcDriverDescriptor`，参数表只能由那个包自己导出（`IEC104_CONNECTION_PARAMETERS`），
+ * 1. 实现方是 `@zjarlin/plc4x-ts/iec104`，**没有**
+ *    `PlcDriverDescriptor`，参数表由 `plc4x-ts` 自己导出（`IEC104_CONNECTION_PARAMETERS`），
  *    平台侧再抄一份就会出现「界面默认 15s、解析器默认 10s」这种只能靠现场抓包发现的漂移；
  * 2. `usableDriverOf()` 的放行清单原先只有 `mqtt` / `opcua`，104 虽然躺在
  *    `PLC4X_EXAMPLES` 里，却在下拉里被静默过滤 —— 界面没有、也不报错。

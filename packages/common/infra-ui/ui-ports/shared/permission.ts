@@ -12,7 +12,7 @@ import type { Token } from '@zjarlin/cordis-ext/resolver'
  * `usePermission`），而 `@zjarlin/ui-compose/auth` 与 60 个页面都从 `@zjarlin/ui-ports/host`
  * 取。契约留在 `system-permission/shared` 会让
  * `common → system/system-permission` 成为上行边（违反「common 不得反向依赖
- * system」），并曾参与同一个多包环（字典那一支已整块搬到 `@zjarlin/system-dict-ui`）。
+ * system」），并曾参与同一个多包环（字典那一支已整块搬到 `@zjarlin/system-dict`）。
  * `@zjarlin/system-permission/shared` 仍按原名 re-export。
  *
  * 判定**规则**（通配符、`demo()` 短路）不在这里，也不在 `system-permission`：

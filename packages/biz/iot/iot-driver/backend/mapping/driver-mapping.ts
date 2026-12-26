@@ -7,8 +7,8 @@
  * 3. plc4x-ts 自己的协议名：`siemens-s7-200smart`、`modbus-tcp`、`omron-fins-tcp`…
  *
  * 只映射**有十足把握**的协议。OPC UA / IEC 60870 / SLMP / AB 在 plc4x-ts 中没有
- * 实现，宁可抛 UnsupportedDriverError，也不能悄悄套到相近驱动上。MQTT 已由
- * `@zjarlin/mqtt-ts` 的独立协议包接入，不走本文件的 plc4x 映射。
+ * 实现，宁可抛 UnsupportedDriverError，也不能悄悄套到相近驱动上。MQTT 不走
+ * 本文件的 plc4x 映射。
  *
  * 连接串是 Kotlin `DeviceConnection.connectionString` 的 PLC4X URL，形如：
  * - `siemens-s7-200smart:cotp://127.0.0.1:102?rack=0&slot=1&model=S1200`

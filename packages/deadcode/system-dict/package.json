@@ -1,0 +1,61 @@
+{
+  "name": "@zjarlin/system-dict",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./cordis-plugin": "./frontend/cordis-plugin.ts",
+    "./frontend/*": "./frontend/*",
+    "./shared": "./shared/index.ts",
+    "./dict": "./frontend/dict-store.ts",
+    "./dict-data": "./shared/dict-data.mjs",
+    "./DictTag.vue": "./frontend/components/dict-tag/DictTag.vue",
+    "./DictSelect.vue": "./frontend/components/dict-select/DictSelect.vue",
+    "./page-components": "./frontend/page-components.ts"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "frontend",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "catalog:peer",
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/config-center": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling",
+    "vue-tsc": "catalog:tooling"
+  }
+}

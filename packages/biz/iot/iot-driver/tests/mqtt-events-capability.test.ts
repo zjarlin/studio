@@ -10,7 +10,7 @@ import { allDrivers } from "../backend/catalog/driver-catalog.ts"
  * 声明漂移的典型症状，必须有一条用例钉住。
  */
 describe("驱动目录的事件能力", () => {
-  test("MQTT 声明 EVENTS，与 mqtt-ts 的事件订阅实现一致", () => {
+  test("MQTT 声明 EVENTS，目录与订阅能力一致", () => {
     const mqtt = allDrivers().find((driver) => driver.driverId === "mqtt")
     expect(mqtt).toBeDefined()
     expect(mqtt?.operations).toContain("EVENTS")

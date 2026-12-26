@@ -305,8 +305,8 @@ function findFileBySuffix(base, wantSource = false) {
 /**
  * `./dist/x.js` → `frontend/x.ts`。
  *
- * `permission-meta` / `element-picker` / `startup-skeleton` 是可发布包：`exports` 指向
- * `dist/`（构建产物，不在源码树里）。不映射回来，这三个包的所有源码都会变成「零引用」，
+ * `permission-meta` / `element-picker` 是可发布包：`exports` 指向
+ * `dist/`（构建产物，不在源码树里）。不映射回来，这两个包的所有源码都会变成「零引用」，
  * 而它们其实被 `ui/vite.config.ts` 静态引用 —— 误报比漏报更难查。
  */
 function distToSource(pkgDir, target) {

@@ -11,5 +11,6 @@ dev 由 `vite-plugin-vue-devtools` 提供服务，但它的元素检查器（`__
 浏览器侧的编辑器协议深链。两个注意点：
 
 - 这段**不受 `enabled` 影响**：官方检查器在 dev 本来就对所有人生效，我们只是换掉它的最后一步。
-- `viteBase` 用来把官方的 `src/x.vue`（相对 dev server 启动目录）换算成仓库相对的 `ui/src/x.vue`；
-  换算不靠猜，见 `repoRelativeFromInspector()` 与 `element-picker/frontend/editor-target.test.mjs`。
+- `viteBase` 用来把官方的 `src/x.vue`（相对 dev server 启动目录）换算成仓库相对的 `ui/src/x.vue`。
+  空串表示路径已经是仓库相对路径，不再加前缀。
+  换算不靠猜，见 `repoRelativeFromInspector()` 与 `element-picker/tests/editor-target.test.ts`。

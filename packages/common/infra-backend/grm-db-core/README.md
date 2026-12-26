@@ -29,6 +29,6 @@
 
 - 数据库端口的分页结果（`rows` + 十进制字符串 `total`）不在这里，它是
   `@zjarlin/tgm-ext` 的 `backend/page.ts`；本包的 `PageResult` 是给页面的已归一响应。
-- 独立 npm 形态的包（例如 `@zjarlin/iot-data-ui` 的 `./standalone`）不得 import 本包：
+- 独立 npm 形态的包（例如 `@zjarlin/iot-data` 的 `./standalone`）不得 import 本包：
   它的 tarball 只允许 `vue` 一个外链，声明文件里出现 `@zjarlin/*` 会让独立消费方解析不到。
   那类包保留结构相同的本地镜像声明。

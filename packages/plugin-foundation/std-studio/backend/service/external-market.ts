@@ -290,6 +290,7 @@ export class ExternalMarket {
     if (await runtime.whenReady() !== 'active') {
       const reason = runtime.error ?? new Error(`插件未激活：${id}`)
       await runtime.dispose()
+      console.error(`插件 ${id} 装载失败`, reason)
       throw reason
     }
     return runtime

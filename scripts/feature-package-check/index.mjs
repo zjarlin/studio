@@ -3,7 +3,7 @@
 //
 // 这条规则以前只写在文档里，唯一的技术约束是「页面目录要叫对」，于是同一份代码被拆成
 // 平行目录各放一半：`src/api/iot/alert/**` + `src/api/iot/push-recipient` +
-// `src/views/iot/alert/**` + `src/features/alarm/**` 拼出一个告警。装 `@zjarlin/iot-device-ui`
+// `src/views/iot/alert/**` + `src/features/alarm/**` 拼出一个告警。装 `@zjarlin/iot-device`
 // 并不等于装上告警，因为告警的 API 在别的目录、样式在别的地方，换一个宿主就得再拼一遍。
 //
 // 所以把「完备」定义成可机械判定的九条，逐条必须为 0：
@@ -423,7 +423,7 @@ export function summarize(appRoot) {
 // 只有线上点菜单时才是空页。某宿主就是这样丢了 5 个页面
 // （iot/alert/{config,record,recipient}、iot/rule/engine；数据流转页在 2026-12 整族退役）。
 //
-// 为什么不能只按「菜单前缀」判定：`iot-device/` 这种宽前缀会被 `@zjarlin/iot-device-ui` 覆盖，
+// 为什么不能只按「菜单前缀」判定：`iot-device/` 这种宽前缀会被 `@zjarlin/iot-device` 覆盖，
 // 告警/规则整个包都没装，前缀判定照样绿——它对本次事故完全失效。
 //
 // 所以按 component 判定。component 的「现行」状态由仓库里写下的两种事实合成：
@@ -1061,8 +1061,6 @@ const TREE_KIT_SCOPE = [
   'packages/system/system-user/backend',
   'packages/system/system-user/frontend',
   'packages/system/system-auth/backend',
-  'packages/biz/iot/iot-device/frontend',
-  'packages/biz/iot/iot-device/standalone'
 ]
 
 export function checkTreeKitUsage(appRoot) {

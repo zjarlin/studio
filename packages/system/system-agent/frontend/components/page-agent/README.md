@@ -1,6 +1,6 @@
 # Page Agent（页面代理）
 
-可复用页面助手。仓库源入口 `index.ts`，按 `@zjarlin/system-agent-ui/components/page-agent` 引用，无独立构建步骤。
+可复用页面助手。仓库源入口 `index.ts`，按 `@zjarlin/system-agent/components/page-agent` 引用，无独立构建步骤。
 
 > 本组件原先独立成 `common/components/page-agent`（包名 `@zjarlin/page-agent`），已并入 `system-agent`：
 > 平台里的 AI 能力（通用页面助手 + 系统域聊天面板 + 两套 OpenAI 协议）只保留这一处维护入口。
@@ -99,7 +99,7 @@ ctx.di.contribute(LayoutHeaderAgentContribution, new PageAgentHeaderContribution
 
 ```vue
 <script setup lang="ts">
-import { PageAgent, providePageAgent } from '@zjarlin/system-agent-ui/components/page-agent'
+import { PageAgent, providePageAgent } from '@zjarlin/system-agent/components/page-agent'
 // 只有「宿主自己捧实例」才需要这一句：正常挂载由本包 ./layout-plugin 完成。
 providePageAgent()
 // identityKey 包含当前用户和租户；scopeKey 使用页面路由，均不能包含 token。
@@ -120,7 +120,7 @@ providePageAgent()
 页面或画布组件在 setup 注册能力：
 
 ```ts
-import { usePageAgent } from '@zjarlin/system-agent-ui/components/page-agent'
+import { usePageAgent } from '@zjarlin/system-agent/components/page-agent'
 usePageAgent({
   id: () => canvasId.value,
   prompt: () => '先读取画布，再按用户要求编辑。',

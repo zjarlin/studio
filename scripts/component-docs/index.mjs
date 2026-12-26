@@ -40,7 +40,6 @@ export const COMPONENT_DIRS = [
   'packages/common/components/ui-overlay/frontend',
   'packages/common/components/ui-uploader/frontend',
   'packages/common/components/ui-editor/frontend',
-  'packages/common/components/ui-map-picker/frontend',
   'packages/common/components/ui-compose/frontend/components',
   'packages/common/infra-ui/ui-data-view/frontend',
   'packages/common/infra-ui/ui-form-kit/frontend',

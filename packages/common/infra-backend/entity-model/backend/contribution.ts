@@ -16,7 +16,7 @@ import type { EntityDefinition } from './define.ts'
  * ```ts
  * @Single(EntityContribution)
  * export class IotDeviceEntities extends EntityContribution {
- *   readonly id = '@zjarlin/iot-device-ui'
+ *   readonly id = '@zjarlin/iot-device'
  *   readonly entities = IOT_DEVICE_ENTITIES
  * }
  * ```
@@ -39,7 +39,7 @@ export abstract class EntityContribution {
   /**
    * 该贡献的稳定身份，用于去重与诊断。
    *
-   * 约定用**包名**：`@zjarlin/iot-device-ui`。这样「哪张表来自哪个包」在错误文案
+   * 约定用**包名**：`@zjarlin/iot-device`。这样「哪张表来自哪个包」在错误文案
    * 与用例断言里直接可读，不需要再维护一张包名 → 类名的映射。
    */
   abstract readonly id: string

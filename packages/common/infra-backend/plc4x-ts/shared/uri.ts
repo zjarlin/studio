@@ -170,7 +170,7 @@ export const PROTOCOL_ALIASES: Readonly<Record<string, string>> = {
   canbus: "can-tcp",
   "can-bus": "can-tcp",
   // PLC4X 给 OPC UA 的规范 scheme 是 `opc.tcp://`（点号是 scheme 的一部分，合法）。
-  // 本包现在没有 OPC UA 驱动（它在 `@zjarlin/opcua-ts` 里），但别名先收：
+  // OPC UA 走推送客户端（`@zjarlin/plc4x-ts/opcua`），别名先收：
   // 否则将来 `plc.register(opcuaDriver)` 之后，社区写法 `opc.tcp://…` 仍然会被
   // 「URI 协议 opc.tcp 与驱动 opcua 不一致」拒掉。
   "opc.tcp": "opcua",

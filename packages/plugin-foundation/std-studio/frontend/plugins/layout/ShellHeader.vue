@@ -14,7 +14,7 @@ import Contribution from './Contribution.vue'
 import ShellBrand from './ShellBrand.vue'
 import { flattenShellMenu, type ShellMenuItem } from './menu'
 import { iconFor } from './menuIcons'
-import { PageAgent, providePageAgent, type PageAgentService } from '@zjarlin/system-agent-ui/components/page-agent'
+import { PageAgent, providePageAgent, type PageAgentService } from '@zjarlin/system-agent/components/page-agent'
 const props = defineProps<{
   menu: ShellMenuItem[]
   menuItems: NavigationItem[]

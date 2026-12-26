@@ -15,7 +15,6 @@
 | [`@zjarlin/ui-form-kit`](../infra-ui/ui-form-kit/README.md) | 声明式表单、表单弹窗、搜索栏、密码强度与树级联 |
 | [`@zjarlin/ui-uploader`](../components/ui-uploader/README.md) | 文件、单图、多图上传、上传门面与裁剪器 |
 | [`@zjarlin/ui-editor`](../components/ui-editor/README.md) | wangEditor 富文本编辑器 |
-| [`@zjarlin/ui-map-picker`](../components/ui-map-picker/README.md) | 高德地图选点 |
 | [`@zjarlin/ui-compose`](../components/ui-compose/README.md) | 权限门、内容外壳、卡片矩阵、详情面板注册表与全局组件安装 |
 | [`@zjarlin/navigation`](../infra-ui/navigation/README.md) | 导航领域模型、路由规格与菜单展示控件 |
 | [`@zjarlin/layout`](../infra-ui/layout/README.md) | 布局扩展契约（token）；壳实现已合入 std-studio 底座 |

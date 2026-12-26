@@ -81,20 +81,36 @@ export default defineConfig(({ command }) => ({
   plugins: [
     vue({
       features: { prodDevtools: true },
-      template: {
-        compilerOptions: {
-          nodeTransforms: [markSourceElements({ root: workspaceRoot })],
-        },
-      },
+      // dev 的元素检查用 vite-plugin-vue-devtools 自带的 inspector：
+      // 组件标签（UiButton / el-button）和原生节点都会标上。
+      // 自定义 markSourceElements 只标原生节点，点按钮会落到外层元素。
+      // 生产构建没有 dev server，拾取器仍靠编译期标记。
+      ...(command === 'build'
+        ? {
+            template: {
+              compilerOptions: {
+                nodeTransforms: [markSourceElements({ root: workspaceRoot })],
+              },
+            },
+          }
+        : {}),
     }),
     vueJsx(),
-    sourceLocatorPlugin({
-      root: workspaceRoot,
-      directories: ['studio/packages/plugin-foundation/std-studio/frontend'],
-    }),
+    ...(command === 'build'
+      ? [
+          sourceLocatorPlugin({
+            root: workspaceRoot,
+            directories: ['studio/packages/plugin-foundation/std-studio/frontend'],
+          }),
+        ]
+      : []),
     vueDevTools(),
     inspectorWorkspacePaths,
-    vueDevtools(),
+    vueDevtools({
+      componentInspector: {
+        toggleButtonVisibility: 'always',
+      },
+    }),
     // UnoCSSVitePlugin 类型嵌套过深，TypeScript 6 与 PluginOption 比较会触发 TS2321；
     // 这里只抹平插件类型，运行时行为不变。
     UnoCSS({ presets: [presetWind3()] }) as unknown as PluginOption,

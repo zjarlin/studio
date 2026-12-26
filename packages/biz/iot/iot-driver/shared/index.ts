@@ -29,7 +29,7 @@ export interface EntityRecord extends EntityInput {
  * 为什么单独一个文件：`shared/index.ts` 是包的对外入口，被浏览器、宿主与
  * 后端三处同时 import；目录对象只有一张表（协议列表 + 能力清单 + 表单 schema 形状），
  * 放在 `catalog.ts` 里让「驱动域对象」与「驱动域服务契约」分屏，`iot-assembly`
- * 侧则一致地从 `@zjarlin/iot-driver-ui/shared` 取（不深挖到 `./catalog`）。
+ * 侧则一致地从 `@zjarlin/iot-driver/shared` 取（不深挖到 `./catalog`）。
  */
 export type { Capability, DriverDescriptor, DriverOption, DriverOptionScope, JsonSchema, MappingMode } from './catalog.ts'
 
@@ -156,7 +156,7 @@ export abstract class DriverBindingService {
  * 为什么单独一个文件：它被页面、HTTP 适配器与后端三方同时 import，形状必须与
  * `@zjarlin/plc4x-ts` 的 `PlcDriverDescriptor` 逐字对齐；把 `plc4x-ts` 的
  * 后端类型直接引进来会让浏览器模块图顺着类型 import 解析到带 `node:net`
- * 的入口。再导出的写法让页面只认识 `@zjarlin/iot-driver-ui/shared`。
+ * 的入口。再导出的写法让页面只认识 `@zjarlin/iot-driver/shared`。
  */
 export {
   RuntimeDriverService,

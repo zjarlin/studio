@@ -31,7 +31,7 @@
 ## 真实入口与依赖
 
 本包未发布，以仓库路径 `packages/system/system-agent` 使用；宿主按
-`@zjarlin/system-agent-ui/components/{page-agent,ai-agent-chat}` 引用子入口，包根 `.` 是聚合。
+`@zjarlin/system-agent/components/{page-agent,ai-agent-chat}` 引用子入口，包根 `.` 是聚合。
 
 - `frontend/index.ts`：包根聚合（两套组件 + `ai-agent-chat` 类型）。新增子入口要同时加 `package.json` 的 `exports`。
 - `frontend/layout/page-agent-contribution.ts`：Cordis 对象插件，`inject: ['di']`。用
@@ -63,7 +63,7 @@
 - `backend/service/agent-provider-client.ts` 走 OpenAI Responses；模型不支持
   `text.format` 时按 JVM 文案返回「模型请求失败」/「无效的结构化结果」。
 - `package.json` 的 `./controllers` 是宿主发现契约；`backend-ts/package.json` 必须同时
-  声明 `@zjarlin/system-agent-ui` 直接依赖（否则生成器会挂上、依赖门禁会红）。
+  声明 `@zjarlin/system-agent` 直接依赖（否则生成器会挂上、依赖门禁会红）。
 - 回归在 `backend-ts/tests/agent-*.test.ts`；新增/修改端点时同步
   `backend-ts/tests/contracts/controllers-manifest.test.ts` 的包清单与类数。
 

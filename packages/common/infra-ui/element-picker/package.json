@@ -84,6 +84,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "prepublishOnly": "node scripts/build.mjs",
     "check:dist": "node scripts/check-dist.mjs",
-    "test": "node --test opener/tests/extension.test.mjs && bun test tests/editor-target.test.mjs opener/tests/link-contract.test.mjs opener/tests/uri-args.test.mjs"
+    "test": "node --test opener/tests/extension.test.mjs && bun test tests/editor-target.test.ts opener/tests/link-contract.test.mjs opener/tests/uri-args.test.mjs"
   }
 }

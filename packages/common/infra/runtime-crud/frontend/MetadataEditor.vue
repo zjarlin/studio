@@ -200,7 +200,7 @@
 <script setup lang="ts">
 import { mobile as narrow } from '@zjarlin/ui-ports/host/viewport'
 import { UiButton, UiTabs, UiTabPane, UiForm, UiRow, UiCol, UiFormItem, UiInput, UiSelect, UiOption, UiInputNumber, UiSwitch, UiTooltip, UiIcon, UiCheckbox, UiTable, UiTableColumn, UiPopconfirm, UiAlert } from '@zjarlin/ui-overlay'
-import type { MetadataTab } from '@zjarlin/runtime-crud-ui/shared'
+import type { MetadataTab } from '@zjarlin/runtime-crud/shared'
 import { Icon } from '@zjarlin/ui-icon/icon'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

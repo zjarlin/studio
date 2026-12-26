@@ -1,5 +1,5 @@
 {
-  "name": "@zjarlin/permission-meta-demo",
+  "name": "@zjarlin/examples",
   "private": true,
   "type": "module",
   "description": "permission-meta 的最小可运行示例：两种标记场景 + 编译期产物 + 运行期指令",

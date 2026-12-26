@@ -7,7 +7,7 @@
  * 没有 dictType、或字典项没配颜色时，才用下面的词表推断。
  *
  * 取字典那一跳留在组件：本文件是纯字符串规则，可直接回放验证；
- * Vue 侧负责从 `@zjarlin/system-dict-ui/dict` 的响应式 store 取字典项。
+ * Vue 侧负责从 `@zjarlin/system-dict/dict` 的响应式 store 取字典项。
  */
 
 const SUCCESS = /成功|已送达|启用|正常|通过|SENT|SUCCESS|ENABLED|ACTIVE/i

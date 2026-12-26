@@ -199,7 +199,7 @@ export const aiAgentApi = createAiAgentApi({
 function requiredRequest(): RequestClient {
   const client = getServiceOptional<RequestClient>(HOST_REQUEST_CLIENT)
   if (!client) {
-    throw new Error('[@zjarlin/system-agent-ui] 未装配请求实现：宿主需绑定 HOST_REQUEST_CLIENT')
+    throw new Error('[@zjarlin/system-agent] 未装配请求实现：宿主需绑定 HOST_REQUEST_CLIENT')
   }
   return client
 }

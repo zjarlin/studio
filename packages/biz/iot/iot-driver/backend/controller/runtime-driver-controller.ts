@@ -23,7 +23,7 @@
 import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, requirePrincipal, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
+import type { RouteDetailLike } from '@zjarlin/platform-http/backend'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import {
   RuntimeDriverService,
@@ -47,7 +47,7 @@ type RuntimeOperation =
   | 'DISABLE'
   | 'REMOVE'
 
-const OPERATION_DETAILS: Readonly<Record<RuntimeOperation, LegacyRouteDetail>> = {
+const OPERATION_DETAILS: Readonly<Record<RuntimeOperation, RouteDetailLike>> = {
   LIST: { summary: '查询内置与运行期驱动阵列', tags: [DRIVER_TAG] },
   GET: { summary: '读取运行期驱动源码', tags: [DRIVER_TAG] },
   TEMPLATE: { summary: '获取运行期驱动源码模板', tags: [DRIVER_TAG] },

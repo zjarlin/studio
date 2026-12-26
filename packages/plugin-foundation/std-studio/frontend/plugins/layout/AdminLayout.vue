@@ -416,7 +416,7 @@ watch(() => settings.autoHideHeader, () => {
             {{ error }} <UiButton @click="refresh()">重试</UiButton>
           </UiAlert>
           <UiSkeleton v-if="pending && (!pages.has('') || route.path !== '/')" :rows="5" animated />
-          <div v-else-if="!pages.size" class="grid min-h-full place-items-center text-sm text-[var(--el-text-color-regular)]">
+          <div v-else-if="!pages.size" class="grid min-h-full place-items-center text-sm text-body">
             正在装载业务插件…
           </div>
           <RouterView v-else :key="refreshVersion" />

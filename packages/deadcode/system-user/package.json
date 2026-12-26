@@ -1,0 +1,113 @@
+{
+  "name": "@zjarlin/system-user",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "用户权限系统页面包：用户、部门、角色、菜单页面，以及菜单目录同步（MenuCatalogService）的后端能力。",
+  "exports": {
+    ".": "./pages.ts",
+    "./pages": "./pages.ts",
+    "./shared": "./shared/index.ts",
+    "./di": "./shared/api.ts",
+    "./layout-plugin": "./frontend/layout-plugin.ts",
+    "./backend": "./backend/index.ts",
+    "./view-catalog": "./backend/view-catalog.ts",
+    "./frontend/*": "./frontend/*",
+    "./controllers": "./backend/controllers.ts"
+  },
+  "files": [
+    "package.json",
+    "AGENTS.md",
+    "README.md",
+    "backend",
+    "frontend",
+    "pages.ts",
+    "shared",
+    "!tests",
+    "!**/tsconfig.json"
+  ],
+  "scripts": {
+    "test": "bun test tests",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/date-kit": "workspace:*",
+    "@zjarlin/entity-model": "workspace:*",
+    "@zjarlin/tgm-ext": "workspace:*",
+    "@zjarlin/platform-http": "workspace:*",
+    "@zjarlin/platform-http-contract": "workspace:*",
+    "@zjarlin/scalar-kit": "workspace:*",
+    "@zjarlin/system-api": "workspace:*",
+    "@zjarlin/system-auth": "workspace:*"
+  },
+  "peerDependencies": {
+    "@zjarlin/config-center": "workspace:*",
+    "@zjarlin/cordis-ext": "workspace:*",
+    "@zjarlin/http": "workspace:*",
+    "@zjarlin/i18n": "workspace:*",
+    "@zjarlin/layout": "workspace:*",
+    "@zjarlin/navigation": "workspace:*",
+    "@zjarlin/runtime-crud": "workspace:*",
+    "@zjarlin/system-dict": "workspace:*",
+    "@zjarlin/system-file": "workspace:*",
+    "@zjarlin/system-post": "workspace:*",
+    "@zjarlin/tree-kit": "workspace:*",
+    "@zjarlin/ui-compose": "workspace:*",
+    "@zjarlin/ui-form-kit": "workspace:*",
+    "@zjarlin/ui-foundation": "workspace:*",
+    "@zjarlin/ui-icon": "workspace:*",
+    "@zjarlin/ui-kit": "workspace:*",
+    "@zjarlin/ui-overlay": "workspace:*",
+    "@zjarlin/ui-ports": "workspace:*",
+    "@zjarlin/ui-uploader": "workspace:*",
+    "element-plus": "catalog:peer",
+    "vue": "catalog:peer"
+  },
+  "peerDependenciesMeta": {
+    "@zjarlin/config-center": {
+      "optional": true
+    },
+    "@zjarlin/cordis-ext": {
+      "optional": true
+    },
+    "@zjarlin/layout": {
+      "optional": true
+    },
+    "@zjarlin/runtime-crud": {
+      "optional": true
+    },
+    "@zjarlin/system-post": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "element-plus": {
+      "optional": true
+    },
+    "@zjarlin/ui-kit": {
+      "optional": true
+    },
+    "@zjarlin/tree-kit": {
+      "optional": true
+    },
+    "@zjarlin/i18n": {
+      "optional": true
+    },
+    "@zjarlin/ui-foundation": {
+      "optional": true
+    },
+    "@zjarlin/navigation": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:tooling",
+    "typescript": "catalog:tooling",
+    "pg": "catalog:backend",
+    "@zjarlin/entity-model": "workspace:*",
+    "@deepseek-ai/cordis": "catalog:runtime"
+  }
+}

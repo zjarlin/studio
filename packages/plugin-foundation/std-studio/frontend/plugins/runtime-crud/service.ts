@@ -6,7 +6,7 @@ import {
   type RuntimeCrudPage,
   type RuntimeResourceEntry,
   type RuntimeResourceMetadata,
-} from '@zjarlin/runtime-crud-ui/shared'
+} from '@zjarlin/runtime-crud/shared'
 
 const base = '/api/plugins/runtime-crud'
 const endpoint = (code: string, action: string) => `${base}/${encodeURIComponent(code)}/${action}`

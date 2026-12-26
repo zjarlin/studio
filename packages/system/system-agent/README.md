@@ -1,6 +1,6 @@
 # 平台 AI 能力包
 
-`@zjarlin/system-agent-ui` 是**平台里 AI 能力的唯一归属**：两套助手 UI + 两套 OpenAI 协议实现 +
+`@zjarlin/system-agent` 是**平台里 AI 能力的唯一归属**：两套助手 UI + 两套 OpenAI 协议实现 +
 JVM `/agent/*` 的兼容后端。它**没有页面**（模型配置页已删除）。
 
 后端半边（`backend/controller/agent-controller.ts`）提供
@@ -56,7 +56,7 @@ ctx.provide('std:page-agent', createPageAgentService(registry))
 
 ## 可复用 AI 助手：`components/ai-agent-chat`
 
-包导出 `@zjarlin/system-agent-ui/components/ai-agent-chat`，导出清单见 [index.ts](frontend/components/ai-agent-chat/index.ts)：
+包导出 `@zjarlin/system-agent/components/ai-agent-chat`，导出清单见 [index.ts](frontend/components/ai-agent-chat/index.ts)：
 
 ```ts
 AiAgentChatLauncher   // 入口按钮（顶栏图标 / 深色胶囊 / 右下悬浮球）+ 面板
@@ -86,7 +86,7 @@ export type * from './types'
 本包已装进宿主时，顶栏入口自动出现（`./layout-plugin`）；页面注册工具只需要：
 
 ```ts
-import { usePageAgent } from '@zjarlin/system-agent-ui/components/page-agent'
+import { usePageAgent } from '@zjarlin/system-agent/components/page-agent'
 usePageAgent({ id: () => entityId.value, prompt: () => '…', getContext: () => ({}), tools: [] })
 ```
 
@@ -155,7 +155,7 @@ try {
   `PageAgent.vue` 打开设置时读取当前页提示词，可连同运行时连接一起保存。
 - `PageAgent.vue` 在浏览器内不保存或直连模型密钥：前端 POST `/agent/pi/chat`（SSE），收到 `tool_call`
   后在浏览器执行页面注册的白名单工具，再把结果 POST 到 `/agent/pi/tool-result`。端点挂在
-  `@zjarlin/system-agent-ui/controllers` 的 `/agent` 路由下，需登录主体。
+  `@zjarlin/system-agent/controllers` 的 `/agent` 路由下，需登录主体。
 
 不依赖 Inversify 和 Studio 表的 Cordis 宿主可直接用 `./backend/pi-agent-core`：它导出
 `PiAgentChatEngine`、`parsePiChatRequest`、`piChatSseResponse`、`createPiAgentSession`、`loadPiAgentSdk`

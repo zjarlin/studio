@@ -4,7 +4,7 @@ import {
   type PiChatRuntime,
   type PiAgentSessionHandle,
   type PiAgentTool,
-} from '@zjarlin/system-agent-ui/backend/pi-agent-core'
+} from '@zjarlin/system-agent/backend/pi-agent-core'
 
 export interface ShellPiConfig {
   readonly baseUrl?: string

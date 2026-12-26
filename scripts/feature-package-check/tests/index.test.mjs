@@ -40,7 +40,7 @@ function goodPackage(root, dir, name, slice = 'iot/alert', viewsDir = 'frontend/
 
 test('合规的功能包不报错', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   const { problems } = checkFeaturePackages(root)
   assert.deepEqual(problems, [])
   assert.equal(summarize(root).length, 1)
@@ -48,7 +48,7 @@ test('合规的功能包不报错', () => {
 
 test('功能包布局：页面在 frontend/views 同样合规', () => {
   const root = fixture()
-  goodPackage(root, 'runtime-crud', '@zjarlin/runtime-crud-ui', 'runtime/data', 'frontend/views')
+  goodPackage(root, 'runtime-crud', '@zjarlin/runtime-crud', 'runtime/data', 'frontend/views')
   const { problems } = checkFeaturePackages(root)
   assert.deepEqual(problems, [])
   assert.equal(summarize(root).length, 1)
@@ -134,7 +134,7 @@ test('包清单契约：页面入口必须在包根 pages.ts', () => {
 
 test('依赖声明：用了 UI 功能包却没写进 package.json', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'studio/packages/common/infra-ui/ui-data-view/package.json', JSON.stringify({
     name: '@zjarlin/ui-data-view',
     exports: { './table': './frontend/table/index.ts' },
@@ -152,7 +152,7 @@ test('依赖声明：用了 UI 功能包却没写进 package.json', () => {
 
 test('平行目录：frontend/api 只服务一个切片 = 功能被拆成两处', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'studio/packages/biz/iot/iot-alert/frontend/api/alert.ts', 'export const x = 1')
   write(
     root,
@@ -165,7 +165,7 @@ test('平行目录：frontend/api 只服务一个切片 = 功能被拆成两处'
 
 test('跨切片直连：只能引对端 public.ts', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/rule/index.vue', '<template><div /></template>')
   write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/rule/inner.ts', 'export const y = 2')
   write(
@@ -179,7 +179,7 @@ test('跨切片直连：只能引对端 public.ts', () => {
 
 test('悬空引用：搬家没改完的路径', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(
     root,
     'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/form.vue',
@@ -196,10 +196,10 @@ test('悬空引用：搬家没改完的路径', () => {
 
 // 一个「宿主 + 一个页面包」的最小夹具：宿主装与不装由 withDependency 决定。
 function hostFixture(root, { withDependency = true } = {}) {
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/config/index.vue', '<template><div /></template>')
   write(root, 'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/record/index.vue', '<template><div /></template>')
-  const dependencies = withDependency ? { '@zjarlin/iot-alert-ui': 'file:../studio/packages/biz/iot/iot-alert' } : {}
+  const dependencies = withDependency ? { '@zjarlin/iot-alert': 'file:../studio/packages/biz/iot/iot-alert' } : {}
   write(root, 'ui/package.json', JSON.stringify({ name: 'host', dependencies }))
   write(root, 'backend/src/main/resources/db/migration/V20260101_000000__seed.sql', [
     'UPDATE "system_menu" SET "status" = 1, "visible" = TRUE',
@@ -212,7 +212,7 @@ test('宿主没装提供页面的包：后端下发也白搭', () => {
   hostFixture(root, { withDependency: false })
   const { problems } = checkInstalledMenus(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /@zjarlin\/iot-alert-ui/)
+  assert.match(problems[0], /@zjarlin\/iot-alert/)
   assert.match(problems[0], /iot\/alert\/config\/index/)
   assert.match(problems[0], /点进去是空页/)
 })
@@ -260,7 +260,7 @@ test('后续迁移停用过的 component 不再算下发', () => {
 
 test('白名单放行（宿主历史写法）也按同一套判定', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'ui/package.json', JSON.stringify({ name: 'host', dependencies: {} }))
   write(
     root,
@@ -269,7 +269,7 @@ test('白名单放行（宿主历史写法）也按同一套判定', () => {
   )
   const { problems } = checkInstalledMenus(root)
   assert.equal(problems.length, 1)
-  assert.match(problems[0], /@zjarlin\/iot-alert-ui/)
+  assert.match(problems[0], /@zjarlin\/iot-alert/)
 })
 
 test('迁移重放只认准动了显隐状态的语句', () => {
@@ -591,7 +591,7 @@ test('注册表文件缺失：点名缺哪个文件，不静默放行', () => {
 
 test('干净仓库：没有任何 pages.config 文件或引用，不报', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'ui/src/main.ts', "import catalog from 'virtual:page-catalog'\nexport const x = catalog\n")
   write(root, 'ui/src/pages.json', JSON.stringify({ ok: true }))
   assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
@@ -599,7 +599,7 @@ test('干净仓库：没有任何 pages.config 文件或引用，不报', () => 
 
 test('旁路配置文件复活：点名文件与正确落点', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'ui/pages.config.json', JSON.stringify({ directories: {} }))
   write(root, 'studio/packages/biz/iot/iot-alert/pages.config.json', JSON.stringify({ pages: {} }))
   const { problems } = checkNoSidecarPageConfig(root)
@@ -611,7 +611,7 @@ test('旁路配置文件复活：点名文件与正确落点', () => {
 
 test('源码里还在读这份配置：删了文件也要报，不留静默死路径', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'ui/src/settings.ts', "export const file = 'pages.config.json'\n")
   write(root, 'studio/packages/biz/iot/iot-alert/pages.ts', "// 读 pages.config.json\nexport const pages = {}\n")
   const { problems } = checkNoSidecarPageConfig(root)
@@ -621,7 +621,7 @@ test('源码里还在读这份配置：删了文件也要报，不留静默死�
 
 test('文档里写这个名字不受限：解释「为什么不要这么做」必须能提到它', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'docs/features/v-meta-config/README.md', '曾经的 pages.config.json 已删除\n')
   write(root, 'studio/packages/biz/iot/iot-alert/README.md', '不再有 pages.config.json\n')
   assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
@@ -629,7 +629,7 @@ test('文档里写这个名字不受限：解释「为什么不要这么做」�
 
 test('构建产物与 node_modules 不参与判定', () => {
   const root = fixture()
-  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert-ui')
+  goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'ui/dist/notes.ts', "export const f = 'pages.config.json'\n")
   write(root, 'ui/node_modules/dep/index.ts', "export const f = 'pages.config.json'\n")
   assert.deepEqual(checkNoSidecarPageConfig(root).problems, [])
@@ -827,7 +827,7 @@ test('制品交付：包根出现预览脚手架即报（按文件名，不看�
   const root = fixture()
   write(root, 'studio/packages/biz/iot/iot-alert/PreviewWrapper.vue', '<template><div /></template>')
   write(root, 'studio/packages/biz/iot/iot-alert/package.json',
-    JSON.stringify({ name: '@zjarlin/iot-alert-ui', version: '0.0.0', files: ['package.json', 'frontend'] }))
+    JSON.stringify({ name: '@zjarlin/iot-alert', version: '0.0.0', files: ['package.json', 'frontend'] }))
   const { problems } = checkPackageDelivery(root)
   assert.equal(problems.length, 1)
   assert.match(problems[0], /PreviewWrapper\.vue/)
@@ -839,7 +839,7 @@ test('制品交付：`link-host-modules.mjs` 与 `preview.config.ts` 同样算�
   write(root, 'studio/packages/biz/iot/iot-device/link-host-modules.mjs', 'export {}\n')
   write(root, 'studio/packages/biz/iot/iot-device/preview.config.ts', 'export default {}\n')
   write(root, 'studio/packages/biz/iot/iot-device/package.json',
-    JSON.stringify({ name: '@zjarlin/iot-device-ui', version: '0.0.0', files: ['package.json', 'frontend'] }))
+    JSON.stringify({ name: '@zjarlin/iot-device', version: '0.0.0', files: ['package.json', 'frontend'] }))
   const { problems } = checkPackageDelivery(root)
   assert.equal(problems.length, 2)
   assert.match(problems[0], /preview\.config\.ts/)

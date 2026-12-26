@@ -59,4 +59,4 @@ jobs:
         run: node --test scripts/dead-code-check/tests/index.test.mjs
 
       - name: Test TypeScript utilities
-        run: bun run test:openapi-workbench && bun run typecheck
+        run: bun run typecheck

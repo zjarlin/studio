@@ -25,6 +25,7 @@
   "dependencies": {
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/date-kit": "workspace:*",
+    "zod": "catalog:backend",
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",

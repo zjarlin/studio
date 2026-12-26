@@ -12,7 +12,7 @@ import { EDEN_CLIENT, type RequestClient } from '@zjarlin/http/contract'
 export function requireRequestClient(): RequestClient {
   const client = getServiceOptional<RequestClient>(EDEN_CLIENT)
   if (!client) {
-    throw new Error('[@zjarlin/runtime-crud-ui] 未装配请求实现：宿主需绑定请求客户端（EDEN_CLIENT）')
+    throw new Error('[@zjarlin/runtime-crud] 未装配请求实现：宿主需绑定请求客户端（EDEN_CLIENT）')
   }
   return client
 }

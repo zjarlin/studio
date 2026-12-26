@@ -13,7 +13,7 @@
  * `DeviceProtocol(...)` 声明。
  *
  * 界面下拉按 TS 已落地的驱动放行：`PLC4X_PROTOCOLS` 的 14 个 key 都有地址转换，
- * MQTT / OPC UA 分别由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts` 协议包接入
+ * OPC UA 由 `@zjarlin/plc4x-ts/opcua` 接入；MQTT 只留目录项，客户端不在本文件
  * （见 `IMPLEMENTED_DRIVER_IDS`）。全量
  * `allDrivers()` 仍供写服务校验已保存装配，避免隐藏协议后旧数据无法保存。未接入的
  * Kotlin 协议继续留在全量清单里，等 TS 驱动落地后把 driverId 加入放行集合即可。
@@ -33,7 +33,7 @@
  * descriptors。没有第二份拼装逻辑，所以不会出现「静态目录认得 rack、运行期目录不认」。
  */
 import { BUILTIN_DRIVERS, describeDriverRegistry } from '@zjarlin/plc4x-ts'
-import { IEC104_CONNECTION_PARAMETERS } from '@zjarlin/iec104-ts/shared'
+import { IEC104_CONNECTION_PARAMETERS } from '@zjarlin/plc4x-ts/iec104/shared'
 import {
   CONNECTION_PARAMETERS,
   modbusSerialDataBitsOf,
@@ -79,7 +79,7 @@ function descriptor(
 
 const READ_OBSERVE = ['READ', 'OBSERVE']
 const READ_WRITE_OBSERVE = ['READ', 'WRITE', 'OBSERVE']
-// MQTT 的事件能力来自 `@zjarlin/mqtt-ts` 的主题报文订阅（`DeviceEventSource`），
+// MQTT 的事件能力是主题报文订阅（`DeviceEventSource`），
 // 与点位的 READ/WRITE/OBSERVE 独立；装配页按 `operations.includes('EVENTS')`
 // 筛选可用连接，漏掉这一项会让新建事件绑定在界面上选不到这条连接。
 const MQTT_OPERATIONS = ['READ', 'WRITE', 'OBSERVE', 'EVENTS']
@@ -170,8 +170,8 @@ const INSTALLED: readonly Descriptor[] = [
     'iec61850:tcp://127.0.0.1:102', 'IED1/MMXU1.Vol.phsA:FLOAT32'),
   descriptor('gb28181', 'GB/T 28181 信令', 'gb28181', READ_OBSERVE, ['udp'], 'udp',
     'gb28181:udp://0.0.0.0:5060?server-id=34020000002000000001&password=pf-probe-2026', 'Query:DeviceStatus/Online'),
-  // 104 由 `@zjarlin/iec104-ts`（订阅栈）实现，不是 plc4x 驱动，所以只能手写目录项：
-  // 它没有 `PlcDriverDescriptor`，参数表由那个包自己导出（`IEC104_CONNECTION_PARAMETERS`）。
+  // 104 由 `@zjarlin/plc4x-ts/iec104` 实现，不是 plc4x 驱动，所以只能手写目录项：
+  // 它没有 `PlcDriverDescriptor`，参数表由 `plc4x-ts` 自己导出（`IEC104_CONNECTION_PARAMETERS`）。
   // `WRITE` 是**遥控**（选择-执行、设定值、时钟同步）—— 少了这一项，装配页的动作绑定
   // 按 `operations.includes('WRITE')` 筛连接，遥控就选不到这条连接。
   descriptor('iec-60870-5-104', 'IEC 60870-5-104 远动', 'iec-60870-5-104', READ_WRITE_OBSERVE,
@@ -196,7 +196,7 @@ const INSTALLED: readonly Descriptor[] = [
       subscriptionBased: true,
       // 与 Kotlin MessageDeviceClients 的 DeviceOption 逐项对应；连接页按这些字段渲染。
       // `enums` 是**页面渲染下拉**用的取值域；不写的话前端只能渲染自由文本框，
-      // 而这两个字段的合法值都是有限的。取值必须与 `@zjarlin/mqtt-ts` 的会话实现一致
+      // 而这两个字段的合法值都是有限的。取值与 mqtt.js 的 `protocolVersion` 字面量一致
       // （`3.1.1` / `5.0` 是 mqtt.js 的 `protocolVersion` 字面量）。
       options: [
         { name: 'protocol-version', type: 'STRING', required: false, defaultValue: '3.1.1', secret: false, enums: ['3.1.1', '5.0'], description: 'MQTT 线协议版本；默认 3.1.1，可选 5.0' },
@@ -208,7 +208,7 @@ const INSTALLED: readonly Descriptor[] = [
       ],
     }),
   descriptor('opcua', 'OPC UA', 'opcua',
-    // OBSERVE（Value 监控）/ EVENTS（EventNotifier）已由 opcua-ts 的会话订阅管理器接入。
+    // OBSERVE（Value 监控）/ EVENTS（EventNotifier）已由 plc4x-ts 的 OPC UA 会话接入。
     ['READ', 'WRITE', 'INVOKE', 'OBSERVE', 'EVENTS'], ['tcp'], 'tcp',
     'opc.tcp://127.0.0.1:4840', 'ns=2;s=Temperature',
     {
@@ -217,7 +217,7 @@ const INSTALLED: readonly Descriptor[] = [
       // client-keystore-password 也移除：协议层把 PEM 私钥原样写入 PKI 目录，不支持加密私钥口令。
       // # 需写成 %23（连接串按 URL 解析），与 Kotlin 口径一致。
       options: [
-        // `enums` 的取值就是 `@zjarlin/opcua-ts` 认的字面量（`None` / `Basic256Sha256` …），
+        // `enums` 的取值就是 `@zjarlin/plc4x-ts/opcua` 认的字面量（`None` / `Basic256Sha256` …），
         // 与 Kotlin Milo 的 `SecurityPolicy` 同名。页面按这份清单渲染下拉，
         // 不再自己抄一张 `opcuaChoices` 表。
         { name: 'security-policy', type: 'STRING', required: false, defaultValue: 'None', secret: false, enums: ['None', 'Basic128Rsa15', 'Basic256', 'Basic256Sha256', 'Aes128_Sha256_RsaOaep', 'Aes256_Sha256_RsaPss'], description: 'None / Basic128Rsa15 / Basic256 / Basic256Sha256 / Aes128_Sha256_RsaOaep / Aes256_Sha256_RsaPss；服务器不提供该端点时直接报错，不自动降级' },
@@ -535,11 +535,9 @@ function usableDriverOf(
   descriptors: readonly PlcDriverDescriptor[],
 ): (driverId: string) => boolean {
   const registered = new Set(descriptors.map((item) => normalizeProtocolName(item.protocol)))
-  // MQTT / OPC UA 不在 plc4x 注册表里：它们由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts`
-  // 两个独立协议包接入（订阅型，不塞进 plc4x-ts 的一问一答会话），所以按包存在放行。
-  // 不在 plc4x 注册表里的三条订阅栈协议：MQTT / OPC UA / IEC 60870-5-104 分别由
-  // `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts` / `@zjarlin/iec104-ts` 三个独立包接入
-  // （订阅型，不塞进 plc4x-ts 的一问一答会话），所以按包存在放行。漏放行一条的症状是
+  // 不在 plc4x 注册表里的订阅栈协议按标识放行。OPC UA / IEC 60870-5-104 由
+  // `plc4x-ts` 的 `./opcua` / `./iec104` 接入；MQTT 只按标识放行。
+  // 漏放行一条的症状是
   // 「`allDrivers()` 里有、协议下拉里没有」，不报错、也不显示。
   const external = new Set(['mqtt', 'opcua', 'iec-60870-5-104', 'iec104'])
   return (driverId: string): boolean => {

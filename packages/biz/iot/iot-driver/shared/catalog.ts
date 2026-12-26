@@ -9,7 +9,7 @@
  * 依赖装配包才能拿到自己的返回类型 —— 依赖方向反了，而症状是「拆包时到处需要
  * 反向 import」，不是任何一个编译错误。
  *
- * `iot-assembly` 现在从 `@zjarlin/iot-driver-ui/shared` 再导出这几份，装配侧代码
+ * `iot-assembly` 现在从 `@zjarlin/iot-driver/shared` 再导出这几份，装配侧代码
  * 一行不用改（`shared/index.ts` 里那几行 `export type { … } from`）。
  *
  * ## 为什么 `options` 里没有 `kind`

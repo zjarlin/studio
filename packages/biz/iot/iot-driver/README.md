@@ -1,7 +1,7 @@
-# 驱动功能包（@zjarlin/iot-driver-ui）
+# 驱动功能包（@zjarlin/iot-driver）
 
 一个功能一个包、一个依赖一次性组装：宿主在 `ui/package.json` 加一条
-`"@zjarlin/iot-driver-ui": "file:../studio/packages/biz/iot-driver"`，
+`"@zjarlin/iot-driver": "file:../studio/packages/biz/iot-driver"`，
 驱动目录（协议、连接参数、能力清单与试连）、驱动连接配置与**运行期 TS 驱动作者面**
 （`/iot/driver/runtime`，瀑布阵列 + 驱动族图标 + Monaco 源码编辑 + 启停）就同时到位，
 不需要再引用包内任何深层文件。
@@ -59,8 +59,8 @@ shared/runtime-driver.ts              浏览器侧运行期驱动契约（与后
 - 本包不导出组件，其他功能包不得 `import '@iot-driver/...'` 的深层文件（门禁第 5 条判跨包直连）。
   某天别的包要用健康标签，先在包内加 `public.ts`，而不是让对方伸手进来。
 - 依赖只声明 `peerDependencies`，不自带 `node_modules`。前端侧要 `vue`、`vue-router`、
-  `element-plus`、`@zjarlin/ui-kit`、`@zjarlin/ui-foundation`、`@zjarlin/system-dict-ui`；
-  后端侧要 `@zjarlin/platform-http`、`@zjarlin/cordis-ext`、`@zjarlin/system-api`、
+  `element-plus`、`@zjarlin/ui-kit`、`@zjarlin/ui-foundation`、`@zjarlin/system-dict`；
+  后端侧要 `@zjarlin/platform-http`、`@zjarlin/cordis-ext`、
   `@zjarlin/plc4x-ts`（目录的 `options` 与 URI 解析都来自它）。注意**没有**
   本包不走系统服务的实体 CRUD 客户端，全部接口都写在
   `shared/api.ts`，经容器里的 `HOST_REQUEST_CLIENT` 发出。
@@ -78,10 +78,10 @@ shared/runtime-driver.ts              浏览器侧运行期驱动契约（与后
 本包不只出页面，还出 `/iot/driver` 的**端点**与**数据**。三块出口，判据是「谁是生产者」：
 
 ```
-@zjarlin/iot-driver-ui/backend            # 仓库内唯一入口（后端半边 + 数据再导出 + Controller）
-@zjarlin/iot-driver-ui/backend/catalog    # 纯数据：设备协议目录 + 编解码能力清单 + 两份通用 schema
-@zjarlin/iot-driver-ui/backend/mapping    # 纯函数：平台 driverId → plc4x-ts 协议与连接参数
-@zjarlin/iot-driver-ui/controllers        # 宿主副作用 import 的 Controller 清单
+@zjarlin/iot-driver/backend            # 仓库内唯一入口（后端半边 + 数据再导出 + Controller）
+@zjarlin/iot-driver/backend/catalog    # 纯数据：设备协议目录 + 编解码能力清单 + 两份通用 schema
+@zjarlin/iot-driver/backend/mapping    # 纯函数：平台 driverId → plc4x-ts 协议与连接参数
+@zjarlin/iot-driver/controllers        # 宿主副作用 import 的 Controller 清单
 ```
 
 | 文件 | 职责 |
@@ -142,7 +142,7 @@ vs「驱动能力列表」），否则接口库里是两张一模一样的卡片
 ### 试连为什么要一个端口（`PLC_PROBE`）而不是 `resolveService(Symbol.for('plc'))`
 
 实测（`iot-device/backend/runtime/worker.ts`）：`Plc4x` 起在 `ClientRuntime` 自己的
-`Context` 域里（`@zjarlin/device-client-ts/backend/client-runtime.ts`），**从不进宿主 `root.di`**。
+`Context` 域里（`@zjarlin/plc4x-ts/device`），**从不进宿主 `root.di`**。
 所以「HTTP 侧按服务名取 plc」恒为 `undefined` —— 那条分支永远走不到，症状是
 「试连永远报『当前进程没有装载 plc 服务』」，看起来像部署问题。
 
@@ -213,7 +213,7 @@ node studio/scripts/feature-package-check/cli.mjs
 服务端校验、草稿保存与启停。源码在采集 worker 主进程执行，启用前二次确认信任边界。
 
 - HTTP 适配器：`shared/api.ts` 的 `HttpRuntimeDriverService`，端点前缀 `/iot/driver/runtime`。
-- 浏览器安全契约：`shared/runtime-driver.ts`（包导出 `@zjarlin/iot-driver-ui/shared/runtime-driver`），
+- 浏览器安全契约：`shared/runtime-driver.ts`（包导出 `@zjarlin/iot-driver/shared/runtime-driver`），
   与后端 `loadDriverSource()` 的 `PlcDriverDescriptor` 逐字对齐，不把 `plc4x-ts` 的后端入口引进浏览器。
 - 校验与写操作需要 `iot:driver:manage`；`list` / `get` / `template` 登录可读。
 - 卡片只描述声明与装载状态，**不显示连接健康**；运行期真源是持久化声明加 worker 注册表。

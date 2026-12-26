@@ -24,7 +24,7 @@
 import type { PlcSample } from "./quality.ts"
 import { applyEngineering, type EngineeringTransform } from "./engineering.ts"
 
-/** 协议中立的一次读数；与 `@zjarlin/device-client-ts` 的 `DeviceReading` 同口径。 */
+/** 协议中立的一次读数；与 `@zjarlin/plc4x-ts/device/shared` 的 `DeviceReading` 同口径。 */
 export interface PlcReading {
   readonly value: unknown
   readonly rawValue: unknown
@@ -42,8 +42,8 @@ export interface PlcReading {
  * 这条门控收进库：早先它在业务侧被写过三遍（采集落库、立即读取、指令等待回执），
  * 其中一处漏判 `quality` 就会**把失败读数当成成功值**写进历史。
  *
- * 结构类型与 `@zjarlin/device-client-ts` 的 `DeviceReading` 完全一致，所以那边可以直接传
- * 进来 —— 本包不反向依赖设备客户端（那是平台词汇，不是协议词汇）。
+ * 结构类型与 `@zjarlin/plc4x-ts/device/shared` 的 `DeviceReading` 完全一致，所以可以直接传
+ * 进来。
  */
 export function readingWithEngineering(
   reading: PlcReading,

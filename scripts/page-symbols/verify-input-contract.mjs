@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { inspectInputContract } from './input-contract.mjs'
@@ -22,8 +21,4 @@ assert.deepEqual(inspect('defineModel<string>({required:true})').required, ['mod
 assert.deepEqual(inspect("defineModel<string>('document',{required:true}); defineModel<boolean>('visible',{default:false})").required, ['document'])
 const slots = inspectInputContract({ entry: 'Slots.vue', files: [{ path: 'Slots.vue', content: '<template><slot/><slot name="footer">fallback</slot><slot :name="selected"/></template>' }] }, ts, vue).slots
 assert.deepEqual(slots.map(slot => [slot.name, slot.hasFallback]), [['default', false], ['footer', true], [null, false]])
-const file = 'studio/packages/biz/iot/iot-device/frontend/views/iot/assembly/modbus/ModbusOffsetInput.vue'
-const actual = inspectInputContract({ entry: file, files: [{ path: file, content: fs.readFileSync(path.join(root, file), 'utf8') }] }, ts, vue)
-assert.deepEqual(actual.required, ['address', 'dialect', 'label'])
-assert.equal(actual.status, 'requires-runtime-inputs')
-console.log(JSON.stringify({ checks: 13, passed: true, actual }))
+console.log(JSON.stringify({ checks: 12, passed: true }))

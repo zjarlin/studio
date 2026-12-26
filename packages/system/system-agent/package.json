@@ -1,5 +1,5 @@
 {
-  "name": "@zjarlin/system-agent-ui",
+  "name": "@zjarlin/system-agent",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -36,9 +36,8 @@
     "@zjarlin/layout": "workspace:*",
     "@zjarlin/platform-http": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
-    "@zjarlin/system-api": "workspace:*",
     "@zjarlin/system-auth": "workspace:*",
-    "@zjarlin/system-dict-ui": "workspace:*",
+    "@zjarlin/system-dict": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-kit": "workspace:*",

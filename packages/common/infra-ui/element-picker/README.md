@@ -239,7 +239,7 @@ bun install
 bun run typecheck      # tsc --noEmit
 bun run build          # node scripts/build.mjs：产出 dist/（ESM + .d.ts + CJS）
 bun run check:dist     # 改了 frontend 却没重建 dist 时失败（CI 用同一条）
-node --test frontend/editor-target.test.mjs   # 路径换算与默认工程路径选择的纯函数测试
+bun test tests/editor-target.test.ts   # 路径换算与默认工程路径选择的纯函数测试
 bun pm pack --dry-run   # 检查发布内容：dist + frontend + README/LICENSE
 ```
 

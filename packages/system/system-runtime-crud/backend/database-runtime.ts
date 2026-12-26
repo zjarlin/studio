@@ -98,6 +98,7 @@ import { parseJsonPreservingNumbers } from '@zjarlin/platform-wire/backend'
 import { stringifyJsonPreservingIntegers } from '@zjarlin/json-kit/shared'
 import { registrationDraftOf, registrationProblemsOf } from './registration.ts'
 import { normalizeMenuParentPath } from './menu-path.ts'
+import { firstRuleFailureOf, type ColumnRule, type FieldRuleTarget } from './field-rules.ts'
 import type { RegistrationDraft } from './registration.ts'
 import { canonicalDecimal } from './decimal.ts'
 import { canonicalLong } from './long.ts'
@@ -973,6 +974,7 @@ export class RuntimeCrud implements RuntimeCrudApi {
       field,
       value: parseWriteValue(field, input[field.prop]),
     }))
+    assertFieldRules(resource, selected, Object.fromEntries(selected.map(({ field, value }) => [field.prop, value])))
     // 客户端没提交主键时才谈「补值」，判据全在 {@link generatedKeyOf}：
     //
     // 1. `string`：UUID（既有行为）；
@@ -1065,6 +1067,10 @@ export class RuntimeCrud implements RuntimeCrudApi {
     const patch = Object.fromEntries(
       fields.map((field) => [field.prop, parseWriteValue(field, input[field.prop])]),
     )
+    assertFieldRules(resource, fields.map((field) => ({
+      field,
+      value: patch[field.prop],
+    })), patch)
     const key = parseWriteValue(resource.idField, input[resource.id])
     await validateResourceRegistration(this.db.connection(), resource, [
       { field: resource.idField, value: key },
@@ -1802,6 +1808,49 @@ async function validateResourceRegistration(
   if (errors.length > 0) {
     // 一次报全部：登记表单要能同时高亮所有错处，而不是修一个再提交一次。
     throw platformError('validation', errors.map((problem) => problem.message).join('；'))
+  }
+}
+
+/**
+ * 元数据规则的校验（`option.column[].rules` → zod）。
+ *
+ * 只验证**提交了的**列（`selected` 里出现过的）：`update` 是 patch 语义，不提交一列
+ * 不是「违反必填」。值已经是 `parseWriteValue` 归一后的存储形状（long 是十进制串）。
+ *
+ * 失败文来自规则自己的 `message`（元数据里配的中文，如「手机号不能为空」）；
+ * 没配时 `field-rules.ts` 有中文回退。
+ */
+function assertFieldRules(
+  resource: RuntimeResourceDefinition,
+  selected: readonly { field: RuntimeField; value: unknown }[],
+  input: Readonly<Record<string, unknown>>,
+): void {
+  const columns = Array.isArray(resource.option.column) ? resource.option.column : []
+  const labels = new Map<string, string>()
+  for (const column of columns) {
+    if (!isJsonObject(column)) continue
+    if (typeof column.prop !== 'string') continue
+    if (typeof column.label === 'string' && column.label.length > 0) {
+      labels.set(column.prop, column.label)
+    }
+  }
+  const targets: FieldRuleTarget[] = []
+  for (const { field } of selected) {
+    const column = columns.find((item) => isJsonObject(item) && item.prop === field.prop)
+    const rules = isJsonObject(column) && Array.isArray(column.rules)
+      ? (column.rules as readonly ColumnRule[]).filter((rule) => isJsonObject(rule) || typeof rule === 'string')
+      : []
+    if (rules.length === 0) continue
+    targets.push({
+      prop: field.prop,
+      ...(labels.has(field.prop) ? { label: labels.get(field.prop)! } : { label: field.prop }),
+      rules,
+    })
+  }
+  if (targets.length === 0) return
+  const failure = firstRuleFailureOf(targets, input)
+  if (failure !== undefined) {
+    throw platformError('validation', failure.message)
   }
 }
 

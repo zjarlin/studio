@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { Plc4x } from '../backend/index.ts'
 import type { PlcTag } from '../shared/index.ts'
-import { connectionOptionsOf } from '@zjarlin/iot-driver-ui/backend/mapping'
+import { connectionOptionsOf } from '@zjarlin/iot-driver/backend/mapping'
 
 /** 一次性探针：点位表直接按 `PlcTag` 的类型写，避免 `dataType: string` 与契约的类型联合打架。 */
 const POINTS: Array<[string, string, PlcTag["dataType"], 'read' | 'write' | 'readwrite']> = [

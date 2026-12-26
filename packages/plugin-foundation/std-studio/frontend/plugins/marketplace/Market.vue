@@ -199,7 +199,7 @@ async function upload() {
   <div class="market-panel" :class="{ embedded: props.embedded }">
   <div class="flex items-center flex-wrap gap-3 mb-4">
     <h1 v-if="!props.embedded" class="m-0 text-xl">插件市场</h1>
-    <small v-if="data" class="flex items-center gap-1 text-[var(--el-text-color-secondary)]">
+    <small v-if="data" class="flex items-center gap-1 text-muted">
       <UiIcon color="var(--el-color-success)"><Icon name="ep:circle-check" /></UiIcon>
       {{
         data.safe
@@ -309,7 +309,7 @@ async function upload() {
                 @click="switchVersion(item, version)"
               >
                 <span>v{{ version.version }}</span>
-                <small v-if="version.active" class="ml-2 text-[var(--el-text-color-secondary)]">当前运行</small>
+                <small v-if="version.active" class="ml-2 text-muted">当前运行</small>
               </UiDropdownItem>
               <UiDropdownItem v-if="!cardVersions[item.id]" disabled>
                 {{ cardBusy === item.id ? '加载中…' : '暂无版本' }}
@@ -320,7 +320,7 @@ async function upload() {
         <UiTag v-else size="small" type="info" effect="light" disable-transitions>v{{ item.version }}</UiTag>
         <label
           v-if="item.installed"
-          class="ml-auto inline-flex items-center gap-1.5 text-xs text-[var(--el-text-color-secondary)]"
+          class="ml-auto inline-flex items-center gap-1.5 text-xs text-muted"
           :title="item.autoUpdate ? '上传新版本后自动切换' : '已固定当前版本'"
         >
           <span>自动更新</span>
@@ -357,7 +357,7 @@ async function upload() {
     </article>
   </div>
   <UiDialog v-model="retainOpen" title="版本保留" width="min(420px,92vw)">
-    <p class="m-0 mb-3 text-[var(--el-text-color-secondary)]">
+    <p class="m-0 mb-3 text-muted">
       每个插件在制品库中保留的最新版本数量。当前运行的版本始终保留，不会被清理。
     </p>
     <UiForm label-position="top">
@@ -365,7 +365,7 @@ async function upload() {
         <UiInputNumber v-model="retainDraft" :min="1" :max="20" step="1" step-strictly />
       </UiFormItem>
     </UiForm>
-    <small class="text-[var(--el-text-color-secondary)]">默认为 3。保存后会立即清理多余的历史制品。</small>
+    <small class="text-muted">默认为 3。保存后会立即清理多余的历史制品。</small>
     <template #footer>
       <UiButton @click="retainOpen = false">取消</UiButton>
       <UiButton type="primary" :loading="retainSaving" @click="saveRetain">保存</UiButton>
@@ -399,7 +399,7 @@ async function upload() {
         <div class="mb-3 flex items-center justify-between gap-3">
           <div class="min-w-0">
             <h4 class="m-0">自动更新</h4>
-            <small class="text-[var(--el-text-color-secondary)]">打开后上传新版本会自动切换；关闭则固定当前版本。</small>
+            <small class="text-muted">打开后上传新版本会自动切换；关闭则固定当前版本。</small>
           </div>
           <UiSwitch
             v-if="detail.installed"
@@ -408,11 +408,11 @@ async function upload() {
             :aria-label="'自动更新 ' + detail.name"
             @change="(value: boolean | string | number) => detail && onAutoUpdate(detail, value)"
           />
-          <small v-else class="shrink-0 text-[var(--el-text-color-secondary)]">安装后可设置</small>
+          <small v-else class="shrink-0 text-muted">安装后可设置</small>
         </div>
         <div class="flex items-center justify-between mb-2">
           <h4 class="m-0">历史版本</h4>
-          <small v-if="historyBusy" class="text-[var(--el-text-color-secondary)]">加载中…</small>
+          <small v-if="historyBusy" class="text-muted">加载中…</small>
         </div>
         <UiAlert v-if="historyError" :title="historyError" type="error" :closable="false" />
         <div
@@ -427,7 +427,7 @@ async function upload() {
               <UiTag v-else-if="version.installed" size="small" type="info">当前版本</UiTag>
               <UiTag size="small" effect="plain">{{ version.source }}</UiTag>
             </div>
-            <small class="block mt-1 text-[var(--el-text-color-secondary)]">
+            <small class="block mt-1 text-muted">
               {{ version.sha256.slice(0, 12) }}
             </small>
           </div>

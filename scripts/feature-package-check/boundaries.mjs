@@ -284,7 +284,7 @@ function collectSpecs(file, text, ts) {
 
 /**
  * 别名表 → [前缀, 包键]，包键形如 `biz/scada-kernel`。
- * 只保留指向 `studio/packages/<桶>/<包>/` 的条目：指向单文件的别名（`@zjarlin/online-openapi-ui`）
+ * 只保留指向 `studio/packages/<桶>/<包>/` 的条目：指向单文件的别名（`@zjarlin/online-openapi`）
  * 也映射到该文件所在的包，否则「用了平台包却没声明」这条会漏。
  */
 function aliasTable(appRoot, aliases) {

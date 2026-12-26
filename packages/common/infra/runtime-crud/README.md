@@ -1,4 +1,4 @@
-# @zjarlin/runtime-crud-ui
+# @zjarlin/runtime-crud
 
 把后端 `runtime_resource(code, definition)` 的 **Avue option 元数据**解释执行成 CRUD 页面：
 列、表单字段、字典、校验、行内编辑、子表、分页、排序、搜索全部由后端定义驱动，业务页面零代码。
@@ -8,7 +8,7 @@
 
 | 入口 | 内容 |
 | --- | --- |
-| `@zjarlin/runtime-crud-ui` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
+| `@zjarlin/runtime-crud` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
 | `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。只有 `frontend/views/resource/index.vue`（运行期资源渲染页，`/infra/resource`，组件名 `RuntimeResourcePage`；`hidden` 不进侧栏，也不提供资源选择器 —— 资源编码只来自菜单行的 `runtimeResource`，设备运维 / 数据资产等资源各自从自己的菜单进入）。 |
 | `./install` | `install.ts`：`installRuntimeCrud(app)`，注册 Avue 并注入字典用的 axios 适配器。 |
 | `./MetadataForm.vue` | 契约元数据驱动的**独立表单**：props `option` / `modelValue` / `mode`，以及三个逃生口 —— `columnPatch`（按列 `prop` 注入 `dicData` / `multiple` / `disabled` 等）、`hiddenColumns`（整列摘掉，不参与校验）、`#<prop>` 插槽（整列替换成树 / 富文本 / 图标选择器）。暴露 `validate()` / `clearValidate()`；内部用 `form-option.mjs` 把后端投影的 option 收成 Avue `tableOption`（关掉内置按钮，按创建/编辑态启用 `addDisabled` / `editDisabled`），不渲染表格、不碰数据提交。 |
@@ -25,7 +25,7 @@ Studio 宿主通过 `./cordis-plugin` 自动注册异步 CRUD 组件，第一次
 
 ```ts
 // ui/src/main.ts —— createApp 之后、mount 之前
-import { installRuntimeCrud } from '@zjarlin/runtime-crud-ui/install'
+import { installRuntimeCrud } from '@zjarlin/runtime-crud/install'
 installRuntimeCrud(app)
 ```
 

@@ -1,6 +1,6 @@
 -- 种入卡片源码图元：2 个 SYMBOL 资产（tenant 0），源码可在图元工坊里直接编辑。
 --
--- 来源：plugins/std-plugin-scada/packages/widgets/frontend/plugins/card-widgets/source/
+-- 来源：plugins/std-plugin-scada/packages/scada-widgets/frontend/plugins/card-widgets/source/
 -- 生成：bun run --cwd plugins/std-plugin-scada symbols:seed-card —— 不要手改本文件，也不要手改挂载它的运行态种子。
 --
 -- 约定：

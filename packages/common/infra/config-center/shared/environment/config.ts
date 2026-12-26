@@ -33,11 +33,11 @@ export type { EnvironmentKeysSchema, EnvironmentRegistry } from './registration.
  * 用声明合并把 schema 类型登记进 {@link EnvironmentRegistry}：
  *
  * ```ts
- * // packages/biz/memory/backend/environment.ts
- * export const MemoryEnvironmentSchema = z.object({ NOTE_VAULT_KEY: z.string().optional() })
- * registerEnvironment('@zjarlin/memory-ui', MemoryEnvironmentSchema)
+ * // packages/system/system-file/backend/environment.ts
+ * export const SystemFileEnvironmentSchema = z.object({ STORAGE_PATH: z.string().trim().min(1).optional() })
+ * registerEnvironment('@zjarlin/system-file', SystemFileEnvironmentSchema)
  * declare module '@zjarlin/config-center/shared/registration' {
- *     interface EnvironmentRegistry { readonly '@zjarlin/memory-ui': typeof MemoryEnvironmentSchema }
+ *     interface EnvironmentRegistry { readonly '@zjarlin/system-file': typeof SystemFileEnvironmentSchema }
  * }
  * ```
  *

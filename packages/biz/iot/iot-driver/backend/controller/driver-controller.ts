@@ -59,7 +59,7 @@
 import { ApiController, createRoutePlugin, receiveJsonBody, type AnyElysia , defineRuntimeRoutes } from '@zjarlin/platform-http/backend'
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { platformError, type HttpContext } from '@zjarlin/platform-http-contract/shared'
-import type { LegacyRouteDetail } from '@zjarlin/system-api/backend'
+import type { RouteDetailLike } from '@zjarlin/platform-http/backend'
 import type { PlcHealth } from '@zjarlin/plc4x-ts/shared'
 import { GRM_DB, type Db } from '@zjarlin/tgm-ext/backend'
 import { parseJsonWithNumberSources } from '@zjarlin/json-kit/shared'
@@ -105,7 +105,7 @@ type DriverOperation =
   | 'ENCODE_PREVIEW'
   | 'HEALTH_CHECK'
 
-const DRIVER_DETAILS: Readonly<Record<DriverOperation, LegacyRouteDetail>> = {
+const DRIVER_DETAILS: Readonly<Record<DriverOperation, RouteDetailLike>> = {
   LIST: { summary: '查询驱动列表', tags: [DRIVER_TAG] },
   CAPABILITIES: { summary: '查询协议编解码能力清单', tags: [DRIVER_TAG] },
   CAPABILITY_LIST: { summary: '查询驱动能力列表', tags: [DRIVER_TAG] },

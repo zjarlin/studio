@@ -14,7 +14,7 @@
 
 | # | 检查对象 | 规则 | 反例 |
 | --- | --- | --- | --- |
-| 1 | 包名 | `package.json` 的 `name`（`scope/name` 两段）**与它所在的目录名**都是 kebab，且 `@zjarlin/<x>` 的 `<x>` 等于目录名 | `@zjarlin/iotAlert-ui`、`packages/biz/IotAlertUi/`、`@zjarlin/scada-editor` 放在 `scada-2d/` |
+| 1 | 包名 | `package.json` 的 `name`（`scope/name` 两段）**与它所在的目录名**都是 kebab，且 `@zjarlin/<x>` 的 `<x>` 等于目录名 | `@zjarlin/iotAlert-ui`、`packages/biz/IotAlertUi/`、`@zjarlin/scada-2d` 放在 `scada-2d/` |
 | 2 | 组件目录 | `components/<dir>/` 与 `components/high-level/<dir>/` 都是 kebab（`dict-tag/`） | `components/DictTag/` |
 | 3 | `.vue` 文件名 | Pascal（`DictTag.vue`），`index.vue` 只留给文件式路由视图 | `dict-tag/dict-tag.vue` |
 | 4 | 声明一致 | `defineOptions({ name })` 等于文件名；单组件目录里 `kebab(文件名) === 目录名` | `dict-tag/DictTag.vue` 里写 `name: 'DictTagItem'` |

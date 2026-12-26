@@ -327,7 +327,7 @@ i18n 的端口键与词条在 `@zjarlin/i18n/shared`，绑定发生在那个包�
 不再是「每个端口一套 `configureHostXxx()` setter」。**唯一的注册表是 Inversify 容器**：
 
 ```ts
-import { HOST_DICT } from '@zjarlin/system-dict-ui/shared'
+import { HOST_DICT } from '@zjarlin/system-dict/shared'
 
 // 有 Cordis 的宿主（应用壳）：绑定随当前 Fiber 解绑，并按 token 名投影到 ctx.get()
 root.di.bindInstance(HOST_DICT, { getDictOptions, getDictMap, loadDictOptions })

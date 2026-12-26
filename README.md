@@ -9,7 +9,7 @@ Code Studio 是一套可复用的前端与 Node 侧能力包集合：由 Avue �
 > **2026-11-27：Kotlin 半边已整体移出本仓。** `lib/` 下的源码与迁移、
 > Amper 装配（`project.yaml` / `libs.versions.toml` / `build-config/` / `kotlin` 脚本）
 > 一并删除，本仓只剩 `packages/*` 与 `migrations/*`。其中两样 TS 侧真在用的东西先搬再删：
-> 组态求值运行时 → `plugins/std-plugin-scada/packages/evaluator/`（SCADA 业务包由插件自持），
+> 组态求值运行时 → `plugins/std-plugin-scada/packages/scada-evaluator/`（SCADA 业务包由插件自持），
 > 运行期迁移 → `migrations/{postgres,sqlite}/<原 lib 之后的相对路径>`。
 > 需要 Kotlin 契约时读 okm-lib 镜像（`http://192.168.31.250:8000/zjarlin/okm-lib.git`）。
 
@@ -70,8 +70,8 @@ git add studio && git commit -m "chore: bump studio"
 ```json
 {
   "dependencies": {
-    "@zjarlin/system-user-ui": "file:../studio/packages/system/system-user",
-    "@zjarlin/system-file-ui": "file:../studio/packages/system/system-file",
+    "@zjarlin/system-user": "file:../studio/packages/system/system-user",
+    "@zjarlin/system-file": "file:../studio/packages/system/system-file",
     "@zjarlin/iot-assembly-ui": "file:../studio/packages/biz/iot/iot-assembly"
   }
 }
@@ -115,7 +115,7 @@ echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.bashrc   # zsh 用户写 ~/.zshr
 解出来的 `<平台>/bun` 丢进 `~/.bun/bin/` 即可。
 
 CI（`.github/workflows/ci.yml`）用 `oven-sh/setup-bun@v2` 装同一个版本，只跑一条
-TS/Node 流水线（`bun run test:openapi-workbench && bun run typecheck`）。
+TS/Node 流水线（`bun run typecheck`）。
 `packages/*` 通过宿主的 Vite/tsconfig 路径以源码形式部署；没有 npm 发布流水线。
 
 几点硬约束（违反的症状都很隐蔽，详见宿主 [ui/AGENTS.md](../ui/AGENTS.md) 的「依赖安装」）：
@@ -148,5 +148,4 @@ TS/Node 流水线（`bun run test:openapi-workbench && bun run typecheck`）。
   （`source-generation`、`dto-analysis`、`web-ui`）。不要在这里重新引入编译器插件。
 - `packages/common/cli`：**已于 2026-11-14 移除**，与工作区脚手架 CLI
   （`init` / `add app` / `generate pipeline`）、其管理端外壳与桌面宿主模板，以及 npm 发布流程一并删除。
-- `packages/common/infra-backend/openapi-workbench`：与框架无关的 OpenAPI 检查与 TypeScript 生成工具。
 - `packages/common/infra-ui/permission-meta`：Vue 3 构建期 `v-meta` 收集器，产出树形权限元数据文件，并把稳定 id 注入运行时的 `v-permission-meta` 指令。

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { UiAlert, UiForm, UiFormItem, UiInput, UiCheckbox, UiButton } from '@zjarlin/ui-overlay'
 import { CaptchaService } from '@zjarlin/captcha/shared'
 import { appConfig } from '@zjarlin/config-center/host'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { createConsoleLogger } from '@zjarlin/platform-logger/console'
-import { safeRedirect } from '@zjarlin/system-auth/session'
+import { safeRedirect } from '@zjarlin/system-auth'
+import { login } from '@zjarlin/system-auth/account'
+import { UiAlert, UiButton, UiCheckbox, UiForm, UiFormItem, UiInput } from '@zjarlin/ui-overlay'
 import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { login } from '@zjarlin/system-auth/account'
 const ServerCaptcha = defineAsyncComponent(() => import('./ServerCaptcha.vue'))
 const captcha = useService(CaptchaService, { optional: true })
 

@@ -5,7 +5,7 @@
 ## 职责边界
 
 - 只提供 DI 桥接、装饰器别名、注解 provider 聚合和 Fiber 生命周期清理，不负责业务服务源码扫描、HTTP 路由或业务配置。
-- 服务键与端口类型由功能包的 `shared` 一起导出，例如 `@zjarlin/system-dict-ui/shared`；桥不再提供集中端口入口。
+- 服务键与端口类型由功能包的 `shared` 一起导出，例如 `@zjarlin/system-dict/shared`；桥不再提供集中端口入口。
 - `frontend/vue` 提供通用 Vue resolver 桥接；`frontend/vue-app` 提供 `VueAppRuntime`、`vueAppPlugin`、`createVuePlugin`、`createVueEffectPlugin` 与 `vueMountPlugin`，统一托管 Vue 应用生命周期。业务服务仍由 `@Component` / `@Single` 装饰器注册，不为业务 token 增加 Vue `app.provide()`。
 - token 优先使用抽象类或 `createToken<T>(description)` 创建的类型化 `symbol`；公共 `get`、`getAll`、`bindClass`、`bindInstance` API 不接受弱类型字符串。
 - Inversify 不扫描磁盘。带 `@Component`、`@Single`、`@Provides` 的模块必须在装载 DI 插件之前显式 import。

@@ -1,5 +1,5 @@
 /**
- * `@zjarlin/system-agent-ui` 包根入口。
+ * `@zjarlin/system-agent` 包根入口。
  *
  * 本包是仓库里**平台 AI 能力**的唯一归属（合并自 `common/components/page-agent`）：
  * - `./components/page-agent`：通用页面助手（跟页面走、宿主注册白名单工具、两种 OpenAI 协议）；

@@ -76,7 +76,7 @@ test('抓得住：通用后缀目录里两件不相干的事被报出来（hooks
 
 test('不误报：按领域命名的目录里两个文件互不引用不算问题', () => {
   const root = fixture()
-  pkg(root, 'studio/packages/system/system-dict', '@zjarlin/system-dict-ui')
+  pkg(root, 'studio/packages/system/system-dict', '@zjarlin/system-dict')
   // `shared/` 是 AGENTS.md 规定的分层，不是后缀垃圾桶。
   write(root, 'studio/packages/system/system-dict/shared/index.ts', 'export const a = 1\n')
   write(root, 'studio/packages/system/system-dict/shared/api.ts', 'export const b = 1\n')
@@ -107,7 +107,7 @@ test('抓得住：通用后缀目录里的文件，协作对象全在别的目�
 
 test('不误报：按领域命名的目录里，单向引用的分层结构不报', () => {
   const root = fixture()
-  pkg(root, 'studio/packages/biz/iot/iot-device', '@zjarlin/iot-device-ui')
+  pkg(root, 'studio/packages/biz/iot/iot-device', '@zjarlin/iot-device')
   write(root, 'studio/packages/biz/iot/iot-device/shared/index.ts', 'export const a = 1\n')
   write(root, 'studio/packages/biz/iot/iot-device/shared/http-service.ts', 'export const b = 1\n')
   // `backend/` 引用 `shared/` 是 AGENTS.md 规定的方向，不是错位。

@@ -130,6 +130,7 @@ export class PlcConnectionImpl implements PlcConnection {
   private session: PlcSession | undefined
   private pending: Promise<void> | undefined
   private currentState: PlcConnectionState = "idle"
+  private readonly subscriptionStops = new Set<() => void>()
 
   constructor(private readonly config: PlcConnectionConfig) {
     this.id = config.id
@@ -222,12 +223,59 @@ export class PlcConnectionImpl implements PlcConnection {
 
   async close(): Promise<void> {
     this.currentState = "closed"
+    for (const stop of this.subscriptionStops) stop()
     this.disposeLoss()
     try {
       this.session?.close()
     } finally {
       this.session = undefined
       this.transport.close()
+    }
+  }
+
+  /**
+   * 按点位读一轮再等一秒。`close()` 结束等待并停掉后续读取。
+   * 没有点位时直接结束，不发请求。
+   */
+  async *subscribe(targets: readonly string[]): AsyncGenerator<PlcSample> {
+    if (targets.length === 0 || this.currentState === "closed") return
+    let stopped = false
+    let wake: (() => void) | undefined
+    const stop = (): void => {
+      stopped = true
+      const current = wake
+      wake = undefined
+      current?.()
+    }
+    this.subscriptionStops.add(stop)
+    try {
+      while (!stopped) {
+        const samples: PlcSample[] = []
+        for (const target of targets) {
+          try {
+            samples.push(await this.read(target))
+          } catch (error) {
+            if (stopped) return
+            throw error
+          }
+          if (stopped) return
+        }
+        if (stopped) return
+        for (const sample of samples) yield sample
+        if (stopped) return
+        const gate = Promise.withResolvers<void>()
+        const timer = setTimeout(() => {
+          wake = undefined
+          gate.resolve()
+        }, 1_000)
+        wake = () => {
+          clearTimeout(timer)
+          gate.resolve()
+        }
+        await gate.promise
+      }
+    } finally {
+      this.subscriptionStops.delete(stop)
     }
   }
 
@@ -317,7 +365,7 @@ export class PlcConnectionImpl implements PlcConnection {
     if (targets.length === 0) return []
     const plans = targets.map((target) => this.planRead(target))
     const requests = plans.flatMap((plan) => plan.requests)
-    let chunks: readonly Uint8Array[]
+    let chunks: readonly (Uint8Array | PlcError)[]
     try {
       chunks = await this.transact(async (session) => {
         if (session.readMany !== undefined) return await session.readMany(requests)
@@ -340,8 +388,18 @@ export class PlcConnectionImpl implements PlcConnection {
       const count = plan.requests.length
       const parts = chunks.slice(cursor, cursor + count)
       cursor += count
+      const bytes: Uint8Array[] = []
+      let failure: PlcError | undefined
+      for (const part of parts) {
+        if (part instanceof PlcError) failure = part
+        else bytes.push(part)
+      }
+      if (failure !== undefined) {
+        samples.push(this.badResult(plan.resolved, failure))
+        continue
+      }
       try {
-        samples.push(this.goodSample(plan.resolved, this.decode(plan.resolved, concat(parts))))
+        samples.push(this.goodSample(plan.resolved, this.decode(plan.resolved, concat(bytes))))
       } catch (error) {
         samples.push(this.badResult(plan.resolved, error))
       }

@@ -76,7 +76,8 @@ export function normalizeFile(file: string | undefined): string | null {
  * `src/App.vue`、`../studio/packages/biz/iot/iot-device/frontend/x.vue`；跨目录时可能已经是绝对路径。
  * 编辑器深链要的是**仓库内相对路径**，两边基准不同，必须显式换算。
  *
- * `viteBase` 是 dev server 启动目录在仓库内的相对路径（本仓恒为 `ui`）。
+ * `viteBase` 是 dev server 启动目录在仓库内的相对路径。
+ * 空串表示 `file` 已经是仓库相对路径，不再加前缀。
  * 这里只做路径归一（折叠 `.` / `..`），不猜目录，也不读文件系统。
  */
 export function repoRelativeFromInspector(

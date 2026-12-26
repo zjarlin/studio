@@ -131,7 +131,7 @@ test('布局契约包不反向依赖本包：壳实现已收口到 std-studio �
   )
   const layoutPkg = JSON.parse(read('../../common/infra-ui/layout/package.json'))
   const peers = { ...layoutPkg.dependencies, ...layoutPkg.peerDependencies }
-  assert.equal(peers['@zjarlin/system-agent-ui'], undefined, 'layout 不该把 system-agent 声明成依赖')
+  assert.equal(peers['@zjarlin/system-agent'], undefined, 'layout 不该把 system-agent 声明成依赖')
   assert.equal(peers['@zjarlin/page-agent'], undefined, 'layout 不该再依赖已退役的 page-agent')
 })
 

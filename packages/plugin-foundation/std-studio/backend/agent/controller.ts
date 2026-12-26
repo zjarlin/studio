@@ -2,7 +2,7 @@ import {
   piChatSseResponse,
   parsePiChatRequest,
   type PiAgentChatEngine,
-} from '@zjarlin/system-agent-ui/backend/pi-agent-core'
+} from '@zjarlin/system-agent/backend/pi-agent-core'
 import type { PagePromptStore } from './page-prompts.ts'
 import { PiConfigError, type PiConfigPatch, type PiConfigStore, type PiConfigView } from './pi-config.ts'
 

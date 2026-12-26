@@ -1,11 +1,8 @@
 // 别名来源与各应用的 `vite.config.ts` / `tsconfig.json` 一致；换宿主只需换这张表。
-// 顺序有意义：字符串前缀相同的别名必须长的在前（`@iot-alert/` 先于 `@iot-device/`）。
+// 顺序有意义：字符串前缀相同的别名必须长的在前。
 export const DEFAULT_ALIASES = [
   // 功能包源码别名（一个功能一个包）
-  ['@iot-alert/', 'studio/packages/biz/iot/iot-alert/frontend/'],
   ['@iot-driver/', 'studio/packages/biz/iot/iot-driver/frontend/'],
-  ['@iot-data/', 'studio/packages/biz/iot/iot-data/frontend/'],
-  ['@iot-device/', 'studio/packages/biz/iot/iot-device/frontend/'],
   // 平台源码浅别名：组态各包按它引用画布内核。
   // 页面助手（`@page-agent`）已并入 `system-agent`，组态包改按包名入口引用，浅别名退役。
   ['@canvas-kernel/', 'studio/packages/common/components/canvas-kernel/frontend/'],
@@ -38,8 +35,6 @@ export const DEFAULT_ALIASES = [
   ['@zjarlin/ui-form-kit/', 'studio/packages/common/infra-ui/ui-form-kit/frontend/'],
   ['@zjarlin/ui-editor/editor', 'studio/packages/common/components/ui-editor/frontend/editor/index.ts'],
   ['@zjarlin/ui-editor/', 'studio/packages/common/components/ui-editor/frontend/'],
-  ['@zjarlin/ui-map-picker/map', 'studio/packages/common/components/ui-map-picker/frontend/map/Map.vue'],
-  ['@zjarlin/ui-map-picker/map/', 'studio/packages/common/components/ui-map-picker/frontend/map/'],
   ['@zjarlin/ui-uploader/upload-file', 'studio/packages/common/components/ui-uploader/frontend/upload-file/index.ts'],
   ['@zjarlin/ui-uploader/useUpload', 'studio/packages/common/components/ui-uploader/frontend/upload-file/src/useUpload.ts'],
   ['@zjarlin/ui-uploader/cropper', 'studio/packages/common/components/ui-uploader/frontend/cropper/index.ts'],
@@ -101,8 +96,8 @@ export const DEFAULT_ALIASES = [
   // 会被拼成 `frontend/types` 再由后缀试解析，多一层隐式约定。
   ['@zjarlin/ui-foundation/types', 'studio/packages/common/components/ui-foundation/frontend/types/index.ts'],
   ['@zjarlin/ui-foundation/', 'studio/packages/common/components/ui-foundation/frontend/'],
-  ['@zjarlin/online-openapi-ui/', 'studio/packages/common/components/online-openapi/frontend/'],
-  ['@zjarlin/online-openapi-ui', 'studio/packages/common/components/online-openapi/frontend/index.ts'],
+  ['@zjarlin/online-openapi/', 'studio/packages/common/components/online-openapi/frontend/'],
+  ['@zjarlin/online-openapi', 'studio/packages/common/components/online-openapi/frontend/index.ts'],
   // 运行期插件装载的机制层（解析锚点 + 双 Fiber 条目 + 配置 diff）：默认入口是同构那一半，
   // 浏览器与后端都能按包名引用，所以这里只需要一条别名 + 一条 provider。
   ['@zjarlin/plugin-loader/', 'studio/packages/common/infra/plugin-loader/'],
@@ -148,8 +143,6 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/ui-uploader', '@zjarlin/ui-uploader'],
   ['@zjarlin/ui-editor/', '@zjarlin/ui-editor'],
   ['@zjarlin/ui-editor', '@zjarlin/ui-editor'],
-  ['@zjarlin/ui-map-picker/', '@zjarlin/ui-map-picker'],
-  ['@zjarlin/ui-map-picker', '@zjarlin/ui-map-picker'],
   ['@zjarlin/ui-compose/', '@zjarlin/ui-compose'],
   ['@zjarlin/ui-compose', '@zjarlin/ui-compose'],
   ['@zjarlin/ui-ports/', '@zjarlin/ui-ports'],
@@ -161,11 +154,8 @@ export const PACKAGE_PROVIDERS = [
   ['@zjarlin/layout', '@zjarlin/layout'],
   ['@zjarlin/ui-foundation/', '@zjarlin/ui-foundation'],
   ['@zjarlin/ui-foundation', '@zjarlin/ui-foundation'],
-  ['@zjarlin/online-openapi-ui/', '@zjarlin/online-openapi-ui'],
-  ['@zjarlin/online-openapi-ui', '@zjarlin/online-openapi-ui'],
-  ['@iot-alert/', '@zjarlin/iot-alert-ui'],
-  ['@iot-driver/', '@zjarlin/iot-driver-ui'],
-  ['@iot-data/', '@zjarlin/iot-data-ui'],
-  ['@iot-device/', '@zjarlin/iot-device-ui'],
+  ['@zjarlin/online-openapi/', '@zjarlin/online-openapi'],
+  ['@zjarlin/online-openapi', '@zjarlin/online-openapi'],
+  ['@iot-driver/', '@zjarlin/iot-driver'],
   ['@canvas-kernel/', '@zjarlin/canvas-kernel'],
 ]

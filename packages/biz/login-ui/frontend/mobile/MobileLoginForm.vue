@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { UiAlert, UiForm, UiFormItem, UiInput, UiCheckbox, UiButton } from '@zjarlin/ui-overlay'
+import { UiAlert, UiButton, UiCheckbox, UiForm, UiFormItem, UiInput } from '@zjarlin/ui-overlay'
 // 移动端账号登录表单：与桌面版 `../LoginForm.vue` 共用同一登录协议——
 // `../account.ts` 的 login、本地滑块 CaptchaService、服务端挑战 ServerCaptcha、
 // `@zjarlin/system-auth/session` 的 safeRedirect，只换交互形态（触屏优先控件、
 // 16px 输入防 iOS 聚焦缩放、安全区留白）。两份表单的登录行为必须保持一致：
 // 改挑战流程 / 记住账号逻辑时两边同步改。
-import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { CaptchaService } from '@zjarlin/captcha/shared'
 import { appConfig } from '@zjarlin/config-center/host'
 import { mobileHomePathOf } from '@zjarlin/navigation/router'
-import { CaptchaService } from '@zjarlin/captcha/shared'
+import { defineAsyncComponent, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 // 与桌面版 `../LoginForm.vue` 同一套取法：词条门面来自 `@zjarlin/i18n`，服务用
 // `useService`（可选）—— `injectService` 与 `@ui-kit/locales` 都是已经退役的旧出口，
 // 桌面板早就改过，移动版是照旧代码复制过来的。
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { t } from '@zjarlin/i18n/messages'
 import { createConsoleLogger } from '@zjarlin/platform-logger/console'
-import { safeRedirect } from '@zjarlin/system-auth/session'
+import { safeRedirect } from '@zjarlin/system-auth'
 import { login } from '@zjarlin/system-auth/account'
 const ServerCaptcha = defineAsyncComponent(() => import('../account/ServerCaptcha.vue'))
 const captcha = useService(CaptchaService, { optional: true })

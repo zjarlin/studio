@@ -3,7 +3,7 @@
  *
  * ## 为什么必须是端口，而不是在 HTTP 侧 `getServiceOptional(Symbol.for('plc'))`
  *
- * 实测（`@zjarlin/device-client-ts/backend/client-runtime.ts`）：`Plc4x` 实例是在
+ * 实测（`@zjarlin/plc4x-ts/device`）：`Plc4x` 实例是在
  * `ClientRuntime.open()` 自己新建的 `Context` 里起的 ——
  *
  * ```ts

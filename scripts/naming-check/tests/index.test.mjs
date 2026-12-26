@@ -54,7 +54,7 @@ test('包名用大驼峰 → 点名（`name` 与目录名各报一次）', () =>
 
 test('`name` 合规但包目录名大驼峰 → 单独点名', () => {
   const root = fixture()
-  write(root, 'studio/packages/biz/IotAlertUi/package.json', JSON.stringify({ name: '@zjarlin/iot-alert-ui' }))
+  write(root, 'studio/packages/biz/IotAlertUi/package.json', JSON.stringify({ name: '@zjarlin/iot-alert' }))
   const { problems } = checkNaming(root)
   cleanup()
   assert.equal(problems.length, 1)
@@ -68,6 +68,14 @@ test('包名与目录名都合规但不相等 → 点名', () => {
   cleanup()
   assert.equal(problems.length, 1)
   assert.match(problems[0], /包名 `@zjarlin\/scada-editor` 与所在目录 `scada-2d` 不一致/)
+})
+
+test('已登记例外 `@zjarlin/plugin-sdk` 住在 `std-plugin-sdk/` 不报错', () => {
+  const root = fixture()
+  write(root, 'studio/packages/plugin-foundation/std-plugin-sdk/package.json', JSON.stringify({ name: '@zjarlin/plugin-sdk' }))
+  const { problems } = checkNaming(root)
+  cleanup()
+  assert.deepEqual(problems, [])
 })
 
 test('包分组目录里的子包不被当成组件目录（`packages/common/components/canvas-kernel`）', () => {

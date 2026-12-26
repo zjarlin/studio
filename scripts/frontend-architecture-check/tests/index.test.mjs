@@ -199,7 +199,7 @@ test('功能包拥有宿主 token，容器只拥有解析器 token', () => {
       "export const HOST_FUTURE = Symbol()",
       "export interface HostFuturePort {}",
       "export * from '../ui-kit/shared/router.ts'",
-      "export * from '@zjarlin/system-dict-ui/shared'",
+      "export * from '@zjarlin/system-dict/shared'",
       "export { HOST_AUTH } from './backend/ports.ts'",
       "export * from '@zjarlin/system-auth/shared'"
     ]) {

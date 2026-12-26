@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { Context, Service } from "@deepseek-ai/cordis"
+import type { Context as CordisContextFile } from "../../../../../node_modules/@deepseek-ai/cordis/lib/types/context.ts"
 import { z } from "zod"
 
 import { PlcError, toPlcError } from "../shared/errors.ts"
@@ -20,7 +21,8 @@ import {
   type ParsedPlcUri,
 } from "../shared/uri.ts"
 import { PlcConnectionImpl } from "./connection.ts"
-import type { PlcConnection, PlcDriver, PlcDriverDescriptor } from "./contract.ts"
+import type { PlcClient, PlcConnection, PlcDriver, PlcDriverDescriptor } from "./contract.ts"
+import { openRegisteredPlcClient } from "./push-client.ts"
 import type { PlcLogFields, PlcLogLevel, PlcLogger } from "./log.ts"
 import { DriverRegistry, describeDriver } from "./registry.ts"
 import { createTransport } from "./transport.ts"
@@ -28,6 +30,30 @@ import { parseSshTunnelOptions } from "./ssh-tunnel.ts"
 import { listSerialPorts } from "./serial-ports.ts"
 import type { SerialPortInfo } from "../shared/serial.ts"
 import { BUILTIN_DRIVERS } from "./drivers/index.ts"
+
+/** 第一次 `connect` 到对应 scheme 时再加载协议。寄存器连接不拉起 node-opcua。 */
+const protocolLoaders = [
+  {
+    match: (uri: string) => /^opc\.tcp:\/\//i.test(uri) || /^opcua:tcp:\/\//i.test(uri),
+    load: () => import("./opcua/plc-client.ts"),
+  },
+  {
+    match: (uri: string) => /^mqtt:(tcp|ssl):\/\//i.test(uri) || /^mqtts?:\/\//i.test(uri),
+    load: () => import("./mqtt/plc-client.ts"),
+  },
+  {
+    match: (uri: string) => /^(?:iec-?60870-5-104|iec-?104|iec_60870_5_104)(?::tcp)?:\/\//i.test(uri),
+    load: () => import("./iec104/plc-client.ts"),
+  },
+]
+
+async function loadProtocolClient(uri: string): Promise<void> {
+  for (const protocol of protocolLoaders) {
+    if (!protocol.match(uri)) continue
+    await protocol.load()
+    return
+  }
+}
 
 export const Config = z.object({
   /** 只注册这些协议名；空数组 = 全部内置。 */
@@ -53,6 +79,11 @@ export type Plc4xConfig = z.output<typeof Config>
  * )
  * const sample = await line.read("line1.speed")
  * // sample.quality === "bad" 时看 sample.error.code，不要判 value 是否为空
+ * for await (const next of line.subscribe(["line1.speed"])) {
+ *   console.log(next.value, next.quality)
+ *   break
+ * }
+ * await line.close()
  * ```
  *
  * 扁平的 `connect({ driver, host, port, … })` 仍然接受，用于迁移期与一次性脚本；
@@ -65,6 +96,8 @@ export class Plc4x extends Service {
   readonly config: Plc4xConfig
   private readonly drivers = new DriverRegistry()
   private readonly connections = new Map<string, PlcConnection>()
+  /** `connect` 交出去的客户端。和 `create` 的连接池分开，避免关掉一条又把池里的复用出来。 */
+  private readonly opened = new Set<PlcClient>()
 
   constructor(ctx: Context, config: Plc4xConfig) {
     super(ctx, "plc")
@@ -77,8 +110,15 @@ export class Plc4x extends Service {
     for (const driver of builtins) this.drivers.register(driver)
 
     ctx.effect(() => () => {
-      for (const connection of this.connections.values()) void connection.close()
+      const clients = [...this.connections.values(), ...this.opened]
       this.connections.clear()
+      this.opened.clear()
+      for (const client of clients) {
+        client.close().catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error)
+          this.onLog("warn", `关闭连接失败：${message}`)
+        })
+      }
     })
   }
 
@@ -236,6 +276,32 @@ export class Plc4x extends Service {
     if (existing !== undefined) return existing
     const connection = this.build(resolved)
     this.connections.set(resolved.id, connection)
+    return connection
+  }
+
+  /**
+   * 建一条调用方自己持有的客户端并连上。
+   * 已登记的 MQTT / OPC UA / IEC 104 走它们的会话。其余走寄存器驱动。
+   * 失败时关掉刚打开的连接，不放进池里。
+   */
+  async connect(source: string | PlcConnectOptionsInput, tags?: readonly PlcTag[]): Promise<PlcClient> {
+    if (typeof source === "string") {
+      await loadProtocolClient(source)
+      const registered = openRegisteredPlcClient(source)
+      if (registered !== undefined) {
+        const client = await registered
+        this.opened.add(client)
+        return client
+      }
+    }
+    const connection = this.build(this.resolve(source, tags))
+    try {
+      await connection.connect()
+    } catch (error) {
+      await connection.close()
+      throw error
+    }
+    this.opened.add(connection)
     return connection
   }
 
@@ -505,11 +571,15 @@ function defaultConnectionId(options: PlcConnectOptions): string {
   return `${options.driver}://${options.host ?? "127.0.0.1"}:${options.port ?? 0}`
 }
 
-declare module "@deepseek-ai/cordis/lib/types/context" {
+// Cordis 的 `exports` 没有这条子路径。`bundler` 解析不到包名，模块增强就挂不上。
+// 相对路径指到声明文件后，`ctx.plc` 才会并进从包入口拿到的 `Context`。
+declare module "../../../../../node_modules/@deepseek-ai/cordis/lib/types/context.ts" {
   interface Context {
     plc: Plc4x
   }
 }
+
+type PlcOnContext = Context["plc"] & CordisContextFile["plc"]
 
 export const name = "zjarlin/plc4x"
 export const provide = "plc"
@@ -522,6 +592,7 @@ export default { name, provide, Config, apply }
 
 export type {
   PlcCapabilities,
+  PlcClient,
   PlcConnection,
   PlcConnectionState,
   PlcDriver,
@@ -530,6 +601,8 @@ export type {
   PlcTarget,
   PlcWriteEntry,
 } from "./contract.ts"
+export { pushPlcClient, pushReading, registerPlcClient } from "./push-client.ts"
+export type { PushReading } from "./push-client.ts"
 export { PlcConnectionImpl } from "./connection.ts"
 export { DriverRegistry, describeDriver, describeDriverRegistry } from "./registry.ts"
 export {

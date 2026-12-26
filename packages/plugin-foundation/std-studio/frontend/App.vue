@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
 import { useRoute } from 'vue-router'
-import { providePageAgent, type PageAgentService } from '@zjarlin/system-agent-ui/components/page-agent'
+import { providePageAgent, type PageAgentService } from '@zjarlin/system-agent/components/page-agent'
 import { service } from './kernel/registry'
 import type { Session } from './plugins/auth'
 const { ready, component: Login } = service<Session>('std:auth')

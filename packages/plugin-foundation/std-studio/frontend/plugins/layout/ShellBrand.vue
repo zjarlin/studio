@@ -14,7 +14,7 @@ const title = computed(() => appTitle(settings))
 <template>
   <RouterLink
     to="/"
-    class="app-brand flex h-10 shrink-0 items-center gap-2 px-2 font-bold text-[var(--el-text-color-primary)]"
+    class="app-brand flex h-10 shrink-0 items-center gap-2 px-2 font-bold text-strong"
     :class="{ 'justify-center px-0': collapsed }"
     :title="title"
     :aria-label="title"

@@ -10,7 +10,7 @@
  */
 import { inject, Single } from '@zjarlin/cordis-ext/backend'
 import { GRM_DB, placeholderOf, type Db } from '@zjarlin/tgm-ext/backend'
-import { legacyIdGenerator } from '@zjarlin/system-api/backend'
+import { legacyIdGenerator } from '@zjarlin/tgm-ext/backend'
 import { platformError } from '@zjarlin/platform-http-contract/shared'
 import type { AgentStructuredOutput } from '../../shared/agent.ts'
 

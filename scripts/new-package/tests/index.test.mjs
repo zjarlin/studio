@@ -188,7 +188,7 @@ test('渲染参数缺失即抛错，而不是留下半个包', () => {
 })
 
 test('kebabOfName / pascalOf / plan 的判据', () => {
-  assert.equal(kebabOfName('@zjarlin/system-post-ui'), 'system-post')
+  assert.equal(kebabOfName('@zjarlin/system-post'), 'system-post')
   assert.equal(kebabOfName('@zjarlin/demo'), 'demo')
   assert.equal(pascalOf('system-post'), 'SystemPost')
   assert.equal(pascalOf('demo'), 'Demo')

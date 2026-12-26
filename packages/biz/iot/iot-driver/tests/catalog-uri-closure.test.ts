@@ -29,7 +29,7 @@ import type { DriverDescriptor } from '../shared/index.ts'
  *
  * ## 为什么三份驱动要跳过
  *
- * `mqtt` / `opcua` 由 `@zjarlin/mqtt-ts` / `@zjarlin/opcua-ts` 接入，不在 `plc4x-ts`
+ * `opcua` 由 `@zjarlin/plc4x-ts/opcua` 接入。`mqtt` / `opcua` 都不在 `plc4x-ts`
  * 的驱动表里；`custom-tcp` / `custom-udp` / `modbus-strict` / `mtsics` 等「Kotlin
  * 遗留、TS 未实现」的目录项也同理（它们的 `options` 恒为空，本用例的过滤条件天然跳过）。
  * 判据是「有 `plc4x-ts` 声明的驱动才比」，不是「凡是目录里的都比」—— 后者会把

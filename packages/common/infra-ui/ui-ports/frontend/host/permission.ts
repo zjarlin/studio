@@ -15,7 +15,7 @@
  * system」`studio/packages/README.md`）。
  *
  * 那条环已经把「字典」那一支拆出去了（`shared/dict.ts` 与 `frontend/utils/dict.ts`
- * 现归 `@zjarlin/system-dict-ui`），剩下的权限这一支仍停在这里 —— 因为
+ * 现归 `@zjarlin/system-dict`），剩下的权限这一支仍停在这里 —— 因为
  * `Auth` 现在在 `@zjarlin/ui-compose`，端口与展示层都只向下依赖 `ui-ports`。
  *
  * 绑定实现仍在 `@zjarlin/system-permission` 的 `cordis-plugin`（它向下 import 本模块，

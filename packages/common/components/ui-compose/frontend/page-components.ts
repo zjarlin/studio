@@ -15,7 +15,7 @@ import Tooltip from '@zjarlin/ui-overlay/tooltip'
 /**
  * 把基础组件注册到 Vue 模板。
  *
- * 字典标签 `DictTag` 不在这一批里：它属于字典领域，跟着 `@zjarlin/system-dict-ui`
+ * 字典标签 `DictTag` 不在这一批里：它属于字典领域，跟着 `@zjarlin/system-dict`
  * 走（`installDictPageComponents`），装不装字典包由「要不要字典」决定，
  * 不与通用 UI 组件捆绑。
  *

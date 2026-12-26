@@ -54,17 +54,9 @@ const getBindValue = computed(() => {
 </script>
 
 <template>
-  <UiButton class="x-button" link v-bind="getBindValue" @click="onClick">
+  <UiButton class="x-button [&.is-text]:px-[4px] [&.is-text]:py-[8px] [&.is-text]:ml-0 [&.is-link]:px-[4px] [&.is-link]:py-[8px] [&.is-link]:ml-0" link v-bind="getBindValue" @click="onClick">
     <Icon v-if="preIcon" :icon="preIcon" class="x-button__icon mr-[1px]" />
     {{ title ? title : '' }}
     <Icon v-if="postIcon" :icon="postIcon" class="x-button__icon mr-[1px]" />
   </UiButton>
 </template>
-
-<style scoped>
-.x-button.is-text,
-.x-button.is-link {
-  padding: 8px 4px;
-  margin-left: 0;
-}
-</style>

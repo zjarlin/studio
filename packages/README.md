@@ -33,9 +33,8 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 | `@zjarlin/plugin-market` | `common/plugin-market` | Cordis 前端微内核与 VS Code 风格内置插件市场 | `.`、`./pages`、`./frontend/*` | — | ✅ |
 | `@zjarlin/element-picker` | `common/element-picker` | 元素拾取 → 源码定位（编译期写 `data-source-loc`，运行期 Chrome 式拾取器） | `./vite`、`./location`、`./browser`、`./editor-bridge` | — | — |
 | `@zjarlin/devtools` | `common/devtools` | 生产构建可用的 Vue DevTools：页内 iframe 面板 + 元素拾取浮条（入口默认隐藏，按浏览器偏好记住） | `./vite`（拷贝官方客户端）、`./runtime`（注册钩子）、`./DevToolsSection.vue` | — | — |
-| `@zjarlin/online-openapi-ui` | `common/online-openapi` | 接口资产库（方法/URL/头/体）+ OpenAPI/curl 导入 + 在线试读 + 按接口取值 | `.`、`./components/*`、`./openapi.mjs`、`./curl.mjs`、`./api-value.mjs` | ✅ | — |
-| `@zjarlin/openapi-workbench` | `common/openapi-workbench` | 无框架纯 TS：OpenAPI 3.1 投影、请求构造、响应解析、TS 代码生成 | `.`（`frontend/index.ts`） | — | — |
-| `@zjarlin/runtime-crud-ui` | `common/runtime-crud` | 把后端 `runtime_resource` 的 Avue option 元数据解释执行为 CRUD 页面 | `.`（`RuntimeCrud`）、`./pages`、`./install` | ✅ | ✅ |
+| `@zjarlin/online-openapi` | `common/online-openapi` | 接口资产库（方法/URL/头/体）+ OpenAPI/curl 导入 + 在线试读 + 按接口取值 | `.`、`./components/*`、`./openapi.mjs`、`./curl.mjs`、`./api-value.mjs` | ✅ | — |
+| `@zjarlin/runtime-crud` | `common/runtime-crud` | 把后端 `runtime_resource` 的 Avue option 元数据解释执行为 CRUD 页面 | `.`（`RuntimeCrud`）、`./pages`、`./install` | ✅ | ✅ |
 | `@zjarlin/http` | `common/infra-ui/http` | 请求层的三件事合在一个包：端口契约（`HOST_REQUEST_CLIENT` / `HOST_NETWORK_FETCH`）、axios 策略实现（`./client`）、请求配置面板（`./AxiosConfigPanel.vue`） | `.`、`./contract`、`./client`、`./service`、`./config`、`./error-code`、`./model`、`./messages`、`./AxiosConfigPanel.vue` | — | — |
 | `@zjarlin/cordis-ext` | `common/cordis-ext` | Cordis 生命周期与 InversifyJS 类型化 DI 桥接：构造函数注入、`get` / `getAll`、Fiber 级自动解绑，以及 Vue 通用 resolver | `.` / `./backend` / `./frontend` / `./frontend/vue` / `./frontend/vue-app` | — | — |
 | `@zjarlin/plc4x-ts` | `common/plc4x-ts` | PLC 统一抽象（Node 半边）：连接、点表、结构化地址、质量与时间戳，23 个驱动；Cordis 插件，无前端半边 | `.` / `./backend`、`./shared`、`./drivers`、`./debug` | — | — |
@@ -53,28 +52,23 @@ Studio 的前端复用统一放在 `packages/{biz,system,common}/<name>`，每�
 
 | 包 | 目录 | 职责 / 页面 | 接口来源 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/system-user-ui` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | 本包 `shared`（用户/部门/角色/菜单/授权） | ✅ | ✅ |
-| `@zjarlin/system-dict-ui` | `system/system-dict` | 字典领域**能力包**（页面已迁到 `runtime-crud` 的 Avue 资源）：读模型与 `DICT_TYPE`（`@zjarlin/system-dict-ui/dict`）、端口契约与解析（`/shared`、`/dict-data`）、标签组件（`/DictTag.vue`）与取数插件 | `@zjarlin/system-dict-ui/shared`、`/dict`、`/DictTag.vue` | — | — |
-| `@zjarlin/system-post-ui` | `system/system-post` | 岗位管理；**同时承载 `/system/post` 十六个路径 / 十七个「方法 × 路径」**（一读一写两个服务，零手写 SQL，Excel 三条是 404 占位） | `@zjarlin/system-post-ui/shared`（浏览器侧）+ `@zjarlin/system-post-ui/backend`（宿主装配） | — | ✅ |
+| `@zjarlin/system-user` | `system/system-user` | 用户、部门、角色、菜单、个人资料 | 本包 `shared`（用户/部门/角色/菜单/授权） | ✅ | ✅ |
+| `@zjarlin/system-dict` | `system/system-dict` | 字典领域**能力包**（页面已迁到 `runtime-crud` 的 Avue 资源）：读模型与 `DICT_TYPE`（`@zjarlin/system-dict/dict`）、端口契约与解析（`/shared`、`/dict-data`）、标签组件（`/DictTag.vue`）与取数插件 | `@zjarlin/system-dict/shared`、`/dict`、`/DictTag.vue` | — | — |
+| `@zjarlin/system-post` | `system/system-post` | 岗位管理；**同时承载 `/system/post` 十六个路径 / 十七个「方法 × 路径」**（一读一写两个服务，零手写 SQL，Excel 三条是 404 占位） | `@zjarlin/system-post/shared`（浏览器侧）+ `@zjarlin/system-post/backend`（宿主装配） | — | ✅ |
 | `@zjarlin/system-auth` | `system/system-auth` | 浏览器会话、认证编排、账号状态、个人资料、请求策略与 Cordis 认证插件 | `.`、`./session`、`./account`、`./request/transport`、`./permission`、`./di` | ✅ | — |
-| `@zjarlin/system-message-ui` | `system/system-message` | 通知公告、站内信模板/列表/我的消息 | 本包 `shared`（公告/站内信模板与消息） | — | ✅ |
-| `@zjarlin/system-sms-ui` | `system/system-sms` | 短信渠道、模板、发送日志 | 本包 `shared`（短信渠道/模板/日志） | — | ✅ |
-| `@zjarlin/system-file-ui` | `system/system-file` | 文件记录、存储配置 | 本包 `./shared`、`./di`；为通用上传控件提供 `UploadFileApi` | ✅ | ✅ |
-| `@zjarlin/system-agent-ui` | `system/system-agent` | **平台 AI 能力的唯一归属**：`components/page-agent` 通用页面助手（两种 OpenAI 协议 + 白名单工具，顶栏入口由本包 `./layout-plugin` 贡献）× `components/ai-agent-chat` 系统域业务聊天面板 | 自身协议实现 | ✅ | — |
+| `@zjarlin/system-sms` | `system/system-sms` | 短信渠道、模板、发送日志 | 本包 `shared`（短信渠道/模板/日志） | — | ✅ |
+| `@zjarlin/system-file` | `system/system-file` | 文件记录、存储配置 | 本包 `./shared`、`./di`；为通用上传控件提供 `UploadFileApi` | ✅ | ✅ |
+| `@zjarlin/system-agent` | `system/system-agent` | **平台 AI 能力的唯一归属**：`components/page-agent` 通用页面助手（两种 OpenAI 协议 + 白名单工具，顶栏入口由本包 `./layout-plugin` 贡献）× `components/ai-agent-chat` 系统域业务聊天面板 | 自身协议实现 | ✅ | — |
 
 ### biz —— 业务域
 
 | 包 | 目录 | 用途 | 依赖的姊妹包 | 宿主 | 页面 |
 | --- | --- | --- | --- | --- | --- |
-| `@zjarlin/iot-device-ui` | `biz/iot/iot-device` | 产品与设备、分类、物模型、装配、协议接入与采集运行时 | `@zjarlin/iot-driver-ui`、`@zjarlin/ui-kit` | ✅ | ✅ |
-| `@zjarlin/iot-data-ui` | `biz/iot/iot-data` | 设备遥测数据（单表查询 + 只读详情，无菜单锚点）；另有独立 npm 形态（采集 SPI + 一行渲染 + 路由注册） | `@zjarlin/cordis-ext`、`@zjarlin/http`、`@zjarlin/plugin-market`（仅宿主半边；独立形态只 peer `vue` / `element-plus` / `vue-router`） | ✅ | ✅ |
-| `@zjarlin/iot-driver-ui` | `biz/iot-driver` | 驱动目录 / 能力清单 / 试连 + 驱动连接配置 + **运行期 TS 驱动**（`/iot/driver/runtime`：瀑布阵列 + 驱动族图标、Monaco 作者面、启停） | `@zjarlin/ui-kit`、`@zjarlin/plc4x-ts` | ✅ | ✅ |
+| `@zjarlin/iot-driver` | `biz/iot-driver` | 驱动目录 / 能力清单 / 试连 + 驱动连接配置 + **运行期 TS 驱动**（`/iot/driver/runtime`：瀑布阵列 + 驱动族图标、Monaco 作者面、启停） | `@zjarlin/ui-kit`、`@zjarlin/plc4x-ts` | ✅ | ✅ |
 
 组态（SCADA）业务包已按就近原则迁到 `plugins/std-plugin-scada/packages/`，由插件自己维护；
 Studio 只保留公共能力包。依赖方向仍只允许向下 `scada-kernel ← scada-host ← 各功能包 ← scada-ui`。
-`biz/iot-device`、`biz/iot-data`、`biz/iot-driver`、`biz/iot-alert` 都是从 `biz/iot` 拆出的独立功能包（规则引擎 2026-12 并入 `iot-alert`）：宿主加一条依赖就整块可用，
-不必引用包内深层文件。拆分只搬目录、不改组件路径，后端菜单 `component` 与 `v-meta:id` 全部保持原值，
-所以「装哪个包」是独立的决定，不会改任何一个既存 URL。
+`biz/iot-driver` 是从 `biz/iot` 留下的驱动包：宿主加一条依赖就整块可用，不必引用包内深层文件。
 
 **新业务（新的业务域 / 产线 / 行业模块）默认在这里开包，而且先只开最小可用页面**：一个 `frontend/views/<切片>/index.vue`（里面只有 `v-meta="{ name, parentName }"`）、一个同切片接口文件即可交付 —— 装一条依赖就出现在侧栏，之后按真实需求往里长。**不写 `pages.ts`**，也不改宿主 alias / paths。包模板、锚点字段规则、宿主接入与验收命令见 [biz/README.md](biz/README.md)。
 
@@ -82,10 +76,10 @@ Studio 只保留公共能力包。依赖方向仍只允许向下 `scada-kernel �
 
 | 形态 | 判断依据 | 例子 |
 | --- | --- | --- |
-| **页面包** | 有 `frontend/views/**`（`pages.ts` 可选），宿主靠 `pageCatalog()` 发现 | `biz/*`（12）、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些 |
+| **页面包** | 有 `frontend/views/**`（`pages.ts` 可选），宿主靠 `pageCatalog()` 发现 | `biz/*`、`common/runtime-crud`、`system/*` 里带 `pages.ts` 的那些 |
 | **能力包** | 无 `frontend/views/`，导出组件/函数/hook，由宿主或其它包显式 import | `ui-kit`、`navigation`（含兜底页）、`layout`、`login-ui`、`canvas-kernel`、`online-openapi`、`system-agent`（原 `page-agent`）、`config-center`、`http` |
 | **构建/工具包** | 运行在 Node 侧（Vite 插件、编译器） | `permission-meta/vite`、`element-picker/vite`、`devtools/vite` |
-| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `frontend/` | `platform-bus`、`platform-http`、`platform-http-contract`（只 `shared/`，浏览器可安全 import）、`platform-wire`（只 `backend/`）、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`grm-db-core`（只 `shared/`：纯类型，浏览器与后端共用）、`flyway-ts`（只 `backend/`：Flyway 引擎与迁移 CLI）、`tgm-ext`（`shared/` + `backend/`：驱动表、连接、端口与 `save` 一族）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
+| **纯后端包** | 只有 `shared/` 和/或 `backend/` 与 `tests/`，无 `frontend/` | `platform-http`、`platform-http-contract`（只 `shared/`，浏览器可安全 import）、`platform-wire`（只 `backend/`）、`plc4x-ts`、`json-kit`（只 `shared/`）、`tree-kit`（只 `shared/`）、`date-kit`（只 `shared/`）、`scalar-kit`（只 `shared/`）、`grm-db-core`（只 `shared/`：纯类型，浏览器与后端共用）、`flyway-ts`（只 `backend/`：Flyway 引擎与迁移 CLI）、`tgm-ext`（`shared/` + `backend/`：驱动表、连接、端口与 `save` 一族）、`entity-model`（只 `backend/`：`EntitySchema` 与 `typeorm` 在浏览器侧没有意义） |
 | **DI 桥接包** | 同时提供 `backend/` 的 Cordis/Inversify 生命周期桥接与无业务含义的 `frontend/` Vue resolver，不提供页面 | `cordis-ext` |
 
 「纯后端包」这一行是**结构形态**（没有 `frontend/`），不是运行环境：`json-kit`、`tree-kit`、
@@ -130,8 +124,7 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
   `node_modules` 软链 + 包的 `exports`，不需要改宿主任何配置文件。
 
 `vite.config.ts` 的 `resolve.alias` 与 `tsconfig.json` 的 `paths` 只服务**短别名**写法（`@ui-kit`、
-`@iot-device`），那是给既有包做简写，**不是接新包的前提**。维护时要记住：**`@iot-*`
-必须排在 `@iot` 之前** —— 字符串前缀相同时，短的那条会把长别名整段吃掉。
+`@iot-driver`），那是给既有包做简写，**不是接新包的前提**。字符串前缀相同时，短的那条会把长别名整段吃掉，所以长前缀必须排在短前缀前面。
 组态（SCADA）业务包的别名由插件自己的 `vite.config.ts` 维护，不再在 Studio 保留副本。
 
 `studio/packages/**` 里的裸依赖（`vue`、`element-plus`、`echarts`…）全部由宿主提供，包只用 `peerDependencies` 声明；`studio/tsconfig.json` 把裸模块回落到 `../ui/node_modules`。**不要在包内安装第二套 Vue / Element Plus。**
@@ -202,8 +195,8 @@ Cordis 插件入口、ORM/Repository、`router.ts`、`service.ts`、`migrations/
 ```bash
 # Studio 自身的测试与类型检查（仓库根 studio/）
 cd studio
-bun run test              # openapi-workbench + permission-meta + cli + feature-package
-bun run typecheck         # openapi-workbench + permission-meta
+bun run test              # permission-meta + cli + feature-package
+bun run typecheck         # permission-meta
 
 # 单个包的纯函数测试
 node --test studio/packages/common/infra/runtime-crud/tests/controller.test.mjs

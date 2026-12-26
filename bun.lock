@@ -11,188 +11,8 @@
         "typescript": "6.0.3",
       },
     },
-    "packages/biz/file-preview": {
-      "name": "@zjarlin/file-preview-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/plugin-market": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-        "@zjarlin/ui-icon": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/plugin-market",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
-    },
-    "packages/biz/iot/iot-alert": {
-      "name": "@zjarlin/iot-alert-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/platform-logger": "workspace:*",
-        "@zjarlin/platform-wire": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/grm-db-core": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/json-kit": "workspace:*",
-        "@zjarlin/layout": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/scada-asset": "workspace:*",
-        "@zjarlin/system-auth": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/system-message-ui": "workspace:*",
-        "@zjarlin/system-sms-ui": "workspace:*",
-        "@zjarlin/ui-form-kit": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "monaco-editor": "catalog:peer",
-        "vue": "catalog:peer",
-        "vue-router": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/scada-asset",
-        "@zjarlin/system-message-ui",
-        "@zjarlin/system-sms-ui",
-      ],
-    },
-    "packages/biz/iot/iot-data": {
-      "name": "@zjarlin/iot-data-ui",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/plugin-market": "workspace:*",
-        "vue": "catalog:peer",
-        "vue-router": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/cordis-ext",
-        "@zjarlin/http",
-        "@zjarlin/plugin-market",
-        "vue-router",
-      ],
-    },
-    "packages/biz/iot/iot-device": {
-      "name": "@zjarlin/iot-device-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@ts-grm/core": "catalog:backend",
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/device-client-ts": "workspace:*",
-        "@zjarlin/entity-model": "workspace:*",
-        "@zjarlin/iec104-ts": "workspace:*",
-        "@zjarlin/iot-driver-ui": "workspace:*",
-        "@zjarlin/json-kit": "workspace:*",
-        "@zjarlin/mqtt-ts": "workspace:*",
-        "@zjarlin/opcua-ts": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/platform-logger": "workspace:*",
-        "@zjarlin/platform-wire": "workspace:*",
-        "@zjarlin/plc4x-ts": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/system-contract-crud": "workspace:*",
-        "@zjarlin/system-file-ui": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-        "@zjarlin/tree-kit": "workspace:*",
-        "ajv": "catalog:backend",
-        "ajv-formats": "3.0.1",
-        "zod": "catalog:backend",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@element-plus/icons-vue": "catalog:peer",
-        "@vueuse/core": "catalog:peer",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/grm-db-core": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/i18n": "workspace:*",
-        "@zjarlin/platform-logger": "workspace:*",
-        "@zjarlin/plugin-market": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/system-permission": "workspace:*",
-        "@zjarlin/ui-compose": "workspace:*",
-        "@zjarlin/ui-editor": "workspace:*",
-        "@zjarlin/ui-form-kit": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-icon": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-map-picker": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "@zjarlin/ui-uploader": "workspace:*",
-        "ag-grid-community": "catalog:peer",
-        "ag-grid-vue3": "catalog:peer",
-        "element-plus": "catalog:peer",
-        "pinyin-pro": "catalog:peer",
-        "vue": "catalog:peer",
-        "vue-i18n": "catalog:peer",
-        "vue-router": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@element-plus/icons-vue",
-        "@vueuse/core",
-        "@zjarlin/cordis-ext",
-        "@zjarlin/i18n",
-        "@zjarlin/plugin-market",
-        "@zjarlin/system-dict-ui",
-        "@zjarlin/system-permission",
-        "@zjarlin/ui-kit",
-        "ag-grid-community",
-        "ag-grid-vue3",
-        "element-plus",
-        "pinyin-pro",
-        "vue",
-        "vue-i18n",
-        "vue-router",
-      ],
-    },
     "packages/biz/iot/iot-driver": {
-      "name": "@zjarlin/iot-driver-ui",
+      "name": "@zjarlin/iot-driver",
       "version": "0.1.0",
       "dependencies": {
         "@js-joda/core": "6.3.2",
@@ -206,14 +26,13 @@
         "@zjarlin/cordis-ext": "workspace:*",
         "@zjarlin/grm-db-core": "workspace:*",
         "@zjarlin/http": "workspace:*",
-        "@zjarlin/iec104-ts": "workspace:*",
         "@zjarlin/json-kit": "workspace:*",
         "@zjarlin/platform-http": "workspace:*",
         "@zjarlin/platform-http-contract": "workspace:*",
         "@zjarlin/platform-wire": "workspace:*",
         "@zjarlin/plc4x-ts": "workspace:*",
         "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
+        "@zjarlin/system-dict": "workspace:*",
         "@zjarlin/tgm-ext": "workspace:*",
         "@zjarlin/ui-foundation": "workspace:*",
         "@zjarlin/ui-kit": "workspace:*",
@@ -223,19 +42,6 @@
         "monaco-editor": "catalog:peer",
         "vue": "catalog:peer",
         "vue-router": "catalog:peer",
-      },
-    },
-    "packages/biz/iot/iot-prediction": {
-      "name": "@zjarlin/iot-prediction-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
       },
     },
     "packages/biz/login-ui": {
@@ -262,95 +68,6 @@
         "@zjarlin/cordis-ext",
         "@zjarlin/i18n",
         "@zjarlin/ui-foundation",
-      ],
-    },
-    "packages/biz/memory": {
-      "name": "@zjarlin/memory-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-        "zod": "catalog:backend",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/plugin-market": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/plugin-market",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
-    },
-    "packages/biz/mobile-ui": {
-      "name": "@zjarlin/mobile-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "vant": "catalog:frontend",
-      },
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/i18n": "workspace:*",
-        "@zjarlin/navigation": "workspace:*",
-        "@zjarlin/scada-runtime": "workspace:*",
-        "@zjarlin/system-auth": "workspace:*",
-        "@zjarlin/system-file-ui": "workspace:*",
-        "vue": "catalog:peer",
-        "vue-i18n": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/scada-runtime",
-      ],
-    },
-    "packages/biz/tunnel": {
-      "name": "@zjarlin/tunnel-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@elysiajs/eden": "catalog:backend",
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/system-dbx-ui": "workspace:*",
-        "zod": "catalog:backend",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "elysia": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/layout": "workspace:*",
-        "@zjarlin/plugin-market": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/plugin-market",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
       ],
     },
     "packages/common/components/canvas-kernel": {
@@ -387,24 +104,8 @@
         "vue": "catalog:peer",
       },
     },
-    "packages/common/components/mobile-components": {
-      "name": "@zjarlin/mobile-components",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "vant": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-    },
-    "packages/common/components/okm-echarts": {
-      "name": "@zjarlin/okm-echarts",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "echarts": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-    },
     "packages/common/components/online-openapi": {
-      "name": "@zjarlin/online-openapi-ui",
+      "name": "@zjarlin/online-openapi",
       "version": "0.1.0",
       "peerDependencies": {
         "@zjarlin/ui-compose": "workspace:*",
@@ -488,17 +189,6 @@
         "element-plus",
       ],
     },
-    "packages/common/components/ui-map-picker": {
-      "name": "@zjarlin/ui-map-picker",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "@amap/amap-jsapi-loader": "catalog:peer",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-    },
     "packages/common/components/ui-overlay": {
       "name": "@zjarlin/ui-overlay",
       "version": "0.1.0",
@@ -555,18 +245,6 @@
         "typescript": "catalog:tooling",
       },
     },
-    "packages/common/infra-backend/device-client-ts": {
-      "name": "@zjarlin/device-client-ts",
-      "version": "0.1.0",
-      "dependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@zjarlin/plc4x-ts": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-    },
     "packages/common/infra-backend/entity-model": {
       "name": "@zjarlin/entity-model",
       "version": "0.1.0",
@@ -604,75 +282,23 @@
         "typescript": "catalog:tooling",
       },
     },
-    "packages/common/infra-backend/iec104-ts": {
-      "name": "@zjarlin/iec104-ts",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/device-client-ts": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-    },
-    "packages/common/infra-backend/mqtt-ts": {
-      "name": "@zjarlin/mqtt-ts",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/device-client-ts": "workspace:*",
-        "@zjarlin/json-kit": "workspace:*",
-        "mqtt": "5.17.0",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-    },
-    "packages/common/infra-backend/online-coding": {
-      "name": "@zjarlin/online-coding",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-    },
-    "packages/common/infra-backend/opcua-ts": {
-      "name": "@zjarlin/opcua-ts",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/device-client-ts": "workspace:*",
-        "node-opcua-certificate-manager": "2.189.0",
-        "node-opcua-client": "2.189.0",
-        "node-opcua-data-value": "2.189.0",
-        "node-opcua-nodeid": "2.189.0",
-        "node-opcua-variant": "2.189.0",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-    },
-    "packages/common/infra-backend/openapi-workbench": {
-      "name": "@zjarlin/openapi-workbench",
-      "version": "0.1.0",
-      "devDependencies": {
-        "jsdom": "catalog:tooling",
-        "typescript": "catalog:tooling",
-        "vitest": "catalog:tooling",
-      },
-    },
     "packages/common/infra-backend/plc4x-ts": {
       "name": "@zjarlin/plc4x-ts",
       "version": "0.1.0",
       "dependencies": {
         "@deepseek-ai/cordis": "catalog:runtime",
-        "@zjarlin/json-kit": "workspace:*",
-        "@zjarlin/platform-logger": "workspace:*",
+        "mqtt": "5.17.0",
+        "node-opcua-certificate-manager": "2.189.0",
+        "node-opcua-client": "2.189.0",
+        "node-opcua-data-value": "2.189.0",
+        "node-opcua-nodeid": "2.189.0",
+        "node-opcua-variant": "2.189.0",
         "zod": "catalog:backend",
       },
       "devDependencies": {
         "@types/bun": "catalog:tooling",
-        "@zjarlin/iot-driver-ui": "workspace:*",
+        "@zjarlin/iot-driver": "workspace:*",
+        "fast-check": "3.23.2",
         "typescript": "catalog:tooling",
       },
     },
@@ -695,27 +321,6 @@
         "@types/pg": "catalog:tooling",
         "typescript": "catalog:tooling",
       },
-    },
-    "packages/common/infra-backend/ts-grm-migrate": {
-      "name": "@zjarlin/ts-grm-migrate",
-      "version": "0.1.0",
-      "dependencies": {
-        "@ts-grm/core": "catalog:backend",
-        "@ts-grm/sql": "catalog:backend",
-        "ts-grm-patches": "catalog:backend",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "@types/pg": "catalog:tooling",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "pg": "catalog:peer",
-      },
-      "optionalPeers": [
-        "pg",
-      ],
     },
     "packages/common/infra-ui/devtools": {
       "name": "@zjarlin/devtools",
@@ -860,13 +465,6 @@
       "optionalPeers": [
         "@zjarlin/navigation",
       ],
-    },
-    "packages/common/infra-ui/startup-skeleton": {
-      "name": "@zjarlin/startup-skeleton",
-      "version": "0.1.0",
-      "peerDependencies": {
-        "vite": "catalog:peer",
-      },
     },
     "packages/common/infra-ui/ui-data-view": {
       "name": "@zjarlin/ui-data-view",
@@ -1021,18 +619,6 @@
         "typescript": "catalog:tooling",
       },
     },
-    "packages/common/infra/platform-bus": {
-      "name": "@zjarlin/platform-bus",
-      "version": "0.1.0",
-      "dependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "zod": "catalog:backend",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-      },
-    },
     "packages/common/infra/platform-http": {
       "name": "@zjarlin/platform-http",
       "version": "0.1.0",
@@ -1088,7 +674,7 @@
       },
     },
     "packages/common/infra/runtime-crud": {
-      "name": "@zjarlin/runtime-crud-ui",
+      "name": "@zjarlin/runtime-crud",
       "version": "0.1.0",
       "peerDependencies": {
         "@smallwei/avue": "catalog:peer",
@@ -1149,6 +735,268 @@
         "@zjarlin/permission-meta",
       ],
     },
+    "packages/deadcode/system-auth": {
+      "name": "@zjarlin/system-auth",
+      "version": "0.1.0",
+      "dependencies": {
+        "@zjarlin/config-center": "workspace:*",
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/date-kit": "workspace:*",
+        "@zjarlin/platform-http": "workspace:*",
+        "@zjarlin/platform-http-contract": "workspace:*",
+        "@zjarlin/scalar-kit": "workspace:*",
+        "@zjarlin/system-api": "workspace:*",
+        "@zjarlin/system-sms": "workspace:*",
+        "@zjarlin/tgm-ext": "workspace:*",
+        "@zjarlin/tree-kit": "workspace:*",
+        "jose": "catalog:backend",
+        "zod": "catalog:backend",
+      },
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "@zjarlin/entity-model": "workspace:*",
+        "pg": "catalog:backend",
+        "typescript": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:peer",
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/http": "workspace:*",
+        "@zjarlin/i18n": "workspace:*",
+        "@zjarlin/platform-http-contract": "workspace:*",
+        "@zjarlin/platform-logger": "workspace:*",
+        "@zjarlin/ui-foundation": "workspace:*",
+        "@zjarlin/ui-ports": "workspace:*",
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
+      },
+      "optionalPeers": [
+        "@deepseek-ai/cordis",
+        "@zjarlin/cordis-ext",
+        "@zjarlin/http",
+        "@zjarlin/i18n",
+        "@zjarlin/platform-http-contract",
+        "@zjarlin/platform-logger",
+        "@zjarlin/ui-foundation",
+        "element-plus",
+        "vue",
+      ],
+    },
+    "packages/deadcode/system-dict": {
+      "name": "@zjarlin/system-dict",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "catalog:tooling",
+        "typescript": "catalog:tooling",
+        "vue-tsc": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:peer",
+        "@zjarlin/config-center": "workspace:*",
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/http": "workspace:*",
+        "@zjarlin/ui-foundation": "workspace:*",
+        "@zjarlin/ui-kit": "workspace:*",
+        "@zjarlin/ui-overlay": "workspace:*",
+        "@zjarlin/ui-ports": "workspace:*",
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
+      },
+      "optionalPeers": [
+        "@zjarlin/config-center",
+        "@zjarlin/ui-foundation",
+        "@zjarlin/ui-kit",
+        "element-plus",
+        "vue",
+      ],
+    },
+    "packages/deadcode/system-file": {
+      "name": "@zjarlin/system-file",
+      "version": "0.1.0",
+      "dependencies": {
+        "@zjarlin/config-center": "workspace:*",
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/date-kit": "workspace:*",
+        "@zjarlin/platform-http": "workspace:*",
+        "@zjarlin/platform-http-contract": "workspace:*",
+        "@zjarlin/platform-wire": "workspace:*",
+        "@zjarlin/scalar-kit": "workspace:*",
+        "@zjarlin/system-api": "workspace:*",
+        "@zjarlin/tgm-ext": "workspace:*",
+        "zod": "catalog:backend",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "catalog:runtime",
+        "@types/bun": "catalog:tooling",
+        "@zjarlin/entity-model": "workspace:*",
+        "pg": "catalog:backend",
+        "typescript": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "@zjarlin/grm-db-core": "workspace:*",
+        "@zjarlin/http": "workspace:*",
+        "@zjarlin/system-dict": "workspace:*",
+        "@zjarlin/ui-foundation": "workspace:*",
+        "@zjarlin/ui-kit": "workspace:*",
+        "@zjarlin/ui-overlay": "workspace:*",
+        "@zjarlin/ui-ports": "workspace:*",
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
+      },
+    },
+    "packages/deadcode/system-permission": {
+      "name": "@zjarlin/system-permission",
+      "version": "0.1.0",
+      "dependencies": {
+        "@zjarlin/plugin-market": "workspace:*",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "catalog:peer",
+        "@zjarlin/config-center": "workspace:*",
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/system-auth": "workspace:*",
+        "@zjarlin/ui-foundation": "workspace:*",
+        "@zjarlin/ui-kit": "workspace:*",
+        "@zjarlin/ui-ports": "workspace:*",
+        "vue": "catalog:peer",
+      },
+    },
+    "packages/deadcode/system-post": {
+      "name": "@zjarlin/system-post",
+      "version": "0.1.0",
+      "dependencies": {
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/date-kit": "workspace:*",
+        "@zjarlin/platform-http": "workspace:*",
+        "@zjarlin/platform-http-contract": "workspace:*",
+        "@zjarlin/system-api": "workspace:*",
+        "@zjarlin/tgm-ext": "workspace:*",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "catalog:runtime",
+        "@types/bun": "catalog:tooling",
+        "@zjarlin/entity-model": "workspace:*",
+        "pg": "catalog:backend",
+        "typescript": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/http": "workspace:*",
+        "@zjarlin/runtime-crud": "workspace:*",
+        "@zjarlin/system-dict": "workspace:*",
+        "@zjarlin/ui-compose": "workspace:*",
+        "@zjarlin/ui-foundation": "workspace:*",
+        "@zjarlin/ui-kit": "workspace:*",
+        "@zjarlin/ui-overlay": "workspace:*",
+        "@zjarlin/ui-ports": "workspace:*",
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
+      },
+      "optionalPeers": [
+        "@zjarlin/ui-foundation",
+        "@zjarlin/ui-kit",
+        "element-plus",
+        "vue",
+      ],
+    },
+    "packages/deadcode/system-sms": {
+      "name": "@zjarlin/system-sms",
+      "version": "0.1.0",
+      "dependencies": {
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/date-kit": "workspace:*",
+        "@zjarlin/platform-http": "workspace:*",
+        "@zjarlin/platform-http-contract": "workspace:*",
+        "@zjarlin/scalar-kit": "workspace:*",
+        "@zjarlin/system-api": "workspace:*",
+        "@zjarlin/tgm-ext": "workspace:*",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "catalog:runtime",
+        "@types/bun": "catalog:tooling",
+        "@zjarlin/entity-model": "workspace:*",
+        "pg": "catalog:backend",
+        "typescript": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "@zjarlin/http": "workspace:*",
+        "@zjarlin/runtime-crud": "workspace:*",
+        "@zjarlin/system-dict": "workspace:*",
+        "@zjarlin/system-user": "workspace:*",
+        "@zjarlin/ui-foundation": "workspace:*",
+        "@zjarlin/ui-kit": "workspace:*",
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
+      },
+      "optionalPeers": [
+        "@zjarlin/http",
+        "@zjarlin/system-user",
+        "@zjarlin/ui-foundation",
+        "@zjarlin/ui-kit",
+        "element-plus",
+        "vue",
+      ],
+    },
+    "packages/deadcode/system-user": {
+      "name": "@zjarlin/system-user",
+      "version": "0.1.0",
+      "dependencies": {
+        "@noble/hashes": "2.5.0",
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/date-kit": "workspace:*",
+        "@zjarlin/entity-model": "workspace:*",
+        "@zjarlin/platform-http": "workspace:*",
+        "@zjarlin/platform-http-contract": "workspace:*",
+        "@zjarlin/scalar-kit": "workspace:*",
+        "@zjarlin/system-api": "workspace:*",
+        "@zjarlin/system-auth": "workspace:*",
+        "@zjarlin/tgm-ext": "workspace:*",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "catalog:runtime",
+        "@types/bun": "catalog:tooling",
+        "@zjarlin/entity-model": "workspace:*",
+        "pg": "catalog:backend",
+        "typescript": "catalog:tooling",
+      },
+      "peerDependencies": {
+        "@zjarlin/config-center": "workspace:*",
+        "@zjarlin/cordis-ext": "workspace:*",
+        "@zjarlin/http": "workspace:*",
+        "@zjarlin/i18n": "workspace:*",
+        "@zjarlin/layout": "workspace:*",
+        "@zjarlin/navigation": "workspace:*",
+        "@zjarlin/runtime-crud": "workspace:*",
+        "@zjarlin/system-dict": "workspace:*",
+        "@zjarlin/system-file": "workspace:*",
+        "@zjarlin/system-post": "workspace:*",
+        "@zjarlin/tree-kit": "workspace:*",
+        "@zjarlin/ui-compose": "workspace:*",
+        "@zjarlin/ui-form-kit": "workspace:*",
+        "@zjarlin/ui-foundation": "workspace:*",
+        "@zjarlin/ui-icon": "workspace:*",
+        "@zjarlin/ui-kit": "workspace:*",
+        "@zjarlin/ui-overlay": "workspace:*",
+        "@zjarlin/ui-ports": "workspace:*",
+        "@zjarlin/ui-uploader": "workspace:*",
+        "element-plus": "catalog:peer",
+        "vue": "catalog:peer",
+      },
+      "optionalPeers": [
+        "@zjarlin/config-center",
+        "@zjarlin/cordis-ext",
+        "@zjarlin/i18n",
+        "@zjarlin/layout",
+        "@zjarlin/navigation",
+        "@zjarlin/runtime-crud",
+        "@zjarlin/system-post",
+        "@zjarlin/tree-kit",
+        "@zjarlin/ui-foundation",
+        "@zjarlin/ui-kit",
+        "element-plus",
+        "vue",
+      ],
+    },
     "packages/plugin-foundation/std-plugin-sdk": {
       "name": "@zjarlin/plugin-sdk",
       "version": "0.1.6",
@@ -1185,9 +1033,8 @@
         "@zjarlin/navigation": "workspace:*",
         "@zjarlin/platform-http-contract": "workspace:*",
         "@zjarlin/plugin-sdk": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-agent-ui": "workspace:*",
-        "@zjarlin/system-job": "workspace:*",
+        "@zjarlin/runtime-crud": "workspace:*",
+        "@zjarlin/system-agent": "workspace:*",
         "@zjarlin/system-runtime-crud": "workspace:*",
         "@zjarlin/tgm-ext": "workspace:*",
         "@zjarlin/ui-icon": "workspace:*",
@@ -1217,72 +1064,8 @@
         "vue-tsc": "3.4.0",
       },
     },
-    "packages/system/deadcode/system-dbx": {
-      "name": "@zjarlin/system-dbx-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/ui-compose": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "monaco-editor": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/http",
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "monaco-editor",
-        "vue",
-      ],
-    },
-    "packages/system/deadcode/system-dict": {
-      "name": "@zjarlin/system-dict-ui",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "typescript": "catalog:tooling",
-        "vue-tsc": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "catalog:peer",
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/config-center",
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
-    },
     "packages/system/system-agent": {
-      "name": "@zjarlin/system-agent-ui",
+      "name": "@zjarlin/system-agent",
       "version": "0.1.0",
       "dependencies": {
         "@sparkjsdev/spark": "^2.4.0",
@@ -1305,7 +1088,7 @@
         "@zjarlin/platform-http-contract": "workspace:*",
         "@zjarlin/system-api": "workspace:*",
         "@zjarlin/system-auth": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
+        "@zjarlin/system-dict": "workspace:*",
         "@zjarlin/tgm-ext": "workspace:*",
         "@zjarlin/ui-foundation": "workspace:*",
         "@zjarlin/ui-icon": "workspace:*",
@@ -1344,114 +1127,6 @@
         "@zjarlin/json-kit": "workspace:*",
       },
     },
-    "packages/system/system-auth": {
-      "name": "@zjarlin/system-auth",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/system-sms-ui": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-        "@zjarlin/tree-kit": "workspace:*",
-        "jose": "catalog:backend",
-        "zod": "catalog:backend",
-      },
-      "devDependencies": {
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "catalog:peer",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/i18n": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/platform-logger": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@deepseek-ai/cordis",
-        "@zjarlin/cordis-ext",
-        "@zjarlin/http",
-        "@zjarlin/i18n",
-        "@zjarlin/platform-http-contract",
-        "@zjarlin/platform-logger",
-        "@zjarlin/ui-foundation",
-        "element-plus",
-        "vue",
-      ],
-    },
-    "packages/system/system-contract-crud": {
-      "name": "@zjarlin/system-contract-crud",
-      "version": "0.1.0",
-      "dependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/platform-wire": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/flyway-ts": "workspace:*",
-        "@zjarlin/json-kit": "workspace:*",
-      },
-    },
-    "packages/system/system-file": {
-      "name": "@zjarlin/system-file-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/platform-wire": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-        "zod": "catalog:backend",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/grm-db-core": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-    },
     "packages/system/system-job": {
       "name": "@zjarlin/system-job",
       "version": "0.1.0",
@@ -1463,101 +1138,6 @@
         "@zjarlin/ui-overlay": "workspace:*",
         "vue": "catalog:peer",
       },
-    },
-    "packages/system/system-message": {
-      "name": "@zjarlin/system-message-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@ts-grm/core": "catalog:backend",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/entity-model": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/system-user-ui": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/cordis-ext",
-        "@zjarlin/http",
-        "@zjarlin/system-user-ui",
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
-    },
-    "packages/system/system-permission": {
-      "name": "@zjarlin/system-permission",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/plugin-market": "workspace:*",
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "catalog:peer",
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/system-auth": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "vue": "catalog:peer",
-      },
-    },
-    "packages/system/system-post": {
-      "name": "@zjarlin/system-post-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/ui-compose": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
     },
     "packages/system/system-runtime-crud": {
       "name": "@zjarlin/system-runtime-crud",
@@ -1571,6 +1151,7 @@
         "@zjarlin/platform-wire": "workspace:*",
         "@zjarlin/scalar-kit": "workspace:*",
         "@zjarlin/tgm-ext": "workspace:*",
+        "zod": "catalog:backend",
       },
       "devDependencies": {
         "@deepseek-ai/cordis": "catalog:runtime",
@@ -1579,104 +1160,6 @@
         "pg": "catalog:backend",
         "typescript": "catalog:tooling",
       },
-    },
-    "packages/system/system-sms": {
-      "name": "@zjarlin/system-sms-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/system-user-ui": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/http",
-        "@zjarlin/system-user-ui",
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
-    },
-    "packages/system/system-user": {
-      "name": "@zjarlin/system-user-ui",
-      "version": "0.1.0",
-      "dependencies": {
-        "@noble/hashes": "2.5.0",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/date-kit": "workspace:*",
-        "@zjarlin/entity-model": "workspace:*",
-        "@zjarlin/platform-http": "workspace:*",
-        "@zjarlin/platform-http-contract": "workspace:*",
-        "@zjarlin/scalar-kit": "workspace:*",
-        "@zjarlin/system-api": "workspace:*",
-        "@zjarlin/system-auth": "workspace:*",
-        "@zjarlin/tgm-ext": "workspace:*",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "catalog:runtime",
-        "@types/bun": "catalog:tooling",
-        "@zjarlin/entity-model": "workspace:*",
-        "pg": "catalog:backend",
-        "typescript": "catalog:tooling",
-      },
-      "peerDependencies": {
-        "@zjarlin/config-center": "workspace:*",
-        "@zjarlin/cordis-ext": "workspace:*",
-        "@zjarlin/http": "workspace:*",
-        "@zjarlin/i18n": "workspace:*",
-        "@zjarlin/layout": "workspace:*",
-        "@zjarlin/navigation": "workspace:*",
-        "@zjarlin/runtime-crud-ui": "workspace:*",
-        "@zjarlin/system-dict-ui": "workspace:*",
-        "@zjarlin/system-file-ui": "workspace:*",
-        "@zjarlin/system-post-ui": "workspace:*",
-        "@zjarlin/tree-kit": "workspace:*",
-        "@zjarlin/ui-compose": "workspace:*",
-        "@zjarlin/ui-form-kit": "workspace:*",
-        "@zjarlin/ui-foundation": "workspace:*",
-        "@zjarlin/ui-icon": "workspace:*",
-        "@zjarlin/ui-kit": "workspace:*",
-        "@zjarlin/ui-overlay": "workspace:*",
-        "@zjarlin/ui-ports": "workspace:*",
-        "@zjarlin/ui-uploader": "workspace:*",
-        "element-plus": "catalog:peer",
-        "vue": "catalog:peer",
-      },
-      "optionalPeers": [
-        "@zjarlin/config-center",
-        "@zjarlin/cordis-ext",
-        "@zjarlin/i18n",
-        "@zjarlin/layout",
-        "@zjarlin/navigation",
-        "@zjarlin/runtime-crud-ui",
-        "@zjarlin/system-post-ui",
-        "@zjarlin/tree-kit",
-        "@zjarlin/ui-foundation",
-        "@zjarlin/ui-kit",
-        "element-plus",
-        "vue",
-      ],
     },
   },
   "patchedDependencies": {
@@ -1784,8 +1267,6 @@
   },
   "packages": {
     "@adobe/spz": ["@adobe/spz@0.3.2", "https://registry.npmmirror.com/@adobe/spz/-/spz-0.3.2.tgz", {}, "sha512-TL6m1qiGiV4hPVG/eEVsdVVsejL+DkERMq2fT5vHgKEGThp651TE8hIxGb8wkN8BMhlQN8q//z5Ky2nZ/OmCeA=="],
-
-    "@amap/amap-jsapi-loader": ["@amap/amap-jsapi-loader@1.0.1", "https://registry.npmmirror.com/@amap/amap-jsapi-loader/-/amap-jsapi-loader-1.0.1.tgz", {}, "sha512-nPyLKt7Ow/ThHLkSvn2etQlUzqxmTVgK7bIgwdBRTg2HK5668oN7xVxkaiRe3YZEzGzfV2XgH5Jmu2T73ljejw=="],
 
     "@antfu/install-pkg": ["@antfu/install-pkg@2.1.0", "https://registry.npmmirror.com/@antfu/install-pkg/-/install-pkg-2.1.0.tgz", { "dependencies": { "package-manager-detector": "^1.8.0", "tinyexec": "^1.3.1" } }, "sha512-sdg9NxU3zR4Mnawfbc/x6GB5Wf17WYud5qOuEuxXjaKpYpMkISSJEjItGebXJ2bQ4DIcly4NYH23mtkGJjvKUw=="],
 
@@ -2309,10 +1790,6 @@
 
     "@uppy/xhr-upload": ["@uppy/xhr-upload@2.1.3", "https://registry.npmmirror.com/@uppy/xhr-upload/-/xhr-upload-2.1.3.tgz", { "dependencies": { "@uppy/companion-client": "^2.2.2", "@uppy/utils": "^4.1.2", "nanoid": "^3.1.25" }, "peerDependencies": { "@uppy/core": "^2.3.3" } }, "sha512-YWOQ6myBVPs+mhNjfdWsQyMRWUlrDLMoaG7nvf/G6Y3GKZf8AyjFDjvvJ49XWQ+DaZOftGkHmF1uh/DBeGivJQ=="],
 
-    "@vant/popperjs": ["@vant/popperjs@1.3.0", "https://registry.npmmirror.com/@vant/popperjs/-/popperjs-1.3.0.tgz", {}, "sha512-hB+czUG+aHtjhaEmCJDuXOep0YTZjdlRR+4MSmIFnkCQIxJaXLQdSsR90XWvAI2yvKUI7TCGqR8pQg2RtvkMHw=="],
-
-    "@vant/use": ["@vant/use@1.6.0", "https://registry.npmmirror.com/@vant/use/-/use-1.6.0.tgz", { "peerDependencies": { "vue": "^3.0.0" } }, "sha512-PHHxeAASgiOpSmMjceweIrv2AxDZIkWXyaczksMoWvKV2YAYEhoizRuk/xFnKF+emUIi46TsQ+rvlm/t2BBCfA=="],
-
     "@vitejs/plugin-vue": ["@vitejs/plugin-vue@6.1.1", "https://registry.npmmirror.com/@vitejs/plugin-vue/-/plugin-vue-6.1.1.tgz", { "dependencies": { "@rolldown/pluginutils": "^1.1.1" }, "peerDependencies": { "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0", "vue": "^3.2.25 || ^3.6.0-rc.15" } }, "sha512-ESHe2nVa454xILK3YHLF0NCbtk6CMib3VdxAcGuyis1P6amD5WtTxkPXrQc6s6NtGzqz/Nf9aNA22wJJA8rK7g=="],
 
     "@vitejs/plugin-vue-jsx": ["@vitejs/plugin-vue-jsx@5.1.7", "https://registry.npmmirror.com/@vitejs/plugin-vue-jsx/-/plugin-vue-jsx-5.1.7.tgz", { "dependencies": { "@babel/core": "^7.29.16", "@babel/plugin-syntax-typescript": "^7.29.7", "@babel/plugin-transform-typescript": "^7.29.16", "@rolldown/pluginutils": "^1.1.1", "@vue/babel-plugin-jsx": "^2.0.1" }, "peerDependencies": { "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0", "vue": "^3.0.0" } }, "sha512-XbIc/xT2tAwTAf3RuZ4f5hxgR1fwfNncVleaFds0xtPqUqy9HNMW+diLa/IoB7pLMYiImvrPxUGaiN4/voQDfg=="],
@@ -2407,15 +1884,11 @@
 
     "@zjarlin/date-kit": ["@zjarlin/date-kit@workspace:packages/common/infra/date-kit"],
 
-    "@zjarlin/device-client-ts": ["@zjarlin/device-client-ts@workspace:packages/common/infra-backend/device-client-ts"],
-
     "@zjarlin/devtools": ["@zjarlin/devtools@workspace:packages/common/infra-ui/devtools"],
 
     "@zjarlin/element-picker": ["@zjarlin/element-picker@workspace:packages/common/infra-ui/element-picker"],
 
     "@zjarlin/entity-model": ["@zjarlin/entity-model@workspace:packages/common/infra-backend/entity-model"],
-
-    "@zjarlin/file-preview-ui": ["@zjarlin/file-preview-ui@workspace:packages/biz/file-preview"],
 
     "@zjarlin/finder": ["@zjarlin/finder@workspace:packages/common/components/finder"],
 
@@ -2429,17 +1902,7 @@
 
     "@zjarlin/icon-rail": ["@zjarlin/icon-rail@workspace:packages/common/components/icon-rail"],
 
-    "@zjarlin/iec104-ts": ["@zjarlin/iec104-ts@workspace:packages/common/infra-backend/iec104-ts"],
-
-    "@zjarlin/iot-alert-ui": ["@zjarlin/iot-alert-ui@workspace:packages/biz/iot/iot-alert"],
-
-    "@zjarlin/iot-data-ui": ["@zjarlin/iot-data-ui@workspace:packages/biz/iot/iot-data"],
-
-    "@zjarlin/iot-device-ui": ["@zjarlin/iot-device-ui@workspace:packages/biz/iot/iot-device"],
-
-    "@zjarlin/iot-driver-ui": ["@zjarlin/iot-driver-ui@workspace:packages/biz/iot/iot-driver"],
-
-    "@zjarlin/iot-prediction-ui": ["@zjarlin/iot-prediction-ui@workspace:packages/biz/iot/iot-prediction"],
+    "@zjarlin/iot-driver": ["@zjarlin/iot-driver@workspace:packages/biz/iot/iot-driver"],
 
     "@zjarlin/json-kit": ["@zjarlin/json-kit@workspace:packages/common/infra/json-kit"],
 
@@ -2449,31 +1912,13 @@
 
     "@zjarlin/login-ui": ["@zjarlin/login-ui@workspace:packages/biz/login-ui"],
 
-    "@zjarlin/memory-ui": ["@zjarlin/memory-ui@workspace:packages/biz/memory"],
-
-    "@zjarlin/mobile-components": ["@zjarlin/mobile-components@workspace:packages/common/components/mobile-components"],
-
-    "@zjarlin/mobile-ui": ["@zjarlin/mobile-ui@workspace:packages/biz/mobile-ui"],
-
-    "@zjarlin/mqtt-ts": ["@zjarlin/mqtt-ts@workspace:packages/common/infra-backend/mqtt-ts"],
-
     "@zjarlin/navigation": ["@zjarlin/navigation@workspace:packages/common/infra-ui/navigation"],
 
-    "@zjarlin/okm-echarts": ["@zjarlin/okm-echarts@workspace:packages/common/components/okm-echarts"],
-
-    "@zjarlin/online-coding": ["@zjarlin/online-coding@workspace:packages/common/infra-backend/online-coding"],
-
-    "@zjarlin/online-openapi-ui": ["@zjarlin/online-openapi-ui@workspace:packages/common/components/online-openapi"],
-
-    "@zjarlin/opcua-ts": ["@zjarlin/opcua-ts@workspace:packages/common/infra-backend/opcua-ts"],
-
-    "@zjarlin/openapi-workbench": ["@zjarlin/openapi-workbench@workspace:packages/common/infra-backend/openapi-workbench"],
+    "@zjarlin/online-openapi": ["@zjarlin/online-openapi@workspace:packages/common/components/online-openapi"],
 
     "@zjarlin/opensky": ["@zjarlin/opensky@workspace:packages/common/infra/opensky"],
 
     "@zjarlin/permission-meta": ["@zjarlin/permission-meta@workspace:packages/common/infra-ui/permission-meta"],
-
-    "@zjarlin/platform-bus": ["@zjarlin/platform-bus@workspace:packages/common/infra/platform-bus"],
 
     "@zjarlin/platform-http": ["@zjarlin/platform-http@workspace:packages/common/infra/platform-http"],
 
@@ -2491,47 +1936,35 @@
 
     "@zjarlin/plugin-sdk": ["@zjarlin/plugin-sdk@workspace:packages/plugin-foundation/std-plugin-sdk"],
 
-    "@zjarlin/runtime-crud-ui": ["@zjarlin/runtime-crud-ui@workspace:packages/common/infra/runtime-crud"],
+    "@zjarlin/runtime-crud": ["@zjarlin/runtime-crud@workspace:packages/common/infra/runtime-crud"],
 
     "@zjarlin/scalar-kit": ["@zjarlin/scalar-kit@workspace:packages/common/infra/scalar-kit"],
 
-    "@zjarlin/startup-skeleton": ["@zjarlin/startup-skeleton@workspace:packages/common/infra-ui/startup-skeleton"],
-
-    "@zjarlin/system-agent-ui": ["@zjarlin/system-agent-ui@workspace:packages/system/system-agent"],
+    "@zjarlin/system-agent": ["@zjarlin/system-agent@workspace:packages/system/system-agent"],
 
     "@zjarlin/system-api": ["@zjarlin/system-api@workspace:packages/system/system-api"],
 
-    "@zjarlin/system-auth": ["@zjarlin/system-auth@workspace:packages/system/system-auth"],
+    "@zjarlin/system-auth": ["@zjarlin/system-auth@workspace:packages/deadcode/system-auth"],
 
-    "@zjarlin/system-contract-crud": ["@zjarlin/system-contract-crud@workspace:packages/system/system-contract-crud"],
+    "@zjarlin/system-dict": ["@zjarlin/system-dict@workspace:packages/deadcode/system-dict"],
 
-    "@zjarlin/system-dbx-ui": ["@zjarlin/system-dbx-ui@workspace:packages/system/deadcode/system-dbx"],
-
-    "@zjarlin/system-dict-ui": ["@zjarlin/system-dict-ui@workspace:packages/system/deadcode/system-dict"],
-
-    "@zjarlin/system-file-ui": ["@zjarlin/system-file-ui@workspace:packages/system/system-file"],
+    "@zjarlin/system-file": ["@zjarlin/system-file@workspace:packages/deadcode/system-file"],
 
     "@zjarlin/system-job": ["@zjarlin/system-job@workspace:packages/system/system-job"],
 
-    "@zjarlin/system-message-ui": ["@zjarlin/system-message-ui@workspace:packages/system/system-message"],
+    "@zjarlin/system-permission": ["@zjarlin/system-permission@workspace:packages/deadcode/system-permission"],
 
-    "@zjarlin/system-permission": ["@zjarlin/system-permission@workspace:packages/system/system-permission"],
-
-    "@zjarlin/system-post-ui": ["@zjarlin/system-post-ui@workspace:packages/system/system-post"],
+    "@zjarlin/system-post": ["@zjarlin/system-post@workspace:packages/deadcode/system-post"],
 
     "@zjarlin/system-runtime-crud": ["@zjarlin/system-runtime-crud@workspace:packages/system/system-runtime-crud"],
 
-    "@zjarlin/system-sms-ui": ["@zjarlin/system-sms-ui@workspace:packages/system/system-sms"],
+    "@zjarlin/system-sms": ["@zjarlin/system-sms@workspace:packages/deadcode/system-sms"],
 
-    "@zjarlin/system-user-ui": ["@zjarlin/system-user-ui@workspace:packages/system/system-user"],
+    "@zjarlin/system-user": ["@zjarlin/system-user@workspace:packages/deadcode/system-user"],
 
     "@zjarlin/tgm-ext": ["@zjarlin/tgm-ext@workspace:packages/common/infra-backend/tgm-ext"],
 
     "@zjarlin/tree-kit": ["@zjarlin/tree-kit@workspace:packages/common/infra/tree-kit"],
-
-    "@zjarlin/ts-grm-migrate": ["@zjarlin/ts-grm-migrate@workspace:packages/common/infra-backend/ts-grm-migrate"],
-
-    "@zjarlin/tunnel-ui": ["@zjarlin/tunnel-ui@workspace:packages/biz/tunnel"],
 
     "@zjarlin/ui-compose": ["@zjarlin/ui-compose@workspace:packages/common/components/ui-compose"],
 
@@ -2546,8 +1979,6 @@
     "@zjarlin/ui-icon": ["@zjarlin/ui-icon@workspace:packages/common/components/ui-icon"],
 
     "@zjarlin/ui-kit": ["@zjarlin/ui-kit@workspace:packages/common/ui-kit"],
-
-    "@zjarlin/ui-map-picker": ["@zjarlin/ui-map-picker@workspace:packages/common/components/ui-map-picker"],
 
     "@zjarlin/ui-overlay": ["@zjarlin/ui-overlay@workspace:packages/common/components/ui-overlay"],
 
@@ -2570,8 +2001,6 @@
     "agent-base": ["agent-base@9.0.0", "https://registry.npmmirror.com/agent-base/-/agent-base-9.0.0.tgz", {}, "sha512-TQf59BsZnytt8GdJKLPfUZ54g/iaUL2OWDSFCCvMOhsHduDQxO8xC4PNeyIkVcA5KwL2phPSv0douC0fgWzmnA=="],
 
     "ajv": ["ajv@8.20.0", "https://registry.npmmirror.com/ajv/-/ajv-8.20.0.tgz", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
-
-    "ajv-formats": ["ajv-formats@3.0.1", "https://registry.npmmirror.com/ajv-formats/-/ajv-formats-3.0.1.tgz", { "dependencies": { "ajv": "^8.0.0" } }, "sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ=="],
 
     "alien-signals": ["alien-signals@3.2.1", "https://registry.npmmirror.com/alien-signals/-/alien-signals-3.2.1.tgz", {}, "sha512-I8FjmltrfnDFoZedi5CG8DghVYNhzb/Ijluz7tCSJH0xpd0484Kowhbb1XDYOxfJpU1p5wnM2X54dA+IfGyD1g=="],
 
@@ -2753,8 +2182,6 @@
 
     "ecdsa-sig-formatter": ["ecdsa-sig-formatter@1.0.11", "https://registry.npmmirror.com/ecdsa-sig-formatter/-/ecdsa-sig-formatter-1.0.11.tgz", { "dependencies": { "safe-buffer": "^5.0.1" } }, "sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ=="],
 
-    "echarts": ["echarts@6.1.0", "https://registry.npmmirror.com/echarts/-/echarts-6.1.0.tgz", { "dependencies": { "tslib": "2.3.0", "zrender": "6.1.0" } }, "sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA=="],
-
     "electron-to-chromium": ["electron-to-chromium@1.5.507", "https://registry.npmmirror.com/electron-to-chromium/-/electron-to-chromium-1.5.507.tgz", {}, "sha512-uR9fQz2A5gviIOJueAb53QLIG6TnKByiRDREx3qSw1lNNt1shbwkMd6Is4VvZiJMvSadFtIq4GjmvDpp5HaNbw=="],
 
     "element-plus": ["element-plus@2.14.9", "https://registry.npmmirror.com/element-plus/-/element-plus-2.14.9.tgz", { "dependencies": { "@ctrl/tinycolor": "^4.3.0", "@element-plus/icons-vue": "^2.3.2", "@floating-ui/dom": "^1.8.0", "@popperjs/core": "npm:@sxzz/popperjs-es@^2.11.8", "@types/lodash": "^4.17.24", "@types/lodash-es": "^4.17.12", "@vueuse/core": "15.0.0", "async-validator": "^4.2.5", "dayjs": "^1.11.20", "lodash": "^4.18.1", "lodash-es": "^4.18.1", "lodash-unified": "^1.0.3", "memoize-one": "^6.0.0", "normalize-wheel-es": "^1.2.0", "vue-component-type-helpers": "^3.3.14" }, "peerDependencies": { "vue": "^3.3.7" } }, "sha512-ugBD9sxCQNLNhqzQLB2xdtkqGAE395pJ/p8ck8wzKS490lAf6OfANOuZN3+n97fFA7DfTgn/8W+p74e9IIMUYQ=="],
@@ -2804,6 +2231,8 @@
     "ext": ["ext@1.7.0", "https://registry.npmmirror.com/ext/-/ext-1.7.0.tgz", { "dependencies": { "type": "^2.7.2" } }, "sha512-6hxeJYaL110a9b5TEJSj0gojyHQAmA2ch5Os+ySCiA1QGdS697XWY1pzsrSjqA9LDEEgdB/KypIlR59RcLuHYw=="],
 
     "extend": ["extend@3.0.2", "https://registry.npmmirror.com/extend/-/extend-3.0.2.tgz", {}, "sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g=="],
+
+    "fast-check": ["fast-check@3.23.2", "https://registry.npmmirror.com/fast-check/-/fast-check-3.23.2.tgz", { "dependencies": { "pure-rand": "^6.1.0" } }, "sha512-h5+1OzzfCC3Ef7VbtKdcv7zsstUQwUDlYpUTvjeUsJAssPgLn7QzbboPtL5ro04Mq0rPOsMzl7q5hIbRs2wD1A=="],
 
     "fast-decode-uri-component": ["fast-decode-uri-component@1.0.1", "https://registry.npmmirror.com/fast-decode-uri-component/-/fast-decode-uri-component-1.0.1.tgz", {}, "sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg=="],
 
@@ -3297,6 +2726,8 @@
 
     "punycode.js": ["punycode.js@2.3.1", "https://registry.npmmirror.com/punycode.js/-/punycode.js-2.3.1.tgz", {}, "sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA=="],
 
+    "pure-rand": ["pure-rand@6.1.0", "https://registry.npmmirror.com/pure-rand/-/pure-rand-6.1.0.tgz", {}, "sha512-bVWawvoZoBYpp6yIoQtQXHZjmz35RSVHnUOTefl8Vcjr8snTPY1wnpSPMWekcFwbxI6gtmT7rSYPFvz71ldiOA=="],
+
     "pvtsutils": ["pvtsutils@1.3.6", "https://registry.npmmirror.com/pvtsutils/-/pvtsutils-1.3.6.tgz", { "dependencies": { "tslib": "^2.8.1" } }, "sha512-PLgQXQ6H2FWCaeRak8vvk1GW462lMxB5s3Jm673N82zI4vqtVUPuZdffdZbPDFRoU8kAhItWFtPCWiPpp4/EDg=="],
 
     "pvutils": ["pvutils@1.2.0", "https://registry.npmmirror.com/pvutils/-/pvutils-1.2.0.tgz", {}, "sha512-BbubeCEyTuQjVMakvJQ/Sxbc93F2pwmbsxONT/ZRrwU7Ua38d8unYTwXpTVLAKJ4BDuH9IGztCjQcd/N/39Dvg=="],
@@ -3441,7 +2872,7 @@
 
     "ts-grm-patches": ["ts-grm-patches@0.4.3", "https://registry.npmmirror.com/ts-grm-patches/-/ts-grm-patches-0.4.3.tgz", { "peerDependencies": { "@ts-grm/core": ">=0.0.14", "@ts-grm/sql": ">=0.0.14" } }, "sha512-IPZGLyaIxEbtLUDrLcfEe01hzTKhyopGUeJhfLiXD5SOx/V5nFwPe/OieOVLbcnKbB2Ao5ng1tZ4KdavfQX2wA=="],
 
-    "tslib": ["tslib@2.3.0", "https://registry.npmmirror.com/tslib/-/tslib-2.3.0.tgz", {}, "sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg=="],
+    "tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "tsyringe": ["tsyringe@4.10.0", "https://registry.npmmirror.com/tsyringe/-/tsyringe-4.10.0.tgz", { "dependencies": { "tslib": "^1.9.3" } }, "sha512-axr3IdNuVIxnaK5XGEUFTu3YmAQ6lllgrvqfEoR16g/HGnYY/6We4oWENtAnzK6/LpJ2ur9PAb80RBt7/U4ugw=="],
 
@@ -3480,8 +2911,6 @@
     "update-browserslist-db": ["update-browserslist-db@1.4.0", "https://registry.npmmirror.com/update-browserslist-db/-/update-browserslist-db-1.4.0.tgz", { "dependencies": { "escalade": "^3.2.0", "picocolors": "^1.1.1" }, "peerDependencies": { "browserslist": ">= 4.21.0" }, "bin": { "update-browserslist-db": "cli.js" } }, "sha512-WPJuOnjI9FWDct4fB+ej4Mz8opLaw5CDcZ2t44tFZ0vIQVYWzBhWR3mkixuUj/A7+vY4V9+ApOZ2YYLwdgq46w=="],
 
     "util-deprecate": ["util-deprecate@1.0.2", "https://registry.npmmirror.com/util-deprecate/-/util-deprecate-1.0.2.tgz", {}, "sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw=="],
-
-    "vant": ["vant@4.10.2", "https://registry.npmmirror.com/vant/-/vant-4.10.2.tgz", { "dependencies": { "@vant/popperjs": "^1.3.0", "@vant/use": "^1.6.0", "@vue/shared": "^3.5.42" }, "peerDependencies": { "vue": "^3.0.0" } }, "sha512-7lm1KtFub11ozleFqQ6rL8oa3Z8i33G3IUEuJGWBXlQwPTRfu8BYWGGZ/GhA5QdWhERp5mtBq6TjpYEmLcwwow=="],
 
     "vite": ["vite@8.4.1", "https://registry.npmmirror.com/vite/-/vite-8.4.1.tgz", { "dependencies": { "lightningcss": "^1.33.0", "picomatch": "^4.0.7", "postcss": "^8.5.34", "rolldown": "~1.3.4", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3", "napi-windows-process-start-time": "^0.1.0" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.7.1 || ^0.8.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "@vitejs/devtools", "esbuild", "jiti", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ=="],
 
@@ -3581,51 +3010,13 @@
 
     "zod": ["zod@4.6.7", "https://registry.npmmirror.com/zod/-/zod-4.6.7.tgz", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
-    "zrender": ["zrender@6.1.0", "https://registry.npmmirror.com/zrender/-/zrender-6.1.0.tgz", { "dependencies": { "tslib": "2.3.0" } }, "sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ=="],
-
     "@aws-sdk/client-bedrock-runtime/@smithy/node-http-handler": ["@smithy/node-http-handler@4.14.2", "https://registry.npmmirror.com/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz", { "dependencies": { "@smithy/core": "^3.39.0", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w=="],
-
-    "@aws-sdk/client-bedrock-runtime/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/core/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/credential-provider-env/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "@aws-sdk/credential-provider-http/@smithy/node-http-handler": ["@smithy/node-http-handler@4.14.2", "https://registry.npmmirror.com/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz", { "dependencies": { "@smithy/core": "^3.39.0", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w=="],
 
-    "@aws-sdk/credential-provider-http/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/credential-provider-ini/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/credential-provider-login/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/credential-provider-node/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/credential-provider-process/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
     "@aws-sdk/credential-provider-sso/@aws-sdk/token-providers": ["@aws-sdk/token-providers@3.1192.0", "https://registry.npmmirror.com/@aws-sdk/token-providers/-/token-providers-3.1192.0.tgz", { "dependencies": { "@aws-sdk/core": "^3.982.1", "@aws-sdk/nested-clients": "^3.998.9", "@aws-sdk/types": "^3.975.2", "@smithy/core": "^3.43.1", "@smithy/types": "^4.21.0", "tslib": "^2.6.2" } }, "sha512-kl5a3i30s8AbbEhYX/zh+fjnKiHhalCXGiT1/vbJlc/skHP3vOk/miubAFiJC09ce0MldVFY6L9OoRrDnG1Q9g=="],
 
-    "@aws-sdk/credential-provider-sso/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/credential-provider-web-identity/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/eventstream-handler-node/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/middleware-eventstream/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/middleware-websocket/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
     "@aws-sdk/nested-clients/@smithy/node-http-handler": ["@smithy/node-http-handler@4.14.2", "https://registry.npmmirror.com/@smithy/node-http-handler/-/node-http-handler-4.14.2.tgz", { "dependencies": { "@smithy/core": "^3.39.0", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-i1uORV1v3qBqP43ayRKzIdm1q5x14tf8N4Dd06/QUX1Szm6VxHMrTsu20X5E63UFsaNZCRjI4SXG0jDmqYa+3w=="],
-
-    "@aws-sdk/nested-clients/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/signature-v4-multi-region/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/token-providers/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/types/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@aws-sdk/xml-builder/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "@babel/code-frame/@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@7.29.20", "https://registry.npmmirror.com/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.20.tgz", {}, "sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA=="],
 
@@ -3669,50 +3060,6 @@
 
     "@earendil-works/pi-tui/marked-cjk-friendly": ["marked-cjk-friendly@0.1.2", "https://registry.npmmirror.com/marked-cjk-friendly/-/marked-cjk-friendly-0.1.2.tgz", { "peerDependencies": { "marked": ">=15.0.0" } }, "sha512-GUj8HjiEbur9yhgUo52FBgKizggF1QtT6gVdrYdWW6ZB4lVVjgS3EyyXPyfyRD0V4ghGRPlO7MO80rgSWbm0eA=="],
 
-    "@peculiar/asn1-asym-key/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-cms/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-csr/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-ecc/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-pfx/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-pkcs8/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-pkcs9/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-rsa/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-schema/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-x509/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-x509-attr/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/asn1-x509-post-quantum/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/json-schema/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/utils/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/webcrypto/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@peculiar/x509/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@smithy/core/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@smithy/credential-provider-imds/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@smithy/fetch-http-handler/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@smithy/node-http-handler/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@smithy/signature-v4/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "@smithy/types/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
     "@unocss/cli/chokidar": ["chokidar@5.0.0", "https://registry.npmmirror.com/chokidar/-/chokidar-5.0.0.tgz", { "dependencies": { "readdirp": "^5.0.0" } }, "sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw=="],
 
     "@unocss/rollup/chokidar": ["chokidar@5.0.0", "https://registry.npmmirror.com/chokidar/-/chokidar-5.0.0.tgz", { "dependencies": { "readdirp": "^5.0.0" } }, "sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw=="],
@@ -3731,23 +3078,15 @@
 
     "@vue/language-core/muggle-string": ["muggle-string@0.4.1", "https://registry.npmmirror.com/muggle-string/-/muggle-string-0.4.1.tgz", {}, "sha512-VNTrAak/KhO2i8dqqnqnAHOa3cYBwXEZe9h+D5h/1ZqFSTEFHdM65lR7RoIqq3tBBYavsOXV84NoHXZ0AkPyqQ=="],
 
-    "asn1js/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
     "ast-walker-scope/@babel/parser": ["@babel/parser@8.1.8", "https://registry.npmmirror.com/@babel/parser/-/parser-8.1.8.tgz", { "dependencies": { "@babel/types": "^8.1.8" }, "bin": { "parser": "bin/babel-parser.js" } }, "sha512-vkFZwndN5f1M+pAPAYVqZo8G00Sc4UA3YnHfPbv5yKAgyPq6PwmDnX/W16/7cW3/p52EF1S6aoh+Ex8oSEGo3w=="],
 
     "ast-walker-scope/ast-kit": ["ast-kit@3.0.1", "https://registry.npmmirror.com/ast-kit/-/ast-kit-3.0.1.tgz", { "dependencies": { "@babel/parser": "^8.1.0", "estree-walker": "^3.0.3", "pathe": "^2.0.3" } }, "sha512-fCGiQvmHghhf858e/SVGh2aUo/FsbtB5qB8bifo6ygHK5OMcGna56FUvS0IrYvo+unYwIi1nCklEh/KUaOKVmg=="],
-
-    "autolinker/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "broker-factory/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "chalk-template/chalk": ["chalk@4.1.2", "https://registry.npmmirror.com/chalk/-/chalk-4.1.2.tgz", { "dependencies": { "ansi-styles": "^4.1.0", "supports-color": "^7.1.0" } }, "sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA=="],
 
     "concat-stream/readable-stream": ["readable-stream@3.6.2", "https://registry.npmmirror.com/readable-stream/-/readable-stream-3.6.2.tgz", { "dependencies": { "inherits": "^2.0.3", "string_decoder": "^1.1.1", "util-deprecate": "^1.0.1" } }, "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA=="],
 
     "element-plus/@vueuse/core": ["@vueuse/core@15.0.0", "https://registry.npmmirror.com/@vueuse/core/-/core-15.0.0.tgz", { "dependencies": { "@types/web-bluetooth": "^0.0.21", "@vueuse/metadata": "15.0.0", "@vueuse/shared": "15.0.0" }, "peerDependencies": { "vue": "^3.5.0" } }, "sha512-Zv67h5mrk7YHDJsRObx+DXaCBz6RKBUpxqLesJ+3xZNPG6yuQs7ja7kg3veFrrouYLWAqydQ7CwGEbLVxB43Ng=="],
-
-    "fast-unique-numbers/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "gaxios/https-proxy-agent": ["https-proxy-agent@7.0.6", "https://registry.npmmirror.com/https-proxy-agent/-/https-proxy-agent-7.0.6.tgz", { "dependencies": { "agent-base": "^7.1.2", "debug": "4" } }, "sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw=="],
 
@@ -3765,8 +3104,6 @@
 
     "parse5/entities": ["entities@9.0.0", "https://registry.npmmirror.com/entities/-/entities-9.0.0.tgz", {}, "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg=="],
 
-    "pvtsutils/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
     "remarkable/argparse": ["argparse@1.0.10", "https://registry.npmmirror.com/argparse/-/argparse-1.0.10.tgz", { "dependencies": { "sprintf-js": "~1.0.2" } }, "sha512-o5Roy6tNG4SL/FOkCAN6RzjiakZS25RLYFrcMttJqbdd8BWrnA+fGz57iN5Pb06pvBGvl5gQ0B48dJlslXvoTg=="],
 
     "tsyringe/tslib": ["tslib@1.14.1", "https://registry.npmmirror.com/tslib/-/tslib-1.14.1.tgz", {}, "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="],
@@ -3780,16 +3117,6 @@
     "vite-plugin-vue-inspector/magic-string": ["magic-string@0.30.21", "https://registry.npmmirror.com/magic-string/-/magic-string-0.30.21.tgz", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.5" } }, "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ=="],
 
     "vue-router/@vue/devtools-api": ["@vue/devtools-api@8.2.1", "https://registry.npmmirror.com/@vue/devtools-api/-/devtools-api-8.2.1.tgz", { "dependencies": { "@vue/devtools-kit": "^8.2.1" } }, "sha512-6u4vXBlIBAC1wMplIZgpyPn7uh/s4Bf6F5bMzvLv+EdJ0aHs/+4B7Ygv864EStQSjRbsRzTko/kUG1A1IejQ3A=="],
-
-    "webcrypto-core/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "worker-factory/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "worker-timers/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "worker-timers-broker/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
-
-    "worker-timers-worker/tslib": ["tslib@2.9.1", "https://registry.npmmirror.com/tslib/-/tslib-2.9.1.tgz", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
     "@babel/core/@babel/types/@babel/helper-string-parser": ["@babel/helper-string-parser@7.29.20", "https://registry.npmmirror.com/@babel/helper-string-parser/-/helper-string-parser-7.29.20.tgz", {}, "sha512-sPRQqeKNPZPktD7DhGmytVyH0Ay2SSAMww5db18ElaHSYjeQAJU6sDteBQSNRK9lJyOMPReVD5AzsFDAE2vhew=="],
 

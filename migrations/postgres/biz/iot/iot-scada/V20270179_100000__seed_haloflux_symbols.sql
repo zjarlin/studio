@@ -1,6 +1,6 @@
 -- 种入HALOFLUX 源码图元：1 个 SYMBOL 资产（tenant 0），源码可在图元工坊里直接编辑。
 --
--- 来源：plugins/std-plugin-scada/packages/widgets/frontend/plugins/haloflux-widgets/source/haloflux.html
+-- 来源：plugins/std-plugin-scada/packages/scada-widgets/frontend/plugins/haloflux-widgets/source/haloflux.html
 -- 生成：bun run --cwd plugins/std-plugin-scada symbols:seed-haloflux —— 不要手改本文件。
 --
 -- 约定：

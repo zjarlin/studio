@@ -147,6 +147,19 @@ export type { OrderDirection } from './order.ts'
  */
 export { repairNullsKeyword, repairNullsKeywordOf } from './order-executor.ts'
 export { databaseNowOf } from './clock.ts'
+export {
+  InstanceSlotClaimer,
+  INSTANCE_SLOT_CLAIMER,
+  LegacyIdGenerator,
+  SLOT_BITS,
+  SLOT_COUNT,
+  SLOT_LOCK_KEY_PREFIX,
+  UNASSIGNED_SLOT,
+  claimInstanceSlot,
+  legacyIdGenerator,
+  type SlotLease,
+  type SlotLockPort,
+} from './legacy-ids.ts'
 export type {
   QueryComputedBuilder,
   QueryOptions,

@@ -88,6 +88,12 @@ function segmentsAfterComponents(path) {
 const DEFINE_NAME = /defineOptions\(\s*\{[^}]*?\bname\s*:\s*['"]([A-Za-z0-9_]+)['"]/s
 
 /**
+ * 包名与目录名不对应的例外：已发布到 npm 的中央包改名要换发行名与全部消费方，
+ * 由专门的发版流程处理，不在普通改目录时顺手改。
+ */
+const NAME_DIR_EXCEPTIONS = { '@zjarlin/plugin-sdk': 'std-plugin-sdk' }
+
+/**
  * @param {string} appRoot 应用仓库根（含 `studio/`）
  */
 export function checkNaming(appRoot) {
@@ -116,7 +122,7 @@ export function checkNaming(appRoot) {
           problems.push(
             `${at}: 包名 \`${manifest.name}\` 不是 kebab-case。` +
               `包名会出现在 exports 子路径、\`--filter\` 参数与 import 里，统一小写连字符；` +
-              `大驼峰只留给组件名（例如 \`@zjarlin/iot-alert-ui\`，不是 \`@zjarlin/iotAlert-ui\`）。`
+              `大驼峰只留给组件名（例如 \`@zjarlin/iot-alert\`，不是 \`@zjarlin/iotAlert-ui\`）。`
           )
         }
         // 目录名同样是包名的一半：`import '@zjarlin/iotAlert-ui'` 是错的，
@@ -133,7 +139,12 @@ export function checkNaming(appRoot) {
         // `@zjarlin/foo` 必须住在 `foo/` 里：门禁只认这一个名字，包名和目录名
         // 写成两个名字，改一处漏一处就会留下两边对不上的包。目录名或包名已经
         // 因形状不合格报过的那条不再重复报同一个名字。
-        if (manifest.name.startsWith('@zjarlin/') && KEBAB.test(dirName) && KEBAB.test(manifest.name.slice('@zjarlin/'.length))) {
+        if (
+          manifest.name.startsWith('@zjarlin/') &&
+          KEBAB.test(dirName) &&
+          KEBAB.test(manifest.name.slice('@zjarlin/'.length)) &&
+          NAME_DIR_EXCEPTIONS[manifest.name] !== dirName
+        ) {
           const declared = manifest.name.slice('@zjarlin/'.length)
           if (declared !== dirName) {
             problems.push(

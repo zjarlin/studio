@@ -51,7 +51,7 @@ function parseArgs(argv) {
   return flags
 }
 
-/** `@zjarlin/system-post-ui` → `system-post`；`@zjarlin/demo` → `demo`。 */
+/** `@zjarlin/system-post` → `system-post`；`@zjarlin/demo` → `demo`。 */
 export function kebabOfName(name) {
   const bare = name.includes('/') ? name.slice(name.indexOf('/') + 1) : name
   return bare.replace(/-ui$/, '')
@@ -72,7 +72,7 @@ const PACKAGE = /^@[a-z][a-z0-9]*(-[a-z0-9]+)*\/[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 export function plan(options) {
   const problems = []
   if (!KINDS.includes(options.kind)) problems.push(`--kind 必须是 ${KINDS.join(' / ')}（收到 ${options.kind ?? '(空)'}）`)
-  if (!PACKAGE.test(options.name ?? '')) problems.push(`--name 必须是带 scope 的 kebab 包名（如 @zjarlin/system-post-ui）`)
+  if (!PACKAGE.test(options.name ?? '')) problems.push(`--name 必须是带 scope 的 kebab 包名（如 @zjarlin/system-post）`)
   if (!options.dir) problems.push('--dir 必填')
   // 与 naming-check 同一条规矩：`@zjarlin/<名字>` 必须落在名为 `<名字>` 的目录里。
   if (options.dir && options.name?.startsWith('@zjarlin/')) {

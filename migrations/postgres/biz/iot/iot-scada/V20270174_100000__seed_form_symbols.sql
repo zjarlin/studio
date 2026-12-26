@@ -1,6 +1,6 @@
 -- 种入表单源码图元：5 个 SYMBOL 资产（tenant 0），源码可在图元工坊里直接编辑。
 --
--- 来源：plugins/std-plugin-scada/packages/widgets/frontend/plugins/form-widgets/source/
+-- 来源：plugins/std-plugin-scada/packages/scada-widgets/frontend/plugins/form-widgets/source/
 -- 生成：bun run --cwd plugins/std-plugin-scada symbols:seed-form —— 不要手改本文件。
 --
 -- 约定：

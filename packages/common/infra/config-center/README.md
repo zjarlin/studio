@@ -37,7 +37,7 @@ HTTP 实现 `HttpDatabaseConnectionServiceImpl` 在 `shared/database-connection-
 配置项统一包含：
 
 - `key`：环境键，例如 `DB_HOST`、`SQLITE_LOCATION`、`MINIO_ENDPOINT`、`STORAGE_PATH`
-  （前两个是宿主引导期键；`MINIO_*` / `STORAGE_PATH` 由 `@zjarlin/system-file-ui` 自注册）；
+  （前两个是宿主引导期键；`MINIO_*` / `STORAGE_PATH` 由 `@zjarlin/system-file` 自注册）；
 - `value`：字符串值。后端业务代码优先注入 `Env` 后写 `env.get('KEY')`（编译期补全）；
   运行期才知道名字的键用 `getDynamic()`，或在确有「按键查询」语义时用
   `ConfigCenterService.getEnv(key)`。宿主启动时用 `listEnv()` 一次取全量

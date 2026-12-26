@@ -84,14 +84,14 @@
       "@zjarlin/cordis-ext": ["./packages/common/infra/cordis-ext/frontend/index.ts"],
       "@zjarlin/cordis-ext/frontend": ["./packages/common/infra/cordis-ext/frontend/index.ts"],
       "@zjarlin/cordis-ext/frontend/*": ["./packages/common/infra/cordis-ext/frontend/*"],
-      "@zjarlin/system-dict-ui/shared": ["./packages/system/system-dict/shared/index.ts"],
-      "@zjarlin/system-user-ui/shared": ["./packages/system/system-user/shared/index.ts"],
-      "@zjarlin/system-auth/session": ["./packages/system/system-auth/frontend/session.ts"],
-      "@zjarlin/system-auth/account": ["./packages/system/system-auth/frontend/account/account.ts"],
-      "@zjarlin/system-auth/account/profile": ["./packages/system/system-auth/frontend/account/profile.ts"],
-      "@zjarlin/system-auth/account/session-refresh": ["./packages/system/system-auth/frontend/account/session-refresh.mjs"],
-      "@zjarlin/system-auth/account/profile-upload": ["./packages/system/system-auth/frontend/account/profile-upload.mjs"],
-      "@zjarlin/system-auth/di": ["./packages/system/system-auth/frontend/di.ts"],
+      "@zjarlin/system-dict/shared": ["./packages/system/system-dict/shared/index.ts"],
+      "@zjarlin/system-user/shared": ["./packages/system/system-user/shared/index.ts"],
+      "@zjarlin/system-auth/session": ["packages/deadcode/system-auth/frontend/session.ts"],
+      "@zjarlin/system-auth/account": ["packages/deadcode/system-auth/frontend/account/account.ts"],
+      "@zjarlin/system-auth/account/profile": ["packages/deadcode/system-auth/frontend/account/profile.ts"],
+      "@zjarlin/system-auth/account/session-refresh": ["packages/deadcode/system-auth/frontend/account/session-refresh.mjs"],
+      "@zjarlin/system-auth/account/profile-upload": ["packages/deadcode/system-auth/frontend/account/profile-upload.mjs"],
+      "@zjarlin/system-auth/di": ["packages/deadcode/system-auth/frontend/di.ts"],
       "@zjarlin/system-permission/shared": ["./packages/system/system-permission/shared/index.ts"],
       "@zjarlin/config-center/active": ["./packages/common/infra/config-center/frontend/shell/active.ts"],
       "@zjarlin/config-center/host": ["./packages/common/infra/config-center/frontend/shell/host.ts"],
@@ -116,8 +116,8 @@
       "@zjarlin/config-center/backend/host-plugin": ["./packages/common/infra/config-center/backend/host-env/host-plugin.ts"],
       "@zjarlin/captcha/shared": ["./packages/common/infra/captcha/shared/index.ts"],
       "@zjarlin/config-center/shared": ["./packages/common/infra/config-center/shared/index.ts"],
-      "@zjarlin/system-post-ui/shared": ["./packages/system/system-post/shared/index.ts"],
-      "@zjarlin/system-file-ui/shared": ["./packages/system/system-file/shared/index.ts"],
+      "@zjarlin/system-post/shared": ["./packages/system/system-post/shared/index.ts"],
+      "@zjarlin/system-file/shared": ["packages/deadcode/system-file/shared/index.ts"],
       "@zjarlin/cordis-ext/resolver": ["./packages/common/infra/cordis-ext/resolver.ts"],
       "@zjarlin/cordis-ext/container": ["./packages/common/infra/cordis-ext/container.ts"],
       "@zjarlin/cordis-ext/*": ["./packages/common/infra/cordis-ext/frontend/*"],
@@ -275,9 +275,6 @@
     // 由根 bun workspaces 安装、用 `bun test` 验证；本文件是宿主前端视图，
     // 把它收进来只会得到一堆「找不到模块 zod」的假错。
     "packages/common/infra-backend/plc4x-ts",
-    // MQTT 协议包与 plc4x-ts 同属协议层，只有 Node 半边（shared 纯函数 + backend mqtt.js 会话），
-    // 同样由根 bun workspaces 安装；宿主前端视图收进来只会得到无关的假错。
-    "packages/common/infra-backend/mqtt-ts",
     // JSON 工具包同样只有 Node 半边（纯函数、零运行时依赖），`types: ["bun"]` 与本文件的
     // `types: ["node"]` 不同；本文件是宿主前端视图，收进来只会得到无关的假错。
     "packages/common/infra/json-kit",

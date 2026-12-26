@@ -1,5 +1,5 @@
 /**
- * `/iot/driver` 与驱动域能力的**后端入口**（`@zjarlin/iot-driver-ui/backend`）。
+ * `/iot/driver` 与驱动域能力的**后端入口**（`@zjarlin/iot-driver/backend`）。
  *
  * 三块，按「谁产生、谁消费」分开：
  *

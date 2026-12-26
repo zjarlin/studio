@@ -28,8 +28,9 @@ try {
       allowed: () => allowed,
       initialVisible: true,
       editorLink: __STD_DEVTOOLS_EDITOR_LINK__ ?? undefined,
-      // Vite dev server 根在 frontend/，转回仓库相对路径需要这段前缀。
-      viteBase: 'studio/packages/plugin-foundation/std-studio/frontend',
+      // inspectorWorkspacePaths 已把 data-v-inspector 改成仓库根相对路径。
+      // 这里再加前缀会把同一段路径拼两次，点按钮打开的不是那个文件。
+      viteBase: '',
     }))
   }).catch(() => undefined)
 } catch {

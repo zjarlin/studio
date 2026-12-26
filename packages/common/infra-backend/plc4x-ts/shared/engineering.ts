@@ -16,8 +16,8 @@
  * - 缺省 `q=0, scale=1, offset=0`（恒等，直接返回原值，不做浮点运算）；
  * - 任何一项非有限值时**不**静默改成 0，而是判为「没配」——脏数据不该把读数变成 0。
  */
-import { jsonTokenText, rawJsonNumber } from "@zjarlin/json-kit/shared"
 import { PlcError } from "./errors.ts"
+import { jsonTokenText, rawJsonNumber } from "./json-integers.ts"
 
 
 /** 工程换算系数。三个都可缺省，缺省即恒等。 */
