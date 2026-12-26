@@ -16,6 +16,8 @@ default:
   image: std-aio-plugin-runner:bun-1.4.5
   tags:
     - std-aio
+  extra_hosts:
+    - "gitlab.lyokm.cn:192.168.31.182"
   cache:
     key:
       files:
