@@ -26,13 +26,13 @@ COPY package.json bun.lock bunfig.toml ./
 COPY studio/package.json studio/package.json
 COPY studio/patches studio/patches
 COPY studio/packages studio/packages
-ENV HOME=/app/home
+ENV HOME=/home/std-studio
 RUN bun install --production --filter std-studio --frozen-lockfile --ignore-scripts \
-  && mkdir -p /app/home/.local/share/std-studio \
-  && echo 'std-studio:x:1000:1000:std-studio:/app/home:/usr/sbin/nologin' >> /etc/passwd \
+  && mkdir -p /home/std-studio/.local/share/std-studio \
+  && echo 'std-studio:x:1000:1000:std-studio:/home/std-studio:/usr/sbin/nologin' >> /etc/passwd \
   && echo 'std-studio:x:1000:' >> /etc/group \
-  && chown -R 1000:1000 /app/home
-ENV XDG_DATA_HOME=/app/home/.local/share
+  && chown -R 1000:1000 /home/std-studio
+ENV XDG_DATA_HOME=/home/std-studio/.local/share
 COPY studio/packages/plugin-foundation/std-studio/backend studio/packages/plugin-foundation/std-studio/backend
 COPY studio/packages/plugin-foundation/std-studio/shared studio/packages/plugin-foundation/std-studio/shared
 COPY studio/packages/plugin-foundation/std-studio/package.json studio/packages/plugin-foundation/std-studio/package.json
