@@ -2,10 +2,9 @@
   // 编辑器 / ts-plugin 用的本地视图（不参与 CI 通过 / 失败判定；CI 跑的是各包自己的
   // `tsc -p tsconfig.json`）。
   //
-  // 依赖位置：2026-11 起全仓统一 bun workspaces + `linker = "hoisted"`，80 个 workspace 的
-  // 依赖都被提升到**仓库根** `node_modules`。所以下面的 paths 一律指 `../node_modules/*`；
-  // 历史写法 `../ui/node_modules/*` 在 hoisted 布局下已不存在（只有版本冲突的少数几份
-  // 会留在 `ui/node_modules`，当前是 `@types/node`（22.x 对根的 24.x）与 `@zjarlin`）。
+  // 依赖位置：全仓统一 bun workspaces + `linker = "hoisted"`，依赖都被提升到**仓库根**
+  // `node_modules`（std-aio 根）。studio 自身不再有 node_modules，所以下面的 paths 一律
+  // 指 `../../node_modules/*`（相对本文件 studio/ → std-aio 根）。
   //
   // TS 7 的两条硬约束（改这个文件前先看）：
   //   1. `baseUrl` 已被删除，写了直接 TS5102；
@@ -30,25 +29,25 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
     "types": ["node"],
-    "typeRoots": ["../node_modules/@types"],
+    "typeRoots": ["../../node_modules/@types"],
     "paths": {
       // 与宿主 ui/tsconfig.json 同一原因：Cordis 的 `Service` 等增强内部 `./context.ts`，
       // 仓库增强必须指向同一个声明模块，否则 `Context` 会分裂成两个身份。
       "@deepseek-ai/cordis/lib/types/context": [
-        "./../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
+        "../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
       ],
       // scada-ui 的 api 层（scadaApi.ts、text3d/generation.ts）按宿主约定用 @/ 引用宿主实现。
       "@/*": ["./../ui/src/*"],
-      "vue": ["./../node_modules/vue"],
-      "vue-i18n": ["./../node_modules/vue-i18n"],
-      "vue-router": ["./../node_modules/vue-router"],
-      "element-plus": ["./../node_modules/element-plus"],
-      "element-plus/*": ["./../node_modules/element-plus/*"],
-      "@element-plus/icons-vue": ["./../node_modules/@element-plus/icons-vue"],
-      "leafer-ui": ["./../node_modules/leafer-ui"],
-      "three": ["./../node_modules/three"],
-      "three/*": ["./../node_modules/three/*"],
-      "@form-create/element-ui": ["./../node_modules/@form-create/element-ui"],
+      "vue": ["../../node_modules/vue"],
+      "vue-i18n": ["../../node_modules/vue-i18n"],
+      "vue-router": ["../../node_modules/vue-router"],
+      "element-plus": ["../../node_modules/element-plus"],
+      "element-plus/*": ["../../node_modules/element-plus/*"],
+      "@element-plus/icons-vue": ["../../node_modules/@element-plus/icons-vue"],
+      "leafer-ui": ["../../node_modules/leafer-ui"],
+      "three": ["../../node_modules/three"],
+      "three/*": ["../../node_modules/three/*"],
+      "@form-create/element-ui": ["../../node_modules/@form-create/element-ui"],
       // 包内裸依赖（qs / axios / echarts / monaco-editor 等）回落到宿主 node_modules。
       // 页面包/基础 UI 在 vite 里靠 alias 解析；编辑器（Volar/ts-plugin）只认 tsconfig paths，
       // 缺少 ui-kit 别名会让页面包无法解析宿主端口。
@@ -85,14 +84,12 @@
       "@zjarlin/cordis-ext/frontend": ["./packages/common/infra/cordis-ext/frontend/index.ts"],
       "@zjarlin/cordis-ext/frontend/*": ["./packages/common/infra/cordis-ext/frontend/*"],
       "@zjarlin/system-dict/shared": ["./packages/system/system-dict/shared/index.ts"],
-      "@zjarlin/system-user/shared": ["./packages/system/system-user/shared/index.ts"],
-      "@zjarlin/system-auth/session": ["packages/deadcode/system-auth/frontend/session.ts"],
-      "@zjarlin/system-auth/account": ["packages/deadcode/system-auth/frontend/account/account.ts"],
-      "@zjarlin/system-auth/account/profile": ["packages/deadcode/system-auth/frontend/account/profile.ts"],
-      "@zjarlin/system-auth/account/session-refresh": ["packages/deadcode/system-auth/frontend/account/session-refresh.mjs"],
-      "@zjarlin/system-auth/account/profile-upload": ["packages/deadcode/system-auth/frontend/account/profile-upload.mjs"],
-      "@zjarlin/system-auth/di": ["packages/deadcode/system-auth/frontend/di.ts"],
-      "@zjarlin/system-permission/shared": ["./packages/system/system-permission/shared/index.ts"],
+      "@zjarlin/system-auth/session": ["./packages/system/system-auth/frontend/session.ts"],
+      "@zjarlin/system-auth/account": ["./packages/system/system-auth/frontend/account/account.ts"],
+      "@zjarlin/system-auth/account/profile": ["./packages/system/system-auth/frontend/account/profile.ts"],
+      "@zjarlin/system-auth/account/session-refresh": ["./packages/system/system-auth/frontend/account/session-refresh.mjs"],
+      "@zjarlin/system-auth/account/profile-upload": ["./packages/system/system-auth/frontend/account/profile-upload.mjs"],
+      "@zjarlin/system-auth/di": ["./packages/system/system-auth/frontend/di.ts"],
       "@zjarlin/config-center/active": ["./packages/common/infra/config-center/frontend/shell/active.ts"],
       "@zjarlin/config-center/host": ["./packages/common/infra/config-center/frontend/shell/host.ts"],
       "@zjarlin/config-center/application": ["./packages/common/infra/config-center/frontend/shell/application.ts"],
@@ -116,8 +113,6 @@
       "@zjarlin/config-center/backend/host-plugin": ["./packages/common/infra/config-center/backend/host-env/host-plugin.ts"],
       "@zjarlin/captcha/shared": ["./packages/common/infra/captcha/shared/index.ts"],
       "@zjarlin/config-center/shared": ["./packages/common/infra/config-center/shared/index.ts"],
-      "@zjarlin/system-post/shared": ["./packages/system/system-post/shared/index.ts"],
-      "@zjarlin/system-file/shared": ["packages/deadcode/system-file/shared/index.ts"],
       "@zjarlin/cordis-ext/resolver": ["./packages/common/infra/cordis-ext/resolver.ts"],
       "@zjarlin/cordis-ext/container": ["./packages/common/infra/cordis-ext/container.ts"],
       "@zjarlin/cordis-ext/*": ["./packages/common/infra/cordis-ext/frontend/*"],
@@ -257,7 +252,7 @@
     // `vite/client` 取**仓库根**那份：2026-11 起 bun workspaces 是 hoisted 布局，vite 只有根
     // 一棵（`ui/node_modules` 只剩版本冲突的 `@types/node` 与 `@zjarlin`）。写 `../ui/node_modules/...`
     // 会变成「整个 program 一个 vite 类型都没有」的静默失效，所以要按布局事实写路径。
-    "../node_modules/vite/client.d.ts",
+    "../../node_modules/vite/client.d.ts",
     "packages/common/ui-kit/frontend/types/auto-imports.d.ts",
     "packages/common/ui-kit/frontend/types/global.d.ts",
     "packages/common/ui-kit/frontend/types/vue-shims.d.ts"
