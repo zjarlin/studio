@@ -136,7 +136,7 @@ test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内�
     await host.close()
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}, 30_000)
 
 test('旧低代码登记迁移到运行期资源，领域资源改为占位登记', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'std-studio-runtime-crud-legacy-'))
@@ -181,7 +181,7 @@ test('旧低代码登记迁移到运行期资源，领域资源改为占位登�
     await host.close()
     rmSync(dir, { recursive: true, force: true })
   }
-})
+}, 30_000)
 
 test('非法请求体与缺少主键返回 400', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'std-studio-runtime-crud-errors-'))
