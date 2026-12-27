@@ -36,13 +36,6 @@ const CORE_WHITELIST = Object.freeze({
     '地图组件内部的容器 form，不是录入表单。',
   'studio/packages/common/infra-ui/http/frontend/AxiosConfigPanel.vue':
     'HTTP 客户端配置（baseURL / 超时 / 拦截器），不是业务实体。',
-  'studio/packages/system/system-user/frontend/views/profile/PersonalCenter.vue':
-    '个人中心：读的是登录用户自己的资料，走的是 profile 端点而不是实体 CRUD。',
-  'studio/packages/system/system-user/frontend/views/profile/components/ResetPwd.vue':
-    '修改密码：两次输入一致性与旧密码校验是页面语义，契约表达不了。',
-  'studio/packages/system/system-user/frontend/components/sidebar-menu-admin-layer/MenuGroupDialog.vue':
-    '侧栏「移入分组」弹窗：改的是菜单树父子关系（`parent_id` / `definition.menu.parentPath`），' +
-    '没有 lowcode 契约模型；字段是「现有目录选择 / 新建目录名与路径」两套互斥状态。',
   'studio/packages/system/system-agent/frontend/components/ai-agent-chat/ChatSettingsDialog.vue':
     'AI 会话设置：本地偏好（模型 / 温度），不落业务表。',
   'studio/packages/common/infra/runtime-crud/frontend/MetadataEditor.vue':
@@ -95,8 +88,6 @@ const CORE_WHITELIST = Object.freeze({
     '规则模板字段：插入模板变量的内联控件。',
   'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/config/AlertReceiveTypes.vue':
     '接收方式：勾选渠道后按渠道展开各自的配置块。',
-  'studio/packages/system/system-file/frontend/views/infra/file-config/FileConfigForm.vue':
-    '文件存储配置：按存储类型（本地 / S3 / OSS …）整组替换字段。',
 })
 
 /**
@@ -126,12 +117,6 @@ const ASSOCIATION_FORMS = Object.freeze({
   'studio/packages/common/infra/runtime-crud/frontend/views/registration/index.vue':
     '运行时资源登记表单：它写的是 `runtime_resource.definition`（Avue option 原文），' +
     '不是业务实体 —— 用 `MetadataForm` 渲染它等于让 option 描述它自己。',
-  'studio/packages/system/system-user/frontend/views/system/role/RoleAssignMenuForm.vue':
-    '分配角色菜单：菜单树的勾选结果直接写 `role_menu_mapping`，没有「字段表」可言。',
-  'studio/packages/system/system-user/frontend/views/system/role/RoleDataPermissionForm.vue':
-    '分配数据权限：数据范围枚举 + 部门树的组合，是关联写操作。',
-  'studio/packages/system/system-user/frontend/views/system/user/UserAssignRoleForm.vue':
-    '分配用户角色：角色多选的关联写操作，没有实体字段。',
   'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/config/AlertConfigForm.vue':
     '告警配置：`receiveTypes` 勾选的渠道会决定提交时保留哪几个模板编码（不勾就丢键），' +
     '`pushRecipients` / `pushRecipientIds` 是同一关系的两种形状，另有「规则远程搜索 + 历史规则回退到旧场景联动表」。' +

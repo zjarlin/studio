@@ -761,7 +761,7 @@ test('手写录入表单：`:inline="true"` 的搜索栏放行', () => {
 test('手写录入表单：白名单文件放行（含待迁移）', () => {
   const root = fixture()
   // 直接从真实白名单里取一条，避免「白名单改了、用例没跟上」。
-  const rel = 'studio/packages/system/system-user/frontend/views/system/role/RoleAssignMenuForm.vue'
+  const rel = 'studio/packages/biz/login-ui/frontend/account/LoginForm.vue'
   write(root, rel, '<template><el-form :model="form"><el-form-item prop="x" /></el-form></template>\n')
   assert.deepEqual(checkManualForms(root).problems, [])
 })
