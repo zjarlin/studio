@@ -1058,8 +1058,6 @@ const TREE_KIT_SCOPE = [
   // `useCache` 归存储端口（`host/storage-cache.ts`）。目录按后缀分组正是要消除的形态，
   // 所以这里不再登记它 —— 若它重新出现，扫描会因为在 scope 里缺失而看得出来。
   'packages/plugin-foundation/std-studio/frontend/plugins/layout',
-  'packages/system/system-user/backend',
-  'packages/system/system-user/frontend',
   'packages/system/system-auth/backend',
 ]
 

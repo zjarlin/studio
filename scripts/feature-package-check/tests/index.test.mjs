@@ -638,7 +638,7 @@ test('构建产物与 node_modules 不参与判定', () => {
 // —— 第十三条：树操作统一走 tree-kit ——
 
 /** 造一个落在门禁扫描范围内的文件。 */
-const treeScopeFile = (root, rel, content) => write(root, `studio/packages/system/system-user/backend/${rel}`, content)
+const treeScopeFile = (root, rel, content) => write(root, `studio/packages/system/system-auth/backend/${rel}`, content)
 
 test('树操作：用了 tree-kit 的文件不再查手写模式', () => {
   const root = fixture()

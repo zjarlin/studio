@@ -90,15 +90,13 @@ const sourcePaths = [
   'studio/packages/plugin-foundation/std-studio/frontend/plugins/layout/styles/components.css',
   'studio/packages/plugin-foundation/std-studio/frontend/shell.css'
 ]
-const permissionPolicy = 'studio/packages/system/system-permission/shared/index.ts'
+const permissionPolicy = 'studio/packages/common/infra-ui/ui-ports/shared/permission.ts'
 const permissionRules = 'studio/packages/common/components/ui-foundation/frontend/value/permission.ts'
 const authContract = 'studio/packages/system/system-auth/shared/session.mjs'
-const dictContract = 'studio/packages/system/system-dict/shared/index.ts'
-const userContract = 'studio/packages/system/system-user/shared/index.ts'
-const permissionGates = 'studio/packages/system/system-permission/frontend/host/permission.ts'
+const dictContract = 'studio/packages/common/infra-ui/ui-ports/shared/dict.ts'
+const permissionGates = 'studio/packages/common/infra-ui/ui-ports/frontend/host/permission.ts'
 if (needsPermission) { sourcePaths.push(permissionGates, permissionPolicy, permissionRules) }
 if (dataProviders.dict) { sourcePaths.push(dictContract, 'studio/packages/system/system-dict/shared/dict-data.mjs') }
-if (dataProviders.user) { sourcePaths.push(userContract) }
 if (needsHostAuth) { sourcePaths.push(HOST_AUTH_IMPLEMENTATION, authContract) }
 if (hostedRoute) { sourcePaths.push('studio/packages/biz/scada/scada-host/frontend/host/source-route.mjs') }
 const stylePaths = sourcePaths.filter((name) => name.endsWith('.css'))
@@ -132,23 +130,13 @@ async function loadDictOptions() {
   try { await pending } finally { pending = undefined }
 }
 export const dictPort = { getDictMap: () => dictionary.value, getDictOptions: (type: string) => dictionary.value[type], loadDictOptions, resetDict: loadDictOptions }` : ''}
-${dataProviders.user ? `const profile = shallowRef<any>(null)
-export const userPort = { useUserStore: () => ({
-  get user() { if (!profile.value) { throw new Error('用户信息尚未就绪') }; return profile.value },
-  setUserNicknameAction: (nickname: string) => { if (profile.value) { profile.value = { ...profile.value, nickname } } },
-  setUserAvatarAction: (avatar: string) => { if (profile.value) { profile.value = { ...profile.value, avatar } } }
-}) }` : ''}
 let disposed = false
 export async function loadDataProviders(permission: unknown) {
-${dataProviders.user ? `  const user = (permission as any)?.user
-  if (!user || !['number', 'string'].includes(typeof user.id) || typeof user.nickname !== 'string' || typeof user.avatar !== 'string') { throw new Error('权限响应缺少真实用户资料') }
-  profile.value = { ...user }` : ''}
 ${dataProviders.dict ? '  await loadDictOptions()' : ''}
 }
 export function clearDataProviders() {
   disposed = true
 ${dataProviders.dict ? '  dictionary.value = {}' : ''}
-${dataProviders.user ? '  profile.value = null' : ''}
 }
 ` })
 }
@@ -203,8 +191,7 @@ ${needsPermission ? `import { HOST_PERMISSION } from '../${permissionPolicy}'
 import { createPermissionChecks } from '../${permissionRules}'
 import { getSessionState, installPermissionSnapshot, clearPermissionSnapshot } from './permission-state.ts'` : ''}
 ${dataProviders.dict ? `import { HOST_DICT } from '../${dictContract}'` : ''}
-${dataProviders.user ? `import { HOST_USER } from '../${userContract}'` : ''}
-${dataProviders.dict || dataProviders.user ? `import { ${dataProviders.dict ? 'dictPort, ' : ''}${dataProviders.user ? 'userPort, ' : ''}loadDataProviders, clearDataProviders } from './data-providers.ts'` : ''}
+${dataProviders.dict ? `import { dictPort, loadDataProviders, clearDataProviders } from './data-providers.ts'` : ''}
 import './utilities.css'
 ${componentStyles}
 ${hostStyles}
@@ -277,7 +264,7 @@ onUnmounted(() => { disposed = true; ${needsPermission ? 'clearPermissionSnapsho
 // 沙箱内的端口消费者共用这份绑定表。
 const resolver = createStaticResolver([
   [HOST_I18N, { translate: (key: string) => String(i18n.global.t(key)), locale: () => 'zh-CN' }],
-  [HOST_ICON_RENDERER, { renderSVG }]${needsHostAuth ? ',\n  [HOST_AUTH, hostAuthPort]' : ''}${needsPermission ? ',\n  [HOST_PERMISSION, hostPermissionPort]' : ''}${dataProviders.dict ? ',\n  [HOST_DICT, dictPort]' : ''}${dataProviders.user ? ',\n  [HOST_USER, userPort]' : ''}
+  [HOST_ICON_RENDERER, { renderSVG }]${needsHostAuth ? ',\n  [HOST_AUTH, hostAuthPort]' : ''}${needsPermission ? ',\n  [HOST_PERMISSION, hostPermissionPort]' : ''}${dataProviders.dict ? ',\n  [HOST_DICT, dictPort]' : ''}
 ])
 useResolverScope(resolver)
 onUnmounted(installServiceResolver(resolver))
