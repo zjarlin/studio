@@ -38,6 +38,7 @@
     "@zjarlin/plugin-sdk": "workspace:*",
     "@zjarlin/runtime-crud": "workspace:*",
     "@zjarlin/system-agent": "workspace:*",
+    "@zjarlin/system-job": "workspace:*",
     "@zjarlin/system-runtime-crud": "workspace:*",
     "@zjarlin/tgm-ext": "workspace:*",
     "@zjarlin/ui-icon": "workspace:*",
