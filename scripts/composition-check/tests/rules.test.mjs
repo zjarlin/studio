@@ -151,7 +151,7 @@ test("C5 手写表单白名单里的复合控件不报", () => {
   const root = fixture();
   write(
     root,
-    "studio/packages/system/system-user/frontend/views/profile/PersonalCenter.vue",
+    "studio/packages/biz/login-ui/frontend/account/LoginForm.vue",
     page(`<el-form>${fields}</el-form>`),
   );
   assert.ok(!rules(run(root)).includes("page-inline-form-fields"));
