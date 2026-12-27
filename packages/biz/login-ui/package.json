@@ -46,6 +46,7 @@
     "@zjarlin/system-auth": "workspace:*",
     "@zjarlin/ui-foundation": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
+    "crypto-js": "^4.2.0",
     "vue": "catalog:peer"
   },
   "peerDependenciesMeta": {
