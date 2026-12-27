@@ -16,8 +16,8 @@ const previewMultiTenant = ref(false)
 <template>
     <UiDialog v-model="visible" :title="t('login.preview')" width="min(1180px, 96vw)" top="3vh" append-to-body
         class="login-preview-dialog" destroy-on-close>
-        <p class="login-preview-hint">{{ t('login.previewHint') }}</p>
-        <div class="login-preview-surface">
+        <p class="mb-14px text-[var(--el-text-color-secondary)] text-13px">{{ t('login.previewHint') }}</p>
+        <div class="overflow-hidden border-1px border-solid border-[var(--panel-border-color)] rounded-16px">
             <LoginPresentation embedded :configuration="settings.login">
                 <UiForm label-position="top" @submit.prevent>
                     <UiFormItem :label="t('account.username')">
@@ -29,15 +29,15 @@ const previewMultiTenant = ref(false)
                             type="password" size="large" disabled />
                     </UiFormItem>
                     <UiCheckbox v-if="settings.login.showTenant" v-model="previewMultiTenant"
-                        class="login-preview-remember">{{ t('account.multiTenant') }}</UiCheckbox>
+                        class="mb-18px">{{ t('account.multiTenant') }}</UiCheckbox>
                     <UiFormItem v-if="settings.login.showTenant && previewMultiTenant" :label="t('account.tenantId')" required>
                         <UiInput :placeholder="t('login.previewTenant')" :aria-label="t('account.tenantId')"
                             size="large" disabled />
                     </UiFormItem>
-                    <UiCheckbox v-if="settings.login.rememberAccount" class="login-preview-remember">{{
+                    <UiCheckbox v-if="settings.login.rememberAccount" class="mb-18px">{{
                         t('login.previewRemember')
                         }}</UiCheckbox>
-                    <UiButton type="primary" size="large" class="login-preview-submit" disabled>{{
+                    <UiButton type="primary" size="large" class="block w-full" disabled>{{
                         t('account.login')
                         }}</UiButton>
                 </UiForm>
@@ -45,26 +45,3 @@ const previewMultiTenant = ref(false)
         </div>
     </UiDialog>
 </template>
-
-<style scoped>
-.login-preview-hint {
-    margin-bottom: 14px;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-}
-
-.login-preview-surface {
-    overflow: hidden;
-    border: 1px solid var(--panel-border-color);
-    border-radius: 16px;
-}
-
-.login-preview-remember {
-    margin-bottom: 18px;
-}
-
-.login-preview-submit {
-    display: block;
-    width: 100%;
-}
-</style>

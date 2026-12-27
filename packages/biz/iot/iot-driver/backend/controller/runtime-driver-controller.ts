@@ -65,7 +65,7 @@ export class RuntimeDriverController extends ApiController {
   readonly routeApp: AnyElysia
   private readonly service: RuntimeDriverService
 
-  constructor(@inject(GRM_DB) db: Pick<Db, 'connection' | 'client'>) {
+  constructor(@inject(GRM_DB) db: Pick<Db, 'connection' | 'client' | 'registerModels'>) {
     super()
     this.service = new RuntimeDriverService(db)
     this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)

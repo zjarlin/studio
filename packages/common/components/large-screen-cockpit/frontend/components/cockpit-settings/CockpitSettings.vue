@@ -85,56 +85,23 @@ watch(
 onMounted(() => void refresh())
 </script>
 <template>
-  <section class="cockpit-settings">
-    <p class="cockpit-settings-description">{{ t('cockpit.settingsDescription') }}</p>
-    <p class="cockpit-settings-current">
-      <span class="cockpit-settings-label">{{ t('cockpit.current') }}</span>
+  <section class="flex flex-col gap-12px">
+    <p class="m-0 text-[var(--el-text-color-regular)] text-13px leading-[1.6]">{{ t('cockpit.settingsDescription') }}</p>
+    <p class="flex gap-8px m-0 text-14px">
+      <span class="text-[var(--el-text-color-secondary)]">{{ t('cockpit.current') }}</span>
       <span v-if="current">{{ current.title }}</span>
-      <span v-else class="cockpit-settings-empty">{{ t('cockpit.none') }}</span>
+      <span v-else class="text-[var(--el-text-color-placeholder)]">{{ t('cockpit.none') }}</span>
     </p>
     <UiAlert v-if="error" :title="t('cockpit.loadFailed').replace('{reason}', error)" type="warning"
       :closable="false" />
-    <UiSelect v-model="model" class="cockpit-settings-select" :aria-label="t('cockpit.current')"
+    <UiSelect v-model="model" class="w-full" :aria-label="t('cockpit.current')"
       :loading="loading" :placeholder="t('cockpit.loading')" @change="select">
       <UiOption v-for="item in choices" :key="item.key" :label="item.title" :value="item.key" />
     </UiSelect>
     <UiEmpty v-if="!loading && !choices.length && !error" :description="t('cockpit.empty')" />
-    <div class="cockpit-settings-actions">
+    <div class="flex gap-8px justify-end">
       <UiButton :disabled="!current" @click="reset">{{ t('cockpit.reset') }}</UiButton>
       <UiButton :disabled="loading" :loading="loading" @click="refresh">{{ t('cockpit.reload') }}</UiButton>
     </div>
   </section>
 </template>
-<style scoped>
-.cockpit-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.cockpit-settings-description {
-  margin: 0;
-  color: var(--el-text-color-regular);
-  font-size: 13px;
-  line-height: 1.6;
-}
-.cockpit-settings-current {
-  display: flex;
-  gap: 8px;
-  margin: 0;
-  font-size: 14px;
-}
-.cockpit-settings-label {
-  color: var(--el-text-color-secondary);
-}
-.cockpit-settings-empty {
-  color: var(--el-text-color-placeholder);
-}
-.cockpit-settings-select {
-  width: 100%;
-}
-.cockpit-settings-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-</style>

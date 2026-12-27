@@ -41,7 +41,7 @@ function verify() {
     <UiDialog :model-value="true" :title="t('title')" width="min(390px, calc(100vw - 32px))" align-center
         append-to-body :close-on-click-modal="false" @update:model-value="emit('cancel')">
         <p>{{ t('slide') }}</p>
-        <svg viewBox="0 0 310 120" class="board" role="img" :aria-label="t('image')">
+        <svg viewBox="0 0 310 120" class="block w-full" role="img" :aria-label="t('image')">
             <rect width="310" height="120" fill="#e5f3f5" />
             <path d="M0 83 55 44 89 67 136 26 181 76 240 42 310 82V120H0z" fill="#95bec2" />
             <path d="M0 99Q67 73 140 97t170-9v32H0z" fill="#52858e" />
@@ -49,7 +49,7 @@ function verify() {
                 stroke="white" />
             <path :d="piece" :transform="`translate(${offset} ${challenge.height})`" fill="#e4ae4f" stroke="#694917" />
         </svg>
-        <input v-model.number="offset" class="slider" type="range" min="0" max="269" step="1" :aria-label="t('slide')"
+        <input v-model.number="offset" class="block w-full mt-12px mx-0 mb-0 [accent-color:var(--el-color-primary)]" type="range" min="0" max="269" step="1" :aria-label="t('slide')"
             @keyup.enter="verify" />
         <p v-if="message" role="alert">{{ t(message) }}</p>
         <template #footer>
@@ -59,16 +59,3 @@ function verify() {
         </template>
     </UiDialog>
 </template>
-
-<style scoped>
-.board,
-.slider {
-    display: block;
-    width: 100%;
-}
-
-.slider {
-    margin: 12px 0 0;
-    accent-color: var(--el-color-primary);
-}
-</style>

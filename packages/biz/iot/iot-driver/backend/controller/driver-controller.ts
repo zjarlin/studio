@@ -285,7 +285,7 @@ export class DriverController extends ApiController {
    * `config-validation.ts` 的纯函数即可（与 `listCapabilities()` 等目录调用同一处置）。
    * 少一个参数也让只造路由表、从不发请求的用例不必为一个不碰的服务补实参。
    */
-  constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>) {
+  constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client' | 'registerModels'>) {
     super()
     this.routeApp = createRoutePlugin<HttpContext>(ROUTE_KEY, (app: AnyElysia) => { defineRuntimeRoutes(app)
   .get('/list', async () => {

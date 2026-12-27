@@ -8,7 +8,7 @@ defineProps<{
 </script>
 
 <template>
-  <svg class="shell-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+  <svg class="block w-1em h-1em flex-none" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <g v-if="name === 'search'">
       <circle cx="10.4" cy="10.4" r="6.4" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.6" />
       <circle cx="10.4" cy="10.4" r="3.4" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1" />
@@ -71,12 +71,3 @@ defineProps<{
     </g>
   </svg>
 </template>
-
-<style scoped>
-.shell-icon {
-  display: block;
-  width: 1em;
-  height: 1em;
-  flex: none;
-}
-</style>

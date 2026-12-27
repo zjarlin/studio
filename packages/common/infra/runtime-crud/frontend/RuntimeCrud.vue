@@ -3,35 +3,35 @@
         <UiAlert v-if="state.error" :title="state.error" type="error" :closable="false" show-icon>
             <UiButton link @click="controller.select(resource)">{{ t('retry') }}</UiButton>
         </UiAlert>
-        <div v-if="state.metadata?.permissions.read && (state.metadata.option?.title || metadataEditable)" class="runtime-crud__toolbar">
+        <div v-if="state.metadata?.permissions.read && (state.metadata.option?.title || metadataEditable)" class="flex items-center gap-12px mb-8px [&>.el-button]:[margin-inline-start:auto]">
             <h2 v-if="state.metadata.option?.title" class="m-0 text-lg font-semibold">{{ state.metadata.option.title }}</h2>
             <UiButton v-if="metadataEditable" :icon="'ep:setting'" :loading="metadataLoading" @click="openMetadataEditor()">
                 {{ t('metadata') }}
             </UiButton>
         </div>
         <!-- 左树右表：布局本身也是元数据（`option.split`），页面不为任何一张表写死 -->
-        <div v-if="state.metadata?.permissions.read && split" class="runtime-crud__split">
-            <aside class="runtime-crud__aside">
-                <div class="runtime-crud__aside-header">
-                    <span class="runtime-crud__aside-title">{{ split.title || t('splitTitle') }}</span>
+        <div v-if="state.metadata?.permissions.read && split" class="grid grid-cols-[260px_minmax(0,1fr)] gap-12px items-start max-[900px]:grid-cols-[minmax(0,1fr)]">
+            <aside class="border-1px border-solid border-[var(--el-border-color-lighter)] rounded-4px p-8px max-h-70vh overflow-auto">
+                <div class="flex items-center justify-between mb-8px">
+                    <span class="font-semibold">{{ split.title || t('splitTitle') }}</span>
                     <UiButton link :icon="'ep:refresh'" :loading="treeLoading" @click="reloadTree" />
                 </div>
                 <!-- 搜索框也在元数据里声明（`option.split.search`）：搜父表与子表哪些字段是数据 -->
-                <UiInput v-if="treeSearch" v-model="keyword" class="runtime-crud__aside-search" size="small"
+                <UiInput v-if="treeSearch" v-model="keyword" class="mb-8px" size="small"
                     clearable :prefix-icon="'ep:search'" :placeholder="treeSearchPlaceholder" />
                 <UiTree ref="treeRef" :data="treeRows" :props="treeProps" node-key="value"
                     :default-expanded-keys="expandedKeys" :expand-on-click-node="false"
                     :empty-text="keyword.trim() ? t('splitSearchEmpty') : t('splitEmpty')"
                     highlight-current @current-change="selectTreeNode">
                     <template #default="{ data }">
-                        <span class="runtime-crud__node" :class="{ 'is-item': data.item }">
+                        <span :class="data.item ? 'text-[var(--el-text-color-secondary)] text-13px' : ''">
                             {{ treeNodeLabel(data) }}
-                            <span v-if="data.orphan" class="runtime-crud__node-hint">{{ t('splitOrphan') }}</span>
+                            <span v-if="data.orphan" class="ml-4px text-12px text-[var(--el-text-color-placeholder)]">{{ t('splitOrphan') }}</span>
                         </span>
                     </template>
                 </UiTree>
             </aside>
-            <div class="runtime-crud__main">
+            <div class="min-w-0">
                 <avue-crud v-if="state.metadata?.permissions.read" :key="resource" v-model="form"
                     v-model:page="state.page" :data="tableRows" :option="option"
                     :table-loading="state.loading" @row-save="saveRow"
@@ -65,7 +65,7 @@
                         <!-- 查看态也走表单 + 表格；原文坏到解析不了时才退回原文，问题不能藏进空骨架。 -->
                         <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
                             :code="String(form.code ?? '')" code-locked readonly />
-                        <pre v-else class="runtime-crud__definition-json">{{ asDefinitionText(value) }}</pre>
+                        <pre v-else class="m-0 max-h-52vh overflow-auto px-10px py-8px rounded-4px text-12px leading-[1.6] whitespace-pre-wrap break-all bg-[var(--el-fill-color-light)]">{{ asDefinitionText(value) }}</pre>
                     </template>
                     <template v-if="isRuntimeRegistry" #definition="{ row }">
                         <span :class="{ 'runtime-crud__definition-invalid': !summaryOf(row).valid }">
@@ -102,7 +102,7 @@
                     @update:model-value="writeDefinitionDraft" @invalid="definitionInvalid = $event" />
                 <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
                     :code="String(form.code ?? '')" code-locked readonly />
-                <pre v-else class="runtime-crud__definition-json">{{ asDefinitionText(value) }}</pre>
+                <pre v-else class="m-0 max-h-52vh overflow-auto px-10px py-8px rounded-4px text-12px leading-[1.6] whitespace-pre-wrap break-all bg-[var(--el-fill-color-light)]">{{ asDefinitionText(value) }}</pre>
             </template>
             <template v-if="isRuntimeRegistry" #definition="{ row }">
                 <span :class="{ 'runtime-crud__definition-invalid': !summaryOf(row).valid }">
@@ -882,87 +882,3 @@ async function remove(row: Row, index: number, done: () => void) {
 }
 defineExpose({ reload: () => controller.load() })
 </script>
-
-<style scoped>
-.runtime-crud__toolbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 8px;
-}
-.runtime-crud__toolbar > .el-button { margin-inline-start: auto; }
-.runtime-crud__metadata-form {
-    margin-bottom: 12px;
-}
-
-/* 左树右表：树宽固定、表格自适应；窄屏下退化成上下两块，不做第二套布局组件。 */
-.runtime-crud__split {
-    display: grid;
-    grid-template-columns: 260px minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
-}
-
-@media (max-width: 900px) {
-    .runtime-crud__split {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-
-.runtime-crud__aside {
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 4px;
-    padding: 8px;
-    max-height: 70vh;
-    overflow: auto;
-}
-
-.runtime-crud__aside-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
-}
-
-.runtime-crud__aside-title {
-    font-weight: 600;
-}
-
-.runtime-crud__aside-search {
-    margin-bottom: 8px;
-}
-
-/* 子节点是「搜索命中」而不是分类本身：弱化一点、留出缩进差异。 */
-.runtime-crud__node.is-item {
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-}
-
-.runtime-crud__node-hint {
-    margin-left: 4px;
-    font-size: 12px;
-    color: var(--el-text-color-placeholder);
-}
-
-.runtime-crud__main {
-    min-width: 0;
-}
-
-/* 元数据登记表：查看态的原文与列表里的坏定义。 */
-.runtime-crud__definition-json {
-    margin: 0;
-    max-height: 52vh;
-    overflow: auto;
-    padding: 8px 10px;
-    border-radius: 4px;
-    font-size: 12px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-all;
-    background: var(--el-fill-color-light);
-}
-
-.runtime-crud__definition-invalid {
-    color: var(--el-color-danger);
-}
-</style>

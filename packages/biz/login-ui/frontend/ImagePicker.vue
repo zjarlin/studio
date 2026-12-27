@@ -62,7 +62,7 @@ const removeImage = () => {
 
 <template>
     <div class="login-image-picker w-full" :aria-busy="loading">
-        <div class="login-image-actions flex flex-wrap items-center gap-2">
+        <div class="[&_.el-button+.el-button]:ml-0 flex flex-wrap items-center gap-2">
             <img v-if="value" class="h-[52px] w-[84px] rounded-[6px] bg-fill object-contain"
                 :src="resolveAssetUrl(value)" :alt="label" />
             <input ref="input" type="file" :accept="logoFileAccept" :aria-label="label" hidden :disabled="loading"
@@ -77,9 +77,3 @@ const removeImage = () => {
         <p v-if="errorMessage" class="settings-error" role="alert">{{ errorMessage }}</p>
     </div>
 </template>
-
-<style scoped>
-.login-image-actions .el-button+.el-button {
-    margin-left: 0;
-}
-</style>

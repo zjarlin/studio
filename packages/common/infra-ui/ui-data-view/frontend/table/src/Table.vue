@@ -283,7 +283,7 @@ export default defineComponent({
     }
 
     return () => (
-      <div v-loading={unref(getProps).loading}>
+      <div v-loading={unref(getProps).loading} class="[&_.el-button.is-text]:px-4px [&_.el-button.is-text]:py-8px [&_.el-button.is-text]:ml-0 [&_.el-button.is-link]:px-4px [&_.el-button.is-link]:py-8px [&_.el-button.is-link]:ml-0">
         <UiTable
           // @ts-ignore
           ref={elTableRef}
@@ -311,14 +311,3 @@ export default defineComponent({
   }
 })
 </script>
-<style lang="scss" scoped>
-:deep(.el-button.is-text) {
-  padding: 8px 4px;
-  margin-left: 0;
-}
-
-:deep(.el-button.is-link) {
-  padding: 8px 4px;
-  margin-left: 0;
-}
-</style>

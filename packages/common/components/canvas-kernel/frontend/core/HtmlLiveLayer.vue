@@ -384,13 +384,13 @@ defineExpose({ confirmSourceRoute })
 
 <template>
   <div
-    class="html-live-layer"
+    class="absolute inset-0 [transform-origin:0_0] pointer-events-none"
     :style="{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.scale})` }"
   >
     <div
       v-for="item in items"
       :key="`${contextEpoch}:${item.id}`"
-      class="html-live-node"
+      class="absolute [transform-origin:0_0]"
       :data-html-live-node="item.id"
       :data-source-renderer="renderers[item.id] === 'native' ? 'source-native' : 'dom'"
       :data-source-reason="renderers[item.id] || 'pending'"
@@ -403,7 +403,7 @@ defineExpose({ confirmSourceRoute })
       }"
     >
       <div
-        class="html-live-frame-box"
+        class="absolute left-0 top-0 [transform-origin:0_0] overflow-hidden"
         :style="{
           width: item.frame.width + 'px',
           height: item.frame.height + 'px',
@@ -412,13 +412,13 @@ defineExpose({ confirmSourceRoute })
       >
         <canvas
           :ref="element => { if (element) canvases.set(item.id, element as HTMLCanvasElement); else canvases.delete(item.id) }"
-          class="html-live-native"
+          class="absolute inset-0 w-full h-full pointer-events-none"
           :style="{ visibility: renderers[item.id] === 'native' ? 'visible' : 'hidden' }"
           aria-hidden="true"
         />
         <iframe
           :ref="(element) => bind(element as HTMLIFrameElement | null, item.id)"
-          class="html-live-frame"
+          class="block w-full h-full border-0 bg-transparent"
           :srcdoc="item.document"
           :title="`图元 ${item.id}`"
           :style="{ opacity: renderers[item.id] === 'native' ? 0 : 1 }"
@@ -428,37 +428,3 @@ defineExpose({ confirmSourceRoute })
     </div>
   </div>
 </template>
-
-<style scoped>
-.html-live-layer {
-  position: absolute;
-  inset: 0;
-  transform-origin: 0 0;
-  pointer-events: none;
-}
-.html-live-node {
-  position: absolute;
-  transform-origin: 0 0;
-}
-.html-live-frame-box {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-  overflow: hidden;
-}
-.html-live-frame {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: transparent;
-}
-.html-live-native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-</style>

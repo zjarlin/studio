@@ -14,7 +14,7 @@
     （它内部把手写 attrs 只并进了 wrapper 的 class）。调用方要挂测试钩子、要写无障碍名字，
     都得落在一个稳定元素上 —— 所以由本组件给出这个元素，调用方的 class/属性落在这一层。
   -->
-  <span ref="rootRef" class="tree-cascader inline-block w-full" :class="{ 'is-disabled': disabled }">
+  <span ref="rootRef" class="tree-cascader inline-block w-full [&_.el-input__inner]:text-ellipsis" :class="{ 'is-disabled': disabled }">
     <UiCascader
       ref="cascaderRef"
       class="w-full"
@@ -161,13 +161,3 @@ function onPanelClick(event: Event) {
 
 onBeforeUnmount(unbindPanel)
 </script>
-
-<style scoped>
-/*
- * 宽度交给宿主栏：级联器只是那一行的其中一件，和旁边谁先让位由栏的布局决定，
- * 这里不写死第二份宽度。只补级联器自己的表现：选完的路径要能整段省略，不能把图标挤出去。
- */
-:deep(.el-input__inner) {
-  text-overflow: ellipsis;
-}
-</style>

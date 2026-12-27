@@ -1,4 +1,6 @@
+import type { Predicate, SqlClient } from '@ts-grm/core'
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
+import { dmlModelIfSupported, dmlOf, eqOf, inOf, type DynamicTable } from './dml.ts'
 import { descriptorOfModelNamed } from './model.ts'
 import { projectionOfDescriptor } from './projection.ts'
 
@@ -49,6 +51,13 @@ import { projectionOfDescriptor } from './projection.ts'
  * | 描述符没声明的属性 | 抛错 | 拼错的属性在 PG 上是 `42703`、在 sql.js 上是语法错，两种方言给两种结局，排查成本远高于一次声明期报错 |
  * | `where({})` | 抛错 | 与 `delete.ts` / `select.ts` 同一口径：空条件不是「无条件」，是调用点忘了填 |
  *
+ * ## 0.0.15 DML
+ *
+ * `set()` 走 `createUpdate(model, …).set(…).where(…).execute()`；`returning()` 仍走
+ * 参数化 SQL——上游 `returning()` 不做 `bigint` 的 `cast(… as text)`，SQLite 会在
+ * JS 数值阶段先丢 19 位精度。运行期描述符带 `__tenant` 等非法属性名时，`set()` 也
+ * 回退到参数化 SQL。
+ *
  * ## 空列表是「什么都不更新」
  *
  * `whereIn('id', [])` 之后 `set(...)` 回 0、**不发语句**。与 `DeletePort.whereIn()` /
@@ -65,6 +74,8 @@ export interface UpdateDeps {
   }): Promise<{ readonly rowCount: number; readonly rows?: readonly Record<string, unknown>[] }>
   strategy(): DbStrategy
   placeholder(): PlaceholderStyle
+  /** 执行 DML 的客户端；池与事务会话各自提供同一条连接上的实例。 */
+  client(): SqlClient
 }
 
 /** 一条已累积的条件。 */
@@ -165,10 +176,21 @@ export function createUpdatePort(
     },
 
     async set(values) {
-      const statement = statementOf(values, '')
-      if (statement === undefined) return 0
-      const result = await deps.run(statement)
-      return result.rowCount
+      const entries = entriesOf(values)
+      if (entries === undefined) return 0
+      const model = dmlModelIfSupported(descriptor)
+      if (model === undefined) {
+        const statement = statementOf(values, '')
+        if (statement === undefined) return 0
+        const result = await deps.run(statement)
+        return result.rowCount
+      }
+      const client = dmlOf(deps.client())
+      const result = await client.execute(async () => await client.createUpdate(model, (u, t) => {
+        for (const [property, value] of entries) u.set(property, value)
+        u.where(...inherited.map((condition) => predicateOf(t, condition)))
+      }).execute())
+      return result.affectedRowCount
     },
 
     async returning(values, properties) {
@@ -190,10 +212,9 @@ export function createUpdatePort(
    *
    * 回 `undefined` 表示**这次什么都不用做**：`set()` 回 0 行、`returning()` 回空数组。
    */
-  function statementOf(
+  function entriesOf(
     values: Readonly<Record<string, unknown>>,
-    suffix: string,
-  ): { readonly sql: string; readonly params: readonly unknown[] } | undefined {
+  ): readonly (readonly [string, unknown])[] | undefined {
     const entries = Object.entries(values)
     if (entries.length === 0) {
       throw new Error(
@@ -209,6 +230,24 @@ export function createUpdatePort(
     }
     // 已累积条件里出现空 IN：整条语句不可能命中任何行，连语句都不必发。
     if (impossible) return undefined
+
+    for (const [property] of entries) columnOf(property)
+    for (const condition of inherited) columnOf(condition.property)
+    return entries
+  }
+
+  function predicateOf(table: DynamicTable, condition: UpdateCondition): Predicate {
+    return condition.kind === 'equals'
+      ? eqOf(table, condition.property, condition.value)
+      : inOf(table, condition.property, condition.values)
+  }
+
+  function statementOf(
+    values: Readonly<Record<string, unknown>>,
+    suffix: string,
+  ): { readonly sql: string; readonly params: readonly unknown[] } | undefined {
+    const entries = entriesOf(values)
+    if (entries === undefined) return undefined
 
     const style = deps.placeholder()
     // 参数下标用 `params.length` 递增，两种占位符风格共用一份计数：

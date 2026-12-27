@@ -1,7 +1,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import { Db } from '@zjarlin/tgm-ext/backend'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { createMemoryDatabase, type MemoryDatabase } from '@zjarlin/tgm-ext/sqlite-memory'
-import type { DriverSourceDbPort } from '../../backend/runtime/repository.ts'
+import { DRIVER_SOURCE_MODEL, type DriverSourceDbPort } from '../../backend/runtime/repository.ts'
 
 /**
  * 运行期驱动用例的**真实 SQLite** 夹具。
@@ -108,7 +109,85 @@ export async function openSqlitePort(): Promise<{
     await root.plugin(Db, { driver: 'better-sqlite3', options: { sqlJsDatabase: database.native } })
     const db = root.grmDb
     if (!db) throw new Error('运行期驱动夹具未能装载 Db')
+    // `ready()` 之前 `registerModels()` 排的微任务不会重建快照，而写侧的 DML
+    // 要 `db.client()` 带着模型元数据（走 `openContext()`）。注册 + `ready()`
+    // 之后 `ensureDriverSourceModel()` 的二次注册就是幂等的。
+    db.registerModels('runtime-driver-fixture', [DRIVER_SOURCE_MODEL])
+    await db.ready()
     return { port: db, database: database.native, dispose }
+  } catch (error) {
+    await dispose()
+    throw error
+  }
+}
+
+/**
+ * 真 PostgreSQL 上的同一份夹具（`127.0.0.1:55432`，`tst/tst`，库 `wt_grm_driver_source_test`）。
+ *
+ * 门控与 `tgm-ext` 的双方言用例同一条：连不上就红（不静默跳过）——
+ * 「sql.js 绿、PG 红」正是 DML 两种方言最容易分叉的地方（写表达式、库侧
+ * `CURRENT_TIMESTAMP` 的形状）。
+ *
+ * PG 侧 DDL 与 sqlite 那份**列集合相同**，类型按 PG 写：`id` 是 `TEXT`（UUID，
+ * 不是雪花号）、`enabled` / `version` 是 `INTEGER`、时间列是 `TIMESTAMP`。
+ */
+const PG_SCHEMA = `
+CREATE TABLE IF NOT EXISTS iot_driver_source (
+    id TEXT PRIMARY KEY,
+    protocol TEXT NOT NULL,
+    name TEXT NOT NULL,
+    source TEXT NOT NULL,
+    descriptor TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1,
+    hash TEXT NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_iot_driver_source_protocol ON iot_driver_source (protocol);
+CREATE INDEX IF NOT EXISTS idx_iot_driver_source_enabled ON iot_driver_source (enabled);
+`
+
+export const PG_DRIVER_SOURCE_DATABASE = 'wt_grm_driver_source_test'
+
+export async function openPostgresPort(): Promise<{
+  readonly port: DriverSourceDbPort
+  readonly dispose: () => Promise<void>
+}> {
+  const root = new Context()
+  const fiber = await root.plugin(Db, {
+    driver: 'postgres',
+    options: {
+      host: '127.0.0.1',
+      port: 55432,
+      database: PG_DRIVER_SOURCE_DATABASE,
+      user: 'tst',
+      password: 'tst',
+      max: 2,
+      connectionTimeoutMillis: 5_000,
+      statementTimeoutMillis: 10_000,
+    },
+  })
+  const db = root.grmDb
+  if (!db) {
+    await fiber.dispose()
+    throw new Error('运行期驱动夹具未能装载 Db')
+  }
+  db.useDriver(postgresDriver)
+  const dispose = async () => {
+    await fiber.dispose()
+  }
+  try {
+    db.registerModels('runtime-driver-fixture', [DRIVER_SOURCE_MODEL])
+    await db.ready()
+    // 每次打开都重建表：每条用例自己清表，不依赖前一条的残留。
+    await db.client().rawSql('DROP TABLE IF EXISTS iot_driver_source')
+    for (const statement of PG_SCHEMA.split(';')) {
+      const trimmed = statement.trim()
+      if (trimmed.length > 0) await db.client().rawSql(trimmed)
+    }
+    return { port: db, dispose }
   } catch (error) {
     await dispose()
     throw error

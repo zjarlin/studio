@@ -68,11 +68,11 @@
 
 **包管理器通用规则**见仓库根 `AGENTS.md` 的「依赖与构建工具」。studio 特有的只有：
 
-- **studio 是唯一能单独检出的半边**：守卫（`scripts/lib/package-manager.mjs`）与
-  `assert-standalone-install.mjs` 住这里，宿主那份只 `export *` 转发；`package-manager.test.mjs`
-  钉住「四个入口结论逐条一致」。
-- 本目录 `bun.lock` **已提交**，单独检出时是唯一真源；在宿主里被改写时，已跟踪的锁用
-  `git checkout -- bun.lock` 还原，未跟踪的挪 `/tmp`。
+- **studio 不再是独立工作区根**：`studio/package.json` 与 `plugin-foundation/*/package.json` 不带
+  `workspaces`、`catalogs`、`bunfig.toml`、`bun.lock`；依赖与 `catalogs` 只认 std-aio 仓库根
+  `package.json` / `bun.lock`。包管理器守卫（`scripts/lib/package-manager.mjs`）仍由本仓 `preinstall`
+  调用，`package-manager.test.mjs` 钉住它与 `package.json` 的版本一致。
+- 本目录 `bun.lock` 已删除；不要在 `studio/` 里跑 `bun install`，一律回仓库根。
 - **包内 `typecheck` 写 `tsc`**，不写 `bun x tsc` / `npx tsc`：`.bin/tsc` 指向 TS 7 原生 `tsgo`，
   `bun x tsc` 在同时声明两个 TypeScript 时解析有歧义，**找不到可执行文件时退出码仍是 0**（门禁空转）。
 - 版本号只有宿主根 `packageManager` 一处真源；本目录的 `packageManager` / `engines.bun` 是**副本**。

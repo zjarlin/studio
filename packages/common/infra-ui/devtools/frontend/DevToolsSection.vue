@@ -115,38 +115,18 @@ const toggle = () => {
 <template>
     <UiDivider />
     <h3>{{ t('settings.devtools', '开发者工具') }}</h3>
-    <p class="devtools-hint">{{ hint }}</p>
+    <p class="mx-0 mt-0 mb-12px text-[var(--el-text-color-secondary)] text-13px leading-[1.6]">{{ hint }}</p>
     <template v-if="!serverDevTools && ready()">
-        <div class="settings-row devtools-row">
+        <div class="settings-row flex items-center justify-between gap-20px min-h-42px mb-12px">
             <span>{{ t('settings.devtoolsBar', '显示底部入口') }}</span>
             <UiSwitch :model-value="visible" :aria-label="t('settings.devtoolsBar', '显示底部入口')"
                 @update:model-value="setVisible(Boolean($event))" />
         </div>
-        <UiButton v-if="visible" class="devtools-button" @click="toggle">
+        <UiButton v-if="visible" class="w-full" @click="toggle">
             {{ open ? t('settings.devtoolsClose', '收起底部面板') : t('settings.devtoolsOpen', '在页面底部打开') }}
         </UiButton>
     </template>
-    <UiButton v-else-if="!serverDevTools" class="devtools-button" @click="reload">
+    <UiButton v-else-if="!serverDevTools" class="w-full" @click="reload">
         {{ t('settings.devtoolsReload', '刷新页面后打开') }}
     </UiButton>
 </template>
-<style scoped>
-.devtools-hint {
-    margin: 0 0 12px;
-    color: var(--el-text-color-secondary);
-    font-size: 13px;
-    line-height: 1.6;
-}
-/* 自带布局：宿主壳的 `.settings-row` 在别的样式表里，本包被单独引用时也要对齐。 */
-.devtools-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    min-height: 42px;
-    margin-bottom: 12px;
-}
-.devtools-button {
-    width: 100%;
-}
-</style>

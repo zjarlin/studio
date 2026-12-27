@@ -106,6 +106,53 @@ export interface DescriptorColumn {
 const BUILT_MODELS = new Map<string, AnyModel>()
 
 /**
+ * 只给 **DML**（`createInsert` / `createUpdate` / `createDelete`）用的复合主键模型。
+ *
+ * 与 {@link BUILT_MODELS} 分开存：普通 `modelOfDescriptor()` 仍必须拒绝复合主键，
+ * 因为 `writes().update(model, id, …)` 只按一个 `idKey` 定位会静默改到别的行。
+ * DML 的列集合与条件都由调用方显式给出，`idKey` 不参与写条件，所以可以选第一列
+ * 作为 ts-grm 的占位 `idKey`。该缓存不会进入 `BUILT_MODELS`，因此不会破坏
+ * `modelOfDescriptor()` 的拒绝语义。
+ */
+const DML_MODELS = new Map<string, AnyModel>()
+
+/** 按 `(descriptor, conflictOn)` 缓存的 upsert 专用模型（带显式唯一约束）。 */
+const UPSERT_MODELS = new Map<string, AnyModel>()
+
+/** 普通模型（`BUILT_MODELS`）对应的描述符签名，用来避免同名不同表的串用。 */
+const BUILT_MODEL_SIGNATURES = new Map<string, string>()
+
+/** 描述符签名 → 已分配的 ts-grm 模型名；以及反向占用表。 */
+const MODEL_NAMES = new Map<string, string>()
+const USED_MODEL_NAMES = new Map<string, string>()
+
+function descriptorSignatureOf(descriptor: ModelDescriptor): string {
+  const columns = Object.entries(descriptor.columns)
+    .map(([property, column]) => (
+      `${property}:${column.name}:${column.type}:${column.nullable === true ? 'n' : '!'}:${column.primary === true ? 'p' : '-'}`
+    ))
+    .sort()
+    .join('|')
+  return `${descriptor.name}\u0000${descriptor.tableName}\u0000${columns}`
+}
+
+function uniqueModelNameOf(baseName: string, signature: string): string {
+  const existing = MODEL_NAMES.get(signature)
+  if (existing !== undefined) return existing
+  const cleaned = baseName.replace(/[^A-Za-z0-9]/g, '') || 'GrmDmlModel'
+  const base = /^[A-Z]/.test(cleaned) ? cleaned : `${cleaned[0]?.toUpperCase() ?? 'G'}${cleaned.slice(1)}`
+  let candidate = base
+  let suffix = 1
+  while (USED_MODEL_NAMES.has(candidate) && USED_MODEL_NAMES.get(candidate) !== signature) {
+    suffix += 1
+    candidate = `${base}${suffix}`
+  }
+  MODEL_NAMES.set(signature, candidate)
+  USED_MODEL_NAMES.set(candidate, signature)
+  return candidate
+}
+
+/**
  * 已建模型 → 它是由哪份描述符建出来的。
  *
  * 功能包按**模型名**声明视图时需要描述符里的列类型（`bigint` 要走 `cast(… as text)`，
@@ -209,18 +256,11 @@ export function modelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
   if (cached !== undefined) return cached
   /** 描述符**先**登记，再建模型 —— 见下面的注释。 */
   BUILT_DESCRIPTORS.set(descriptor.name, descriptor)
-  const built = buildModelOfDescriptor(descriptor)
-  BUILT_MODELS.set(descriptor.name, built)
-  return built
-}
-
-/** 真正建模型的实现；同名复用与缓存登记在 {@link modelOfDescriptor} 里。 */
-function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
-  const entries = Object.entries(descriptor.columns)
-  if (entries.length === 0) {
+  const signature = descriptorSignatureOf(descriptor)
+  if (Object.keys(descriptor.columns).length === 0) {
     throw new Error(`tgm-ext: 模型 ${descriptor.name} 没有任何列，无法构造 ts-grm 模型`)
   }
-  const primaryKeys = entries.filter(([, column]) => column.primary === true).map(([property]) => property)
+  const primaryKeys = primaryKeysOf(descriptor)
   if (primaryKeys.length === 0) {
     throw new Error(
       `tgm-ext: 模型 ${descriptor.name}（表 ${descriptor.tableName}）没有主键列，`
@@ -235,7 +275,107 @@ function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
       + '只取其中一列当主键会让写侧的条件少一半，静默改到别的行',
     )
   }
-  const idKey = primaryKeys[0] as string
+  const built = buildModelOfDescriptor(descriptor, primaryKeys[0] as string)
+  BUILT_MODELS.set(descriptor.name, built)
+  BUILT_MODEL_SIGNATURES.set(descriptor.name, signature)
+  MODEL_NAMES.set(signature, descriptor.name)
+  USED_MODEL_NAMES.set(descriptor.name, signature)
+  return built
+}
+
+/**
+ * 给显式 DML 用的模型：单主键表与 {@link modelOfDescriptor} 共用同一个模型实例，
+ * 复合主键表用第一主键作占位 `idKey`。
+ *
+ * 只应当把返回值传给 `createInsert` / `createUpdate` / `createDelete`；不要把
+ * 它交给按主键定位的 `writes().update(model, id, …)`。
+ */
+export function dmlModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
+  if (Object.keys(descriptor.columns).length === 0) {
+    throw new Error(`tgm-ext: 模型 ${descriptor.name} 没有任何列，无法构造 ts-grm 模型`)
+  }
+  const signature = descriptorSignatureOf(descriptor)
+  const cached = DML_MODELS.get(signature)
+  if (cached !== undefined) return cached
+  const regular = BUILT_MODELS.get(descriptor.name)
+  if (regular !== undefined && BUILT_MODEL_SIGNATURES.get(descriptor.name) === signature) {
+    DML_MODELS.set(signature, regular)
+    return regular
+  }
+  const primaryKeys = primaryKeysOf(descriptor)
+  const hasNumeric = Object.values(descriptor.columns).some((column) => column.type === 'numeric')
+  if (primaryKeys.length === 1 && !BUILT_MODELS.has(descriptor.name) && !hasNumeric) {
+    const model = modelOfDescriptor(descriptor)
+    DML_MODELS.set(signature, model)
+    return model
+  }
+  const firstColumn = Object.keys(descriptor.columns)[0] as string
+  const idKey = primaryKeys[0] ?? firstColumn
+  const modelName = uniqueModelNameOf(`${descriptor.name}Dml`, signature)
+  const built = buildModelOfDescriptor(descriptor, idKey, { name: modelName, allowNumeric: true })
+  DML_MODELS.set(signature, built)
+  return built
+}
+
+/**
+ * 给 `upsert.ts` 用的模型：把调用方给的 `conflictOn` 显式声明为唯一约束。
+ *
+ * 0.0.15 的 `onConflict(...keys)` 会校验 keys 是否等于模型的主键或某个
+ * `uniqueConstraints`。描述符端口允许调用方按「本次语义」指定冲突列，而实体
+ * 描述符未必携带数据库的所有唯一索引，所以这里按 `(模型签名 + 冲突列集合)` 建一个
+ * 专用模型。模型名只含字母数字，并随冲突列集合稳定分配。
+ */
+export function upsertModelOfDescriptor(
+  descriptor: ModelDescriptor,
+  conflictOn: readonly string[],
+): AnyModel {
+  const conflict = [...new Set(conflictOn)].sort()
+  if (conflict.length === 0) {
+    throw new Error(`tgm-ext: 模型 ${descriptor.name} 的 upsert 没有给出任何冲突列`)
+  }
+  for (const property of conflict) {
+    if (descriptor.columns[property] === undefined) {
+      throw new Error(`tgm-ext: 模型 ${descriptor.name} 没有属性 "${property}"，无法构造 upsert 冲突列`)
+    }
+  }
+  const signature = `${descriptorSignatureOf(descriptor)}\u0000upsert\u0000${conflict.join(',')}`
+  const cached = UPSERT_MODELS.get(signature)
+  if (cached !== undefined) return cached
+  const primaryKeys = primaryKeysOf(descriptor)
+  const idKey = primaryKeys[0] ?? conflict[0] as string
+  const conflictSuffix = conflict
+    .map((property) => `${property[0]?.toUpperCase() ?? ''}${property.slice(1)}`)
+    .join('')
+  const modelName = uniqueModelNameOf(`${descriptor.name}Upsert${conflictSuffix}`, signature)
+  const built = buildModelOfDescriptor(descriptor, idKey, {
+    name: modelName,
+    unique: [conflict],
+    allowNumeric: true,
+  })
+  UPSERT_MODELS.set(signature, built)
+  return built
+}
+
+function primaryKeysOf(descriptor: ModelDescriptor): string[] {
+  return Object.entries(descriptor.columns)
+    .filter(([, column]) => column.primary === true)
+    .map(([property]) => property)
+}
+
+/** 真正建模型的实现；主键判据与缓存登记在各入口。 */
+function buildModelOfDescriptor(
+  descriptor: ModelDescriptor,
+  idKey: string,
+  options: {
+    readonly name?: string
+    readonly unique?: readonly (readonly string[])[]
+    readonly allowNumeric?: boolean
+  } = {},
+): AnyModel {
+  const entries = Object.entries(descriptor.columns)
+  if (entries.length === 0) {
+    throw new Error(`tgm-ext: 模型 ${descriptor.name} 没有任何列，无法构造 ts-grm 模型`)
+  }
 
   /**
    * **列类型在这里就校验**，不留给 `propOf()`。
@@ -250,7 +390,7 @@ function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
    * 在正常路径上走不到；走到了就说明有人给运行期表建了模型。
    */
   for (const [property, column] of entries) {
-    if (column.type === 'numeric') {
+    if (column.type === 'numeric' && options.allowNumeric !== true) {
       throw new Error(
         `tgm-ext: 模型 ${descriptor.name} 的属性 ${property} 是 numeric，`
         + '而 ts-grm 的 prop.num(precision, scale) 需要精度与标度 —— 描述符里没有这两个位。'
@@ -271,7 +411,7 @@ function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
     constructor() {
       for (const [property, column] of entries) {
         Object.defineProperty(this, property, {
-          value: propOf(column),
+          value: propOf(column, options.allowNumeric === true),
           enumerable: true,
           writable: true,
           configurable: true,
@@ -282,13 +422,16 @@ function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
   Object.defineProperty(ModelClass, 'name', { value: `${descriptor.name}Model` })
 
   return model(
-    descriptor.name as never,
+    (options.name ?? descriptor.name) as never,
     idKey as never,
     ModelClass as never,
     // 表名显式给：默认策略是 `snakeCase(模型名)`，而 `SystemUser → system_users`
     // （复数）与 `system_tenant_package` 这类名字推不出来。
     (ctx) => {
       ctx.table(descriptor.tableName)
+      for (const keys of options.unique ?? []) {
+        (ctx.unique as unknown as (...paths: string[]) => void)(...keys)
+      }
     },
   )
 }
@@ -307,8 +450,8 @@ function buildModelOfDescriptor(descriptor: ModelDescriptor): AnyModel {
  *
  * `boolean` 见 {@link booleanPropOf}：**可空布尔列不能用 `prop.bool().nullable()`**。
  */
-function propOf(column: DescriptorColumn): unknown {
-  const base = basePropOf(column)
+function propOf(column: DescriptorColumn, allowNumeric = false): unknown {
+  const base = basePropOf(column, allowNumeric)
   return column.nullable === true ? base.nullable() : base
 }
 
@@ -316,7 +459,7 @@ interface NullableCapable {
   nullable(): unknown
 }
 
-function basePropOf(column: DescriptorColumn): NullableCapable {
+function basePropOf(column: DescriptorColumn, allowNumeric = false): NullableCapable {
   switch (column.type) {
     case 'bigint':
       return prop.i64().asString() as unknown as NullableCapable
@@ -334,6 +477,7 @@ function basePropOf(column: DescriptorColumn): NullableCapable {
     case 'double precision':
       return prop.f64() as unknown as NullableCapable
     case 'numeric':
+      if (allowNumeric) return prop.str(255) as unknown as NullableCapable
       // **理论不可达**：`buildModelOfDescriptor()` 在建模型之前就把 numeric 拒了
       // （那里有完整理由）。这一支留着是为了让本 switch 对
       // `DescriptorColumnType` 保持穷尽 —— 删掉它，加新类型时编译期就不再提醒。

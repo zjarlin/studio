@@ -6,25 +6,6 @@ defineProps<{ logo?: string }>()
 </script>
 
 <template>
-  <img v-if="logo" class="app-mark app-mark--image" :src="logo" alt="" />
-  <UiIcon v-else class="app-mark app-mark--icon"><Icon name="ep:platform" /></UiIcon>
+  <img v-if="logo" class="inline-grid place-items-center w-[var(--app-mark-size,34px)] h-[var(--app-mark-size,34px)] flex-none object-contain" :src="logo" alt="" />
+  <UiIcon v-else class="inline-grid place-items-center w-[var(--app-mark-size,34px)] h-[var(--app-mark-size,34px)] flex-none text-white bg-[var(--el-color-primary)] rounded-[calc(var(--app-mark-size,34px)*0.235)] text-[calc(var(--app-mark-size,34px)*0.65)]"><Icon name="ep:platform" /></UiIcon>
 </template>
-
-<style scoped>
-.app-mark {
-  display: inline-grid;
-  place-items: center;
-  width: var(--app-mark-size, 34px);
-  height: var(--app-mark-size, 34px);
-  flex: none;
-}
-.app-mark--icon {
-  color: #fff;
-  background: var(--el-color-primary);
-  border-radius: calc(var(--app-mark-size, 34px) * 0.235);
-  font-size: calc(var(--app-mark-size, 34px) * 0.65);
-}
-.app-mark--image {
-  object-fit: contain;
-}
-</style>

@@ -71,11 +71,13 @@
 `order.ts` 是**判据**（照 PG），`order-executor.ts` 是**兜底**：上游
 `@ts-grm/sql` 0.0.13 / 0.0.14 渲染 `nulls first/last` 时丢了一个前导空格
 （`ascnulls last`），两个方言都报语法错，而报错指不到这里 —— sqlite 形态上
-**连登录都 500**。所以在 `executorCreator`（上游官方扩展点）上包一层，三条执行入口全过。
+**连登录都 500**；0.0.15 还多一个 `do update set` 后缺空格（`do update set"col"`），
+同样在 `executorCreator`（上游官方扩展点）兜住。0.0.15 的 `execute` / `executeUpdate` /
+`executeQuery` / `executeQueries` 四条入口都包一层，`tests/order-executor.test.ts` 守着。
 
 - 四个 `ORDER BY` 出口（`page` / `select` / `read` / `query`）都走 `order.ts` 的同一份判据，
   不许在调用点另写一份。
-- 上游补上空格之后，`order-executor.ts` 与两个驱动里的那一行可以整块删掉，
+- 上游补上两处空格之后，`order-executor.ts` 与驱动里的那一行可以整块删掉，
   调用方一行不改。删之前先看 `tests/order-executor.test.ts` 仍然绿的判据是什么。
 - 不要在 `node_modules` 里手改：`bun install` 之后补丁消失，症状是「本地绿、CI 红」
   （本轮实测过一次：`dist/index.mjs` 被改过、`dist/index.cjs` 没有）。

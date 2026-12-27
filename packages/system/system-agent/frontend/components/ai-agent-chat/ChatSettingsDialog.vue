@@ -31,19 +31,19 @@
       </UiFormItem>
     </UiForm>
 
-    <UiAlert type="warning" :closable="false" show-icon class="ai-agent-settings__note">
+    <UiAlert type="warning" :closable="false" show-icon class="mt-4px">
       <template #title>密钥只保存在当前浏览器</template>
       组件由浏览器直连模型接口，不经任何后台中转；请使用受限 Key，勿在共享设备上保存生产密钥。
     </UiAlert>
 
-    <p v-if="testResult" class="ai-agent-settings__result" :class="{ 'is-error': testFailed }">
+    <p v-if="testResult" class="mt-12px mx-0 text-12px" :class="testFailed ? 'text-[#d93025]' : 'text-[#22a06b]'">
       {{ testResult }}
     </p>
 
     <template #footer>
-      <div class="ai-agent-settings__footer">
+      <div class="flex items-center gap-8px">
         <UiButton :loading="testing" :disabled="!canTest" @click="testConnection">测试连接</UiButton>
-        <span class="ai-agent-settings__spacer"></span>
+        <span class="flex-1"></span>
         <UiButton @click="emit('update:modelValue', false)">取消</UiButton>
         <UiButton type="primary" :disabled="!canSave" @click="save">保存</UiButton>
       </div>
@@ -124,25 +124,3 @@ const save = (): void => {
   emit('update:modelValue', false)
 }
 </script>
-
-<style scoped>
-.ai-agent-settings__note {
-  margin-top: 4px;
-}
-.ai-agent-settings__result {
-  margin: 12px 0 0;
-  font-size: 12px;
-  color: #22a06b;
-}
-.ai-agent-settings__result.is-error {
-  color: #d93025;
-}
-.ai-agent-settings__footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ai-agent-settings__spacer {
-  flex: 1;
-}
-</style>

@@ -17,7 +17,18 @@
     "noImplicitOverride": true,
     "exactOptionalPropertyTypes": true,
     "experimentalDecorators": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    "paths": {
+      // Cordis 的 `Context` 增强必须指向实际导出的声明，否则
+      // `declare module '@deepseek-ai/cordis/lib/types/context'` 在 Bundler 解析下
+      // 会因 package exports 未开放该子路径而失效，`ctx.di` / `ctx.grmDb` 随之丢失。
+      "@deepseek-ai/cordis/lib/types/context": [
+        "../../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"
+      ],
+      "@deepseek-ai/cordis": [
+        "../../../../node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"
+      ]
+    }
   },
   "include": ["backend/**/*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules"]

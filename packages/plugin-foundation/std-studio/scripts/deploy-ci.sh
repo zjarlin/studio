@@ -9,7 +9,7 @@ set -eu
 COMPOSE_DIR="${STD_STUDIO_COMPOSE_DIR:-/data/compose/DockerCompose/std-studio}"
 COMPOSE_FILE="$COMPOSE_DIR/docker-compose.yml"
 ENV_FILE="$COMPOSE_DIR/.env"
-SOURCE_DIR="$CI_PROJECT_DIR/packages/plugin-foundation/std-studio"
+SOURCE_DIR="$CI_PROJECT_DIR/studio/packages/plugin-foundation/std-studio"
 COMPOSE_SOURCE="$SOURCE_DIR/docker-compose.yml"
 # GitLab CI 的提交变量比 HEAD 可靠：runner 同时服务四个仓库，work dir 可能被别的项目复用。
 SHORT_SHA="$(printf '%s' "${CI_COMMIT_SHA:?}" | cut -c1-9)"

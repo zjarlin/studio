@@ -135,7 +135,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <div class="account-login-form">
+    <div class="[&_.el-alert]:mb-18px [&_.el-alert_p]:mx-0 [&_.el-alert_p]:mt-0 [&_.el-alert_p]:mb-8px">
         <UiAlert v-if="errorMessage" :title="errorMessage" type="error" :closable="false" show-icon role="alert" />
         <UiAlert v-if="storageMessage" :title="storageMessage" type="warning" :closable="false" show-icon />
         <UiForm label-position="top" size="large" :disabled="busy || !!challenge" @submit.prevent="submit">
@@ -147,17 +147,17 @@ onBeforeUnmount(() => {
                 <UiInput v-model="credentials.password" :aria-label="t('account.password')" type="password"
                     show-password autocomplete="current-password" />
             </UiFormItem>
-            <UiCheckbox v-if="showTenant" v-model="multiTenant" size="default" class="multi-tenant-toggle">
+            <UiCheckbox v-if="showTenant" v-model="multiTenant" size="default" class="mb-12px">
                 {{ t('account.multiTenant') }}
             </UiCheckbox>
             <UiFormItem v-if="showTenant && multiTenant" :label="t('account.tenantId')" required>
                 <UiInput v-model="credentials.tenantId" :aria-label="t('account.tenantId')"
                     autocomplete="organization" />
             </UiFormItem>
-            <UiCheckbox v-if="rememberAccount" v-model="remember" size="default" class="remember-account">
+            <UiCheckbox v-if="rememberAccount" v-model="remember" size="default" class="mb-12px">
                 {{ t('account.rememberAccount') }}
             </UiCheckbox>
-            <UiButton class="login-submit" native-type="submit" type="primary" :disabled="!!challenge"
+            <UiButton class="w-full mt-4px font-semibold" native-type="submit" type="primary" :disabled="!!challenge"
                 :loading="busy">
                 {{ t('account.login') }}
             </UiButton>
@@ -167,27 +167,3 @@ onBeforeUnmount(() => {
         <ServerCaptcha v-if="challenge === 'server'" @verified="performLogin" @cancel="challenge = null" />
     </div>
 </template>
-
-<style scoped>
-.account-login-form .el-alert {
-    margin-bottom: 18px;
-}
-
-.account-login-form .el-alert p {
-    margin: 0 0 8px;
-}
-
-.multi-tenant-toggle {
-    margin-bottom: 12px;
-}
-
-.remember-account {
-    margin-bottom: 12px;
-}
-
-.login-submit {
-    width: 100%;
-    margin-top: 4px;
-    font-weight: 600;
-}
-</style>

@@ -25,7 +25,7 @@
      `mode` 真的变化时才重建。
 -->
 <template>
-  <avue-form
+  <avue-form class="w-full"
     ref="formRef"
     :option="tableOption"
     :model-value="modelValue"
@@ -163,9 +163,3 @@ function clearValidate(): void {
 
 defineExpose({ validate, clearValidate })
 </script>
-
-<style scoped>
-:deep(.avue-form) {
-  width: 100%;
-}
-</style>

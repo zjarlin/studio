@@ -41,9 +41,27 @@ export interface RawSqlHooks {
   exclusive?<T>(operation: () => Promise<T>): Promise<T>
 }
 
+/**
+ * 上游 `Executor` 面（0.0.15 是 `executeQuery`，0.0.14 是 `executeStatement`）。
+ * 本层只用查询这一条，两个版本的名字都写成可选：运行期用「有就调」的方式取，
+ * 不为版本写死判断。
+ */
+interface UpstreamQueryExecutor {
+  executeQuery?(
+    text: string,
+    args: readonly spi.Value[],
+    purpose: { readonly kind: 'QUERY' },
+  ): Promise<ReadonlyArray<ReadonlyArray<unknown>>>
+  executeStatement?(
+    text: string,
+    args: readonly spi.Value[],
+    purpose: { readonly kind: 'QUERY' },
+  ): Promise<ReadonlyArray<ReadonlyArray<unknown>>>
+}
+
 /** SqlClient 运行时实现中由 `@ts-grm/sql` 提供的内部执行面。 */
 interface RawSqlClientImplementation extends SqlClient {
-  readonly executor: RawSqlExecutor
+  readonly executor: UpstreamQueryExecutor
   readonly rawSql?: RawSqlClient['rawSql']
 }
 
@@ -86,7 +104,15 @@ export function installRawSql(
       const execute = async (): Promise<T[]> => {
         const rows = rawExecutor === undefined
           ? await client.execute(async () => {
-              return await target.executor.executeStatement(bound.text, args, { kind: 'QUERY' })
+              const executor = target.executor
+              const run = executor.executeQuery ?? executor.executeStatement
+              if (run === undefined) {
+                throw new Error(
+                  'tgm-ext: 这个 @ts-grm/sql 版本的 Executor 既没有 executeQuery 也没有 executeStatement，'
+                  + 'rawSql 无法执行；请确认 @ts-grm/sql 版本（0.0.14 或 0.0.15 都该有其中一条）。',
+                )
+              }
+              return await run.call(executor, bound.text, args, { kind: 'QUERY' })
             })
           : await rawExecutor.executeStatement(bound.text, args, { kind: 'QUERY' })
         await hooks.afterStatement?.(bound.text)

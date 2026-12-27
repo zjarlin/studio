@@ -6,7 +6,7 @@ import { defineConfig, type PluginOption } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import UnoCSS from 'unocss/vite'
-import { presetWind3 } from 'unocss'
+import unoConfig from '@zjarlin/ui-overlay/ui-uno'
 import { vueDevTools } from '../../common/infra-ui/devtools/frontend/vite.ts'
 import {
   markSourceElements,
@@ -15,7 +15,8 @@ import {
 import vueDevtools from 'vite-plugin-vue-devtools'
 
 const repoRoot = fileURLToPath(new URL('.', import.meta.url))
-const workspaceRoot = path.resolve(repoRoot, '../../../..')
+// std-aio 仓库根：studio/packages/plugin-foundation/std-studio 向上六级。
+const workspaceRoot = path.resolve(repoRoot, '../../../../..')
 const devtoolsEditorLink = {
   id: 'okm252',
   label: 'okm252 远程开发目录',
@@ -100,7 +101,7 @@ export default defineConfig(({ command }) => ({
       ? [
           sourceLocatorPlugin({
             root: workspaceRoot,
-            directories: ['plugin-foundation/std-studio/frontend'],
+            directories: ['studio/packages/plugin-foundation/std-studio/frontend'],
           }),
         ]
       : []),
@@ -113,7 +114,7 @@ export default defineConfig(({ command }) => ({
     }),
     // UnoCSSVitePlugin 类型嵌套过深，TypeScript 6 与 PluginOption 比较会触发 TS2321；
     // 这里只抹平插件类型，运行时行为不变。
-    UnoCSS({ presets: [presetWind3()] }) as unknown as PluginOption,
+    UnoCSS(unoConfig) as unknown as PluginOption,
   ],
   resolve: {
     // 拾取器以 dist 发布，workspace 源码还没有构建产物时仍要能在开发与生产打包中解析。

@@ -55,8 +55,8 @@ const updateLabel = computed(() =>
 
 <template>
   <article
-    class="driver-tile flex h-full flex-col overflow-hidden rounded-10px border border-solid border-[var(--el-border-color-light)] bg-[var(--el-bg-color)]"
-    :class="{ 'driver-tile--invalid': invalid }"
+    class="[transition:border-color_0.15s_ease,box-shadow_0.15s_ease] hover:border-[var(--el-color-primary-light-5)] hover:[box-shadow:0_2px_10px_rgba(0,0,0,0.06)] flex h-full flex-col overflow-hidden rounded-10px border border-solid border-[var(--el-border-color-light)] bg-[var(--el-bg-color)]"
+    :class="invalid ? 'border-[var(--el-color-danger-light-5)]' : ''"
     :aria-label="`${row.protocol}（${originLabelOf(row.origin)}，${status.label}）`"
   >
     <header class="flex items-start gap-10px px-12px pt-12px">
@@ -145,19 +145,3 @@ const updateLabel = computed(() =>
     </footer>
   </article>
 </template>
-
-<style scoped>
-.driver-tile {
-  /* 瀑布阵列靠列高自然错落；卡片自身只负责「不被拆到两列」。 */
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.driver-tile:hover {
-  border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
-}
-
-.driver-tile--invalid {
-  border-color: var(--el-color-danger-light-5);
-}
-</style>

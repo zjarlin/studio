@@ -92,6 +92,7 @@ class SerializedSqliteDriver extends SqliteDriver {
         await runSqlJsExclusive(database, async () => await base.execute(options, fn)),
       executeReadonly: async <R>(fn: () => Promise<R>): Promise<R> =>
         await runSqlJsExclusive(database, async () => await base.executeReadonly(fn)),
+      setRollbackOnly: () => base.setRollbackOnly(),
       get defaultExecutor() {
         return base.defaultExecutor
       },

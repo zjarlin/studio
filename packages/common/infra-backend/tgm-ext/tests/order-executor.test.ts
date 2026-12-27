@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { repairNullsKeyword, repairNullsKeywordOf } from '../backend/order-executor.ts'
+import {
+  repairNullsKeyword,
+  repairNullsKeywordOf,
+  repairUpdateSetKeyword,
+} from '../backend/order-executor.ts'
 
 /**
  * 上游 `NULLS FIRST/LAST` 空格缺陷的归一化包装。
@@ -54,59 +58,86 @@ describe('NULLS 关键字空格归一', () => {
   })
 })
 
+describe('0.0.15 do update set 关键字空格归一', () => {
+  test('缺陷形状：do update set 后的列名缺空格时补上', () => {
+    expect(repairUpdateSetKeyword('on conflict ("id") do update set"rev" = excluded."rev"'))
+      .toBe('on conflict ("id") do update set "rev" = excluded."rev"')
+    expect(repairUpdateSetKeyword('do update setcode = excluded.code'))
+      .toBe('do update set code = excluded.code')
+  })
+
+  test('已有空格的语句逐字不变（幂等）', () => {
+    const correct = 'on conflict ("id") do update set "rev" = excluded."rev"'
+    expect(repairUpdateSetKeyword(correct)).toBe(correct)
+    expect(repairUpdateSetKeyword(repairUpdateSetKeyword(correct))).toBe(correct)
+  })
+})
+
 /**
- * `executorCreator` 的三条入口都得过闸。
+ * `executorCreator` 的四条入口都得过闸。
  *
- * ## 为什么三条都要测
+ * ## 为什么四条都要测
  *
- * 上游的语句走哪一条取决于调用方：`executeStatement`（单条查询）、
- * `execute`（DDL）、`executeStatements`（批量）。只包一条的话，
+ * 0.0.15 的语句走哪一条取决于调用方：`executeQuery`（查询 / `RETURNING`）、
+ * `executeUpdate`（不带 `RETURNING` 的写）、`execute`（DDL）、`executeQueries`（批量）。
+ * 只包一条的话，
  * 缺陷会从另两条溜过去，而症状是「有一个接口报语法错，其余正常」——
  * 那正是最难定位的形状（会让人以为是那条接口的排序参数特殊）。
  *
  * 这里用**记录桩**而不是真库：判据是「传下游的 SQL 被改写了」，
  * 与数据库无关；真库上的端到端结论在 `read.test.ts` / `query.test.ts` 里。
  */
-describe('executorCreator 包装覆盖三条入口', () => {
+describe('executorCreator 包装覆盖四条入口', () => {
   function recording(): { calls: string[]; executor: unknown } {
     const calls: string[] = []
     const executor = {
       execute: async (sql: string) => { calls.push(sql) },
-      executeStatement: async (sql: string) => { calls.push(sql); return [] },
-      executeStatements: async (sql: string) => { calls.push(sql); return [] },
+      executeUpdate: async (sql: string) => { calls.push(sql); return 0 },
+      executeQuery: async (sql: string) => { calls.push(sql); return [] },
+      executeQueries: async (sql: string) => { calls.push(sql); return [] },
     }
     return { calls, executor }
   }
 
-  test('execute / executeStatement / executeStatements 全部被改写', async () => {
+  test('execute / executeUpdate / executeQuery / executeQueries 全部被改写', async () => {
     const { calls, executor } = recording()
     const wrapped = repairNullsKeywordOf(executor) as {
       execute(sql: string): Promise<unknown>
-      executeStatement(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
-      executeStatements(sql: string, binds: readonly (readonly unknown[])[], purpose: unknown): Promise<unknown>
+      executeUpdate(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
+      executeQuery(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
+      executeQueries(sql: string, binds: readonly (readonly unknown[])[], purpose: unknown): Promise<unknown>
     }
     await wrapped.execute('a ascnulls last')
-    await wrapped.executeStatement('b descnulls first', [1], { kind: 'QUERY' })
-    await wrapped.executeStatements('c ascnulls last', [[1]], { kind: 'QUERY' })
+    await wrapped.executeUpdate('b descnulls first', [1], { kind: 'UPDATE' })
+    await wrapped.executeQuery('c ascnulls first', [1], { kind: 'QUERY' })
+    await wrapped.executeQueries('d ascnulls last', [[1]], { kind: 'QUERY' })
 
-    // 三条都到了下游，且三条都被改写（顺序与调用顺序一致）。
-    expect(calls).toEqual(['a asc nulls last', 'b desc nulls first', 'c asc nulls last'])
+    // 四条都到了下游，且四条都被改写（顺序与调用顺序一致）。
+    expect(calls).toEqual([
+      'a asc nulls last',
+      'b desc nulls first',
+      'c asc nulls first',
+      'd asc nulls last',
+    ])
   })
 
   test('参数原样传下去（不改参数，只改 SQL 文本）', async () => {
     const seen: unknown[] = []
     const executor = {
       execute: async () => {},
-      executeStatement: async (_sql: string, args: readonly unknown[]) => { seen.push(args); return [] },
-      executeStatements: async (_sql: string, binds: readonly (readonly unknown[])[]) => { seen.push(binds); return [] },
+      executeUpdate: async (_sql: string, args: readonly unknown[]) => { seen.push(args); return 0 },
+      executeQuery: async (_sql: string, args: readonly unknown[]) => { seen.push(args); return [] },
+      executeQueries: async (_sql: string, binds: readonly (readonly unknown[])[]) => { seen.push(binds); return [] },
     }
     const wrapped = repairNullsKeywordOf(executor) as {
-      executeStatement(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
-      executeStatements(sql: string, binds: readonly (readonly unknown[])[], purpose: unknown): Promise<unknown>
+      executeUpdate(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
+      executeQuery(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
+      executeQueries(sql: string, binds: readonly (readonly unknown[])[], purpose: unknown): Promise<unknown>
     }
     // 参数里**故意**放一个缺陷形状的字符串：参数是另路绑定的，不该被改写。
-    await wrapped.executeStatement('ascnulls last', ['x ascnulls last'], { kind: 'QUERY' })
-    await wrapped.executeStatements('ascnulls last', [['y descnulls first']], { kind: 'QUERY' })
-    expect(seen).toEqual([['x ascnulls last'], [['y descnulls first']]])
+    await wrapped.executeUpdate('ascnulls last', ['x ascnulls last'], { kind: 'UPDATE' })
+    await wrapped.executeQuery('ascnulls last', ['x ascnulls first'], { kind: 'QUERY' })
+    await wrapped.executeQueries('ascnulls last', [['y descnulls first']], { kind: 'QUERY' })
+    expect(seen).toEqual([['x ascnulls last'], ['x ascnulls first'], [['y descnulls first']]])
   })
 })

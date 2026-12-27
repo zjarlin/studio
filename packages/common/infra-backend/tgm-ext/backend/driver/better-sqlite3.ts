@@ -127,6 +127,11 @@ function driverFacingDatabase(database: Database.Database): unknown {
           recordRawSqlMeta(rows, { rowCount: rows.length, columns })
           return rows
         },
+        run(...params: unknown[]): { changes: number } {
+          const values = params.map(bindValue)
+          const info = values.length === 0 ? statement.run() : statement.run(...values)
+          return { changes: Number(info.changes) }
+        },
       }
     },
   }

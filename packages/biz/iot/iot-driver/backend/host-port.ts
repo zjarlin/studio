@@ -7,7 +7,7 @@ import { visibleDriverDirectoryForRequest } from './runtime/directory.ts'
 /** 驱动域对设备域 Controller 的实现；数据库连接由容器提供。 */
 @Single(DriverHostPort)
 export class DriverHostPortImpl extends DriverHostPort {
-  constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client'>) {
+  constructor(@inject(GRM_DB) private readonly db: Pick<Db, 'connection' | 'client' | 'registerModels'>) {
     super()
   }
 

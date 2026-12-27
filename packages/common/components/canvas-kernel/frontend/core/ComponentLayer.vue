@@ -87,12 +87,12 @@ function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNo
 </script>
 
 <template>
-    <div ref="root" class="component-layer" :data-renderer="native ? 'canvas' : 'dom'"
+    <div ref="root" class="absolute inset-0 [transform-origin:0_0] pointer-events-none" :data-renderer="native ? 'canvas' : 'dom'"
         :data-renderer-mode="renderer ?? 'auto'" :data-renderer-reason="reason">
-        <canvas ref="canvas" v-show="native" class="component-canvas" />
+        <canvas ref="canvas" v-show="native" class="absolute inset-0 w-full h-full pointer-events-none" />
         <Teleport :to="canvas" :disabled="!native">
             <div v-for="item in nodes" :key="item.node.id" :ref="(element) => setElement(item.node.id, element)"
-                class="component-node" drawable="" :inert="editing && item.interactive !== true"
+                class="absolute left-0 top-0 [transform-origin:0_0]" drawable="" :inert="editing && item.interactive !== true"
                 :data-component-node="item.node.id" :data-component-symbol="item.node.symbol" :style="{
                     width: item.width + 'px',
                     height: item.height + 'px',
@@ -110,27 +110,3 @@ function requestData(request: Omit<NodeDataRequest, 'nodeId'>, item: ComponentNo
         </Teleport>
     </div>
 </template>
-
-<style scoped>
-.component-layer {
-    position: absolute;
-    inset: 0;
-    transform-origin: 0 0;
-    pointer-events: none;
-}
-
-.component-node {
-    position: absolute;
-    left: 0;
-    top: 0;
-    transform-origin: 0 0;
-}
-
-.component-canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-}
-</style>

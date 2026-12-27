@@ -6,9 +6,9 @@
   另外演示 v-meta:id 固定 id、v-if/v-for、以及黑名单标签显式标记这几种边界。
 -->
 <template>
-  <main class="page">
+  <main class="p-16px flex flex-col gap-12px">
     <!-- 场景 A：页面就地区块，带名称/描述/分组 -->
-    <div v-meta="{ name: '查询区域', desc: '关键字与筛选条件', group: 'query' }" class="block">
+    <div v-meta="{ name: '查询区域', desc: '关键字与筛选条件', group: 'query' }" class="p-12px border-1px border-solid border-[#dcdfe6] rounded-4px">
       <UiInput v-model="keyword" placeholder="关键字" />
 
       <!-- 场景 B：业务组件（黑盒），裸标记，靠兜底 id -->
@@ -22,7 +22,7 @@
     </div>
 
     <!-- 场景 A：另一块区块，children 由「最近的标记后代」决定 -->
-    <section class="block">
+    <section class="p-12px border-1px border-solid border-[#dcdfe6] rounded-4px">
       <div v-meta="{ name: '结果区域', desc: '列表与状态', group: 'result' }">
         <!-- 没有 v-meta 的原生容器是透明的，会被穿透，不会孤立子块 -->
         <template v-if="rows.length > 0">
@@ -40,7 +40,7 @@
     </section>
 
     <!-- 配套指令：编译期把 metaId 静态写进参数，运行期只查授权集合 -->
-    <div class="block" v-meta:id="admin_area" v-permission-meta>
+    <div class="p-12px border-1px border-solid border-[#dcdfe6] rounded-4px" v-meta:id="admin_area" v-permission-meta>
       <span>仅管理员可见区块</span>
     </div>
   </main>
@@ -58,17 +58,3 @@ const rows = ref([
   { id: 2, title: '第二条' },
 ])
 </script>
-
-<style scoped>
-.page {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.block {
-  padding: 12px;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-}
-</style>

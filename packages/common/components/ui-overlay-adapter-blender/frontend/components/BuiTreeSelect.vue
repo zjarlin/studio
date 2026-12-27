@@ -120,46 +120,27 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 </script>
 
 <template>
-  <div ref="focus" class="bui-tree-select" :class="{ 'is-open': open, 'is-disabled': disabled }" tabindex="0"
+  <div ref="focus" class="relative box-border flex items-center gap-4px min-h-[var(--bui-control-h)] px-8px border-1px border-solid border-[var(--bui-border)] rounded-[var(--bui-radius)] bg-[var(--bui-widget)] text-[var(--bui-text)] text-12px cursor-pointer focus-visible:border-[var(--bui-accent)] focus-visible:outline-none" :class="[open ? 'border-[var(--bui-accent)] outline-none' : '', disabled ? 'opacity-50 cursor-not-allowed' : '']" tabindex="0"
     :aria-label="ariaLabel || placeholder" :aria-expanded="open" role="combobox"
     @click="!disabled && (open = !open)" @keydown.esc="close" @keydown.enter.prevent="!disabled && (open = !open)">
-    <span class="bui-tree-select__value" :class="{ 'is-placeholder': !selectedLabel }">
+    <span class="flex-[1_1_auto] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap" :class="!selectedLabel ? 'text-[var(--bui-faint)]' : ''">
       {{ selectedLabel || placeholder }}
     </span>
-    <BuiIcon class="bui-tree-select__arrow" :class="{ 'is-open': open }"><ArrowRight /></BuiIcon>
-    <div v-if="open" class="bui-tree-select__panel" role="tree">
-      <input v-if="filterable" v-model="keyword" class="bui-tree-select__filter" type="text"
+    <BuiIcon class="flex-none [transform:rotate(90deg)] [transition:transform_.15s]" :class="open ? '[transform:rotate(270deg)]' : ''"><ArrowRight /></BuiIcon>
+    <div v-if="open" class="absolute top-[calc(100%+4px)] left-0 z-3400 min-w-full max-h-300px overflow-auto p-4px border-1px border-solid border-[var(--bui-border)] rounded-[var(--bui-radius)] bg-[var(--bui-region)] [box-shadow:var(--bui-shadow)]" role="tree">
+      <input v-if="filterable" v-model="keyword" class="box-border w-full h-[var(--bui-control-h-sm)] mb-4px px-6px border-1px border-solid border-[var(--bui-border)] rounded-3px bg-[var(--bui-widget)] text-[var(--bui-text)] [font:12px_var(--bui-font)]" type="text"
         :placeholder="placeholder" aria-label="筛选" @click.stop />
-      <div v-for="row in rows" :key="String(keyOf(row.node))" class="bui-tree-select__row"
-        :class="{ 'is-disabled': row.node[disabledKey], 'is-selected': keyOf(row.node) === modelValue }"
+      <div v-for="row in rows" :key="String(keyOf(row.node))" class="flex items-center gap-4px min-h-[var(--bui-control-h-sm)] px-6px py-2px rounded-3px text-[var(--bui-text)] text-12px whitespace-nowrap cursor-pointer hover:bg-[var(--bui-widget-hover)]"
+        :class="[row.node[disabledKey] ? 'opacity-55 cursor-not-allowed' : '', keyOf(row.node) === modelValue ? 'bg-[var(--bui-widget-selected)] text-[var(--bui-text-strong)]' : '']"
         :style="{ paddingLeft: `${8 + row.depth * 16}px` }" role="treeitem"
         :aria-selected="keyOf(row.node) === modelValue" @click.stop="select(row.node)">
-        <BuiIcon v-if="(row.node[childrenKey] as TreeNode[] | undefined)?.length" class="bui-tree-select__toggle"
-          :class="{ 'is-open': expanded.has(keyOf(row.node)) }" @click.stop="toggle(row.node)">
+        <BuiIcon v-if="(row.node[childrenKey] as TreeNode[] | undefined)?.length" class="flex-none [transition:transform_.15s]"
+          :class="expanded.has(keyOf(row.node)) ? '[transform:rotate(90deg)]' : ''" @click.stop="toggle(row.node)">
           <ArrowRight />
         </BuiIcon>
-        <span v-else class="bui-tree-select__spacer" />
+        <span v-else class="flex-none w-1em" />
         <slot :data="row.node">{{ row.node[labelKey] ?? row.node.label }}</slot>
       </div>
     </div>
   </div>
 </template>
-
-<style scoped>
-.bui-tree-select { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 4px; min-height: var(--bui-control-h); padding: 0 8px; border: 1px solid var(--bui-border); border-radius: var(--bui-radius); background: var(--bui-widget); color: var(--bui-text); font-size: 12px; cursor: pointer; }
-.bui-tree-select.is-open, .bui-tree-select:focus-visible { border-color: var(--bui-accent); outline: none; }
-.bui-tree-select.is-disabled { opacity: .5; cursor: not-allowed; }
-.bui-tree-select__value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bui-tree-select__value.is-placeholder { color: var(--bui-faint); }
-.bui-tree-select__arrow { flex: none; transform: rotate(90deg); transition: transform .15s; }
-.bui-tree-select__arrow.is-open { transform: rotate(270deg); }
-.bui-tree-select__panel { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3400; min-width: 100%; max-height: 300px; overflow: auto; padding: 4px; border: 1px solid var(--bui-border); border-radius: var(--bui-radius); background: var(--bui-region); box-shadow: var(--bui-shadow); }
-.bui-tree-select__filter { box-sizing: border-box; width: 100%; height: var(--bui-control-h-sm); margin-bottom: 4px; padding: 0 6px; border: 1px solid var(--bui-border); border-radius: 3px; background: var(--bui-widget); color: var(--bui-text); font: 12px var(--bui-font); }
-.bui-tree-select__row { display: flex; align-items: center; gap: 4px; min-height: var(--bui-control-h-sm); padding: 2px 6px; border-radius: 3px; color: var(--bui-text); font-size: 12px; white-space: nowrap; cursor: pointer; }
-.bui-tree-select__row:hover { background: var(--bui-widget-hover); }
-.bui-tree-select__row.is-selected { background: var(--bui-widget-selected); color: var(--bui-text-strong); }
-.bui-tree-select__row.is-disabled { opacity: .55; cursor: not-allowed; }
-.bui-tree-select__toggle { flex: none; transition: transform .15s; }
-.bui-tree-select__toggle.is-open { transform: rotate(90deg); }
-.bui-tree-select__spacer { flex: none; width: 1em; }
-</style>

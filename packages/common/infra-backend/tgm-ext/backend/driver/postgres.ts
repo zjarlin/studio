@@ -1,4 +1,4 @@
-import { newSqlClient, PostgresDriver } from '@ts-grm/sql'
+import { newSqlClient, PostgresDriver, type spi } from '@ts-grm/sql'
 import { Pool, type PoolClient, type QueryResult } from 'pg'
 import type {
   DbConnectOptions,
@@ -121,11 +121,70 @@ export function sessionTimeZoneOf(url: string): string {
   }
 }
 
-/** 把一条已签出的 pg 会话包成 ts-grm 驱动：只暴露 connect()，归还由事务自己管。 */
+/**
+ * 把一条已签出的 pg 会话包成 ts-grm 驱动：只暴露 connect()，归还由事务自己管。
+ *
+ * 0.0.15 的 DML 会走 `driver.transactionManager.execute(MANDATORY, …)`。这里不能直接用
+ * 上游的事务管理器：`db.transaction()` 已经手写了 `BEGIN`，再走一条会重复 `BEGIN`；
+ * 而改用 `sql.execute()` 会把会话驱动写进模块级 `AsyncLocalStorage`，导致事务回调里
+ * 的池上读也「加入」这条事务（PostgreSQL 上会看到未提交的行）。
+ *
+ * 所以会话驱动自带一个绑定当前 pg 会话的 TransactionManager：`execute` 直接执行
+ * 回调（外层事务已打开），`defaultExecutor` 直接执行到这条会话；不碰 ALS，池上
+ * 客户端因此仍走另一条连接。
+ */
+class SessionPostgresDriver extends PostgresDriver {
+  constructor(private readonly session: PoolClient) {
+    super({
+      connect: async () => ({ query: session.query.bind(session), release() {} }),
+    } as unknown as Pool)
+  }
+
+  protected override createTransactionManager(): spi.TransactionManager {
+    const session = this.session
+    const executor: spi.Executor = {
+      async execute(text) {
+        await session.query(text)
+      },
+      async executeUpdate(text, args) {
+        const result = await session.query({
+          text,
+          values: args.map((arg) => arg.value),
+          rowMode: 'array',
+        })
+        rememberPgResult(result)
+        return result.rowCount ?? 0
+      },
+      async executeQuery(text, args) {
+        const result = await session.query({
+          text,
+          values: args.map((arg) => arg.value),
+          rowMode: 'array',
+        })
+        rememberPgResult(result)
+        return result.rows
+      },
+      async executeQueries() {
+        throw new Error('Unsupported Operation')
+      },
+    }
+    return {
+      async execute<R>(_options: unknown, fn: () => Promise<R>): Promise<R> {
+        return await fn()
+      },
+      async executeReadonly<R>(fn: () => Promise<R>): Promise<R> {
+        return await fn()
+      },
+      setRollbackOnly() {},
+      get defaultExecutor() {
+        return executor
+      },
+    }
+  }
+}
+
 function driverForSession(session: PoolClient): PostgresDriver {
-  const driver = new PostgresDriver({
-    connect: async () => ({ query: session.query.bind(session), release() {} }) as unknown as PoolClient,
-  } as unknown as Pool)
+  const driver = new SessionPostgresDriver(session)
   // 事务里的客户端与池上的客户端必须是**同一个** LIKE 语义，否则「同一个端点在
   // 事务内外给出不同结果」。见 `like.ts` 文件头。
   escapeLikePredicates(driver.nodeRender)
@@ -156,7 +215,7 @@ function resultOf<R extends object>(result: QueryResult<Record<string, unknown>>
 /**
  * PostgreSQL 驱动。
  *
- * 读走 ts-grm 查询，写走 {@link DbSession.query} 的显式参数化 SQL；
+ * 读走 ts-grm 查询，写走 0.0.15 DML 或 {@link DbSession.query} 的显式参数化 SQL；
  * 两者在同一个事务里共用同一条 pg 会话，所以写完立刻能读到未提交的数据。
  *
  * `placeholder: 'numbered'` 对应 pg 的 `$1`。sql.js 那边是 `'positional'`，
@@ -461,7 +520,7 @@ function rememberPgResult(result: QueryResult): void {
 /**
  * 池与签出的会话都记元数据。
  *
- * ts-grm 的 `PostgresExecutor.executeStatement` 只返回 `result.rows`，列名和
+ * 上游 Executor 的查询入口只返回 `result.rows`，列名和
  * 受影响行数被丢掉。在 `query` 返回前记到数组上，`rawSql` 仍能按同一引用取回。
  *
  * ## `connect` 必须同时支持回调与 Promise 两种形态

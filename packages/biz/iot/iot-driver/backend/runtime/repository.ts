@@ -21,7 +21,29 @@
  * 两种方言各有一份真库用例（宿主 `backend-ts/tests/database/iot-driver-source.test.ts`）。
  * 时间列用 `CURRENT_TIMESTAMP` 由库赋值，避免 `new Date()` 被 pg 按 UTC 序列化后
  * 在东八区机器上差 8 小时。
+ *
+ * ## 写侧走 ts-grm 0.0.15 的 DML（`createInsert` / `createUpdate` / `createDelete`）
+ *
+ * 读侧仍是固定列的手写 `SELECT`（按 id / 按协议 / 启用行三条）。写侧是「不普通」的
+ * 形状，DML 才能表达清楚：
+ *
+ * | 写 | 形状 | 为什么不用 `runtime-crud` |
+ * | --- | --- | --- |
+ * | `insertDriverSource` | 列集合由模型给出、`enabled = 0` / `version = 1` 常量、时间列交给库默认 | 不是「按描述符端口」的普通插入；这里表本身没有描述符 |
+ * | `updateDriverSourceRow` | `WHERE id = ? AND version = ?`、`version = version + 1` | 条件不是主键，且值是库侧表达式（`t.version.plus(1)`） |
+ * | `setDriverSourceEnabled` | 同上，只改 `enabled` / `update_time` | 乐观锁条件写 |
+ * | `deleteDriverSourceRow` | 按 id 删 | 与其余写共用同一个模型 |
+ *
+ * 模型（{@link DRIVER_SOURCE_MODEL}）只在这张表自己身上：它不是系统域实体清单的
+ * 成员，装配层不会替它 `registerModels()`。第一次写之前按需注册
+ * （{@link ensureDriverSourceModel}），不依赖装配顺序。
+ *
+ * `update_time` 走库侧 `CURRENT_TIMESTAMP`（`dsl.native.str`），不是 JS
+ * `new Date().toISOString()`：后者在 PG 的 `timestamp` 列上会按会话时区解释，
+ * 东八区差 8 小时（见 `tgm-ext/backend/clock.ts` 的同一条判据）。两种方言里
+ * `CURRENT_TIMESTAMP` 都表示 UTC 墙钟。
  */
+import { dsl, model, prop } from '@ts-grm/core'
 import { placeholderOf, type Db, namedResultOf } from '@zjarlin/tgm-ext/backend'
 import type { RuntimeDriverDescriptor } from '../../shared/runtime-driver.ts'
 import { parseStoredDescriptor } from './descriptor.ts'
@@ -30,12 +52,49 @@ import { parseStoredDescriptor } from './descriptor.ts'
 const TABLE = 'iot_driver_source'
 
 /**
+ * 本表在 ts-grm 里的模型（写侧 DML 的第一参）。
+ *
+ * 列名一律显式给：`iot_driver_source` 的列名与 `model()` 默认的蛇形推导一致，
+ * 但这里写死，免得「改一下模型名就改了列名」的静默漂移。
+ *
+ * - `enabled` 是 `integer` 不是 `boolean`：service 与页面都按 `0 / 1` 判。
+ * - 时间列声明成 `varchar`：它们只在这张表上写，读侧走手写 SELECT 的文本归一。
+ */
+const DRIVER_SOURCE_MODEL_NAME = 'IotDriverSource'
+
+export const DRIVER_SOURCE_MODEL = model(DRIVER_SOURCE_MODEL_NAME, 'id', class {
+  id = prop.str(64)
+  protocol = prop.str(255)
+  name = prop.str(255)
+  source = prop.text()
+  descriptor = prop.text()
+  enabled = prop.i32()
+  version = prop.i32()
+  hash = prop.str(255)
+  createTime = prop.str(64)
+  updateTime = prop.str(64)
+})
+
+/** 已注册过本表模型的 `Db` 实例（同一个 Db 只注册一次，避免反复重建客户端）。 */
+const modelOwners = new WeakSet<object>()
+
+/** 按需注册本表模型。用实例上的标记而不是模块级布尔：测试与宿主可能同时装多个 Db。 */
+function ensureDriverSourceModel(db: DriverSourceDbPort): void {
+  if (modelOwners.has(db)) return
+  db.registerModels('iot-driver-source', [DRIVER_SOURCE_MODEL])
+  modelOwners.add(db)
+}
+
+/** 库侧 `CURRENT_TIMESTAMP` 的 `set` 值；没有插值，直接交给 `dsl.native.str`。 */
+const CURRENT_TIMESTAMP = dsl.native.str`CURRENT_TIMESTAMP`
+
+/**
  * 本模块需要的连接面。
  *
- * 收窄到 `connection`：它只读写一张表，签名上出现 `writes` / `models` / `transaction`
- * 就等于给下一次「顺手加个事务」留了口子（本表的写入都是单语句原子操作，不需要事务）。
+ * 相比旧版多 `registerModels`：写侧走 DML 要模型对象。仍然不收 `writes` /
+ * `models` / `transaction` —— 本表写入都是单语句原子操作，不需要事务。
  */
-export type DriverSourceDbPort = Pick<Db, 'connection' | 'client'>
+export type DriverSourceDbPort = Pick<Db, 'connection' | 'client' | 'registerModels'>
 
 /** 一行（未解析声明）。读侧唯一的原始形状。 */
 export interface DriverSourceRow {
@@ -242,12 +301,17 @@ export async function loadEnabledDriverSourcesLenient(db: DriverSourceDbPort): P
  * 翻成 409。这里**不吞**错误：吞掉之后「保存成功、列表里没有」比报错难查得多。
  */
 export async function insertDriverSource(db: DriverSourceDbPort, input: NewDriverSource): Promise<void> {
-  const p = slots(db)
-  namedResultOf(await db.client().rawSql(
-    `INSERT INTO ${TABLE} (id, protocol, name, source, descriptor, enabled, version, hash, create_time, update_time)`
-    + ` VALUES (${p(1)}, ${p(2)}, ${p(3)}, ${p(4)}, ${p(5)}, 0, 1, ${p(6)}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
-    [input.id, input.protocol, input.name, input.source, input.descriptor, input.hash],
-  ))
+  ensureDriverSourceModel(db)
+  const client = db.client()
+  await client.execute(async () => {
+    // 时间列不进列集合：DDL 的 `DEFAULT CURRENT_TIMESTAMP` 由库填（不用 JS
+    // `new Date()`：PG 会按会话时区解释，东八区差 8 小时）。
+    await client.createInsert(
+      DRIVER_SOURCE_MODEL, 'id', 'protocol', 'name', 'source', 'descriptor', 'enabled', 'version', 'hash',
+    )
+      .row(input.id, input.protocol, input.name, input.source, input.descriptor, 0, 1, input.hash)
+      .execute()
+  })
 }
 
 /**
@@ -263,20 +327,34 @@ export async function updateDriverSourceRow(
   db: DriverSourceDbPort,
   input: DriverSourceUpdate,
 ): Promise<number> {
-  const p = slots(db)
-  const result = input.sourceChanged
-    ? namedResultOf(await db.client().rawSql(
-      `UPDATE ${TABLE} SET name = ${p(1)}, protocol = ${p(2)}, source = ${p(3)}, descriptor = ${p(4)},`
-      + ` hash = ${p(5)}, enabled = 0, version = version + 1, update_time = CURRENT_TIMESTAMP`
-      + ` WHERE id = ${p(6)} AND version = ${p(7)}`,
-      [input.name, input.protocol, input.source, input.descriptor, input.hash, input.id, input.expectedVersion],
-    ))
-    : namedResultOf(await db.client().rawSql(
-      `UPDATE ${TABLE} SET name = ${p(1)}, protocol = ${p(2)}, descriptor = ${p(3)}, update_time = CURRENT_TIMESTAMP`
-      + ` WHERE id = ${p(4)} AND version = ${p(5)}`,
-      [input.name, input.protocol, input.descriptor, input.id, input.expectedVersion],
-    ))
-  return result.rowCount
+  ensureDriverSourceModel(db)
+  const client = db.client()
+  return await client.execute(async () => {
+    if (input.sourceChanged) {
+      const updated = await client.createUpdate(DRIVER_SOURCE_MODEL, (u, t) => {
+        u.set('name', input.name)
+        u.set('protocol', input.protocol)
+        u.set('source', input.source)
+        u.set('descriptor', input.descriptor)
+        u.set('hash', input.hash)
+        u.set('enabled', 0)
+        // 库侧 `version + 1`：两个并发编辑各读同一版、各自 +1 的话，第二次会用
+        // 过期值覆盖 —— 这正是乐观锁要挡的。
+        u.set('version', t.version.plus(1))
+        u.set('updateTime', CURRENT_TIMESTAMP)
+        u.where(t.id.eq(input.id), t.version.eq(input.expectedVersion))
+      }).execute()
+      return updated.affectedRowCount
+    }
+    const updated = await client.createUpdate(DRIVER_SOURCE_MODEL, (u, t) => {
+      u.set('name', input.name)
+      u.set('protocol', input.protocol)
+      u.set('descriptor', input.descriptor)
+      u.set('updateTime', CURRENT_TIMESTAMP)
+      u.where(t.id.eq(input.id), t.version.eq(input.expectedVersion))
+    }).execute()
+    return updated.affectedRowCount
+  })
 }
 
 /**
@@ -291,21 +369,24 @@ export async function setDriverSourceEnabled(
   enabled: boolean,
   expectedVersion: number,
 ): Promise<number> {
-  const p = slots(db)
-  const result = namedResultOf(await db.client().rawSql(
-    `UPDATE ${TABLE} SET enabled = ${p(1)}, update_time = CURRENT_TIMESTAMP`
-    + ` WHERE id = ${p(2)} AND version = ${p(3)}`,
-    [enabled ? 1 : 0, id, expectedVersion],
-  ))
-  return result.rowCount
+  ensureDriverSourceModel(db)
+  const client = db.client()
+  return await client.execute(async () => {
+    const updated = await client.createUpdate(DRIVER_SOURCE_MODEL, (u, t) => {
+      u.set('enabled', enabled ? 1 : 0)
+      u.set('updateTime', CURRENT_TIMESTAMP)
+      u.where(t.id.eq(id), t.version.eq(expectedVersion))
+    }).execute()
+    return updated.affectedRowCount
+  })
 }
 
 /** 删除一行；返回受影响行数。启用行的拒绝在 service 里判（它要先读原因）。 */
 export async function deleteDriverSourceRow(db: DriverSourceDbPort, id: string): Promise<number> {
-  const p = slots(db)
-  const result = namedResultOf(await db.client().rawSql(
-    `DELETE FROM ${TABLE} WHERE id = ${p(1)}`,
-    [id],
-  ))
-  return result.rowCount
+  ensureDriverSourceModel(db)
+  const client = db.client()
+  return await client.execute(async () => {
+    const deleted = await client.createDelete(DRIVER_SOURCE_MODEL, (t) => t.id.eq(id)).execute()
+    return deleted.affectedRowCount
+  })
 }

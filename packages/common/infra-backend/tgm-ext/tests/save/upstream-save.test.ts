@@ -33,7 +33,12 @@ import { POST_DDL_SQLITE, PostFullInput, openSqlJs, prepare } from './support/fi
  * 真正的写入之后，`save` 会**成功返回**（那时这里拿到的是结果对象，不是 `Error`），
  * 两条断言一起红。
  *
- * 参数故意传一个上游永远会拒绝的形状：本文件只关心函数体走到哪一步，
+ * 0.0.15 的 `save` 形状变了：先 `saveCollection(...)`（只实现到 `INSERT` /
+ * `INSERT_IF_ABSENT`，其余模式是空 switch，什么都不做），再抛 `UnsupportedOperation`。
+ * 所以数据要是合法的 `objs` 数组，否则 `objs.map is not a function` 会在到达
+ * `UnsupportedOperation` 之前抛出来（那是调用形状错，不是「上游还没做」）。
+ *
+ * 参数故意给上游能走到「还没做」那一步的最小形状：本文件只关心函数体走到哪一步，
  * 不关心它写没写库。类型上穿一次 unknown 收窄，比伪造一个完整的 `TypeOf<Input>` 诚实。
  */
 describe('到期闹钟：上游 save 是否已经实现', () => {
@@ -45,7 +50,18 @@ describe('到期闹钟：上游 save 是否已经实现', () => {
         save(...args: readonly unknown[]): Promise<unknown>
       }
       const outcome = await client
-        .save(PostFullInput, { id: '1', code: 'a', status: 0 }, {})
+        .save(PostFullInput, [{
+          id: '1',
+          createTime: '2026-01-01T00:00:00Z',
+          updateTime: null,
+          updater: null,
+          creator: null,
+          code: 'a',
+          name: null,
+          sort: null,
+          remark: null,
+          status: 0,
+        }], { root: 'INSERT' })
         .catch((error: unknown) => error)
       if (!(outcome instanceof Error)) {
         throw new Error(

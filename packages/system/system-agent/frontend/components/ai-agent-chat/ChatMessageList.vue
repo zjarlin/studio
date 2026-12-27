@@ -1,6 +1,6 @@
 <template>
-  <div class="ai-agent-messages">
-    <div ref="scrollRef" class="ai-agent-messages__scroll" @scroll="handleScroll">
+  <div class="relative flex flex-1 min-h-0">
+    <div ref="scrollRef" class="flex-1 min-h-0 overflow-y-auto p-[18px_20px_24px] grid content-start gap-16px bg-[var(--ai-agent-messages)]" @scroll="handleScroll">
       <ChatMessageItem
         v-for="message in messages"
         :key="message.id"
@@ -14,7 +14,7 @@
     </div>
     <UiButton
       v-if="showGoBottom"
-      class="ai-agent-messages__go-bottom"
+      class="absolute right-20px bottom-16px [box-shadow:0_6px_18px_rgb(15_23_42/16%)]"
       circle
       size="small"
       title="回到最新消息"
@@ -73,28 +73,3 @@ watch(
 
 defineExpose({ scrollToBottom })
 </script>
-
-<style scoped>
-.ai-agent-messages {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-.ai-agent-messages__scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 18px 20px 24px;
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  background: var(--ai-agent-messages);
-}
-.ai-agent-messages__go-bottom {
-  position: absolute;
-  right: 20px;
-  bottom: 16px;
-  box-shadow: 0 6px 18px rgb(15 23 42 / 16%);
-}
-</style>

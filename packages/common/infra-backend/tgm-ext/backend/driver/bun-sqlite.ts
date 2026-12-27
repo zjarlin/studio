@@ -113,6 +113,15 @@ function driverFacingDatabase(database: Database): unknown {
             statement.finalize()
           }
         },
+        run(...params: unknown[]): { changes: number } {
+          const values = params.map(bindValue)
+          try {
+            const info = values.length === 0 ? statement.run() : statement.run(...values as never[])
+            return { changes: Number(info.changes) }
+          } finally {
+            statement.finalize()
+          }
+        },
       }
     },
   }

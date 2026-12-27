@@ -20,22 +20,13 @@ onMounted(async () => {
     <h3>关于</h3>
     <div class="settings-row">
       <span>底座版本</span>
-      <span class="about-value text-strong">{{ aboutText(backendAbout) }}</span>
+      <span class="text-13px text-strong">{{ aboutText(backendAbout) }}</span>
     </div>
     <div v-if="backendAboutFailed" class="settings-row">
-      <span class="about-warn text-warning">无法读取后端版本（/api/about），请确认底座已更新。</span>
+      <span class="text-12px text-warning">无法读取后端版本（/api/about），请确认底座已更新。</span>
     </div>
     <div v-else-if="!sameBuild(frontendAbout, backendAbout)" class="settings-row">
-      <span class="about-warn text-warning">页面资源版本（{{ aboutText(frontendAbout) }}）与后端不一致，请强制刷新（Ctrl+Shift+R）。</span>
+      <span class="text-12px text-warning">页面资源版本（{{ aboutText(frontendAbout) }}）与后端不一致，请强制刷新（Ctrl+Shift+R）。</span>
     </div>
   </section>
 </template>
-
-<style scoped>
-.about-value {
-  font-size: 13px;
-}
-.about-warn {
-  font-size: 12px;
-}
-</style>

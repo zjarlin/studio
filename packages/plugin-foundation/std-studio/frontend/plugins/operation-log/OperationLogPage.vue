@@ -1,15 +1,15 @@
 <template>
-  <div class="operation-log-page">
-    <div class="operation-log-toolbar">
+  <div class="p-20px bg-[var(--el-bg-color)] rounded-12px">
+    <div class="flex gap-12px items-center flex-wrap mb-12px [&_.el-input]:w-220px">
       <UiInput v-model="filters.username" clearable placeholder="操作账号" @keyup.enter="query" />
       <UiInput v-model="filters.action" clearable placeholder="操作内容" @keyup.enter="query" />
       <UiButton type="primary" :loading="loading" @click="query">查询</UiButton>
       <UiButton :disabled="loading" @click="reset">重置</UiButton>
     </div>
-    <UiTabs v-model="activeSource" class="operation-log-tabs" @tab-change="changeSource">
+    <UiTabs v-model="activeSource" class="mb-12px" @tab-change="changeSource">
       <UiTabPane v-for="source in sources" :key="source.id" :name="source.id" :label="source.title" />
     </UiTabs>
-    <UiAlert v-if="error" class="operation-log-error" type="error" :title="error" :closable="false" />
+    <UiAlert v-if="error" class="mb-12px" type="error" :title="error" :closable="false" />
     <UiTable v-loading="loading" :data="rows" row-key="id" border stripe empty-text="暂无日志">
       <UiTableColumn prop="createTime" label="操作时间" width="180">
         <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
@@ -29,7 +29,7 @@
         <template #default="{ row }">{{ formatTime(row.expiresAt) }}</template>
       </UiTableColumn>
     </UiTable>
-    <div class="operation-log-pagination">
+    <div class="flex justify-end mt-16px">
       <UiPagination
         v-model:current-page="pageNo"
         v-model:page-size="pageSize"
@@ -110,11 +110,3 @@ onMounted(async () => {
   }
 })
 </script>
-<style scoped>
-.operation-log-page { padding: 20px; background: var(--el-bg-color); border-radius: 12px; }
-.operation-log-toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.operation-log-toolbar :deep(.el-input) { width: 220px; }
-.operation-log-tabs { margin-bottom: 12px; }
-.operation-log-error { margin-bottom: 12px; }
-.operation-log-pagination { display: flex; justify-content: flex-end; margin-top: 16px; }
-</style>

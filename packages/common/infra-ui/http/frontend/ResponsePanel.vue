@@ -6,10 +6,10 @@ defineProps<{ result: RequestResult; t: (key: string) => string }>();
 </script>
 
 <template>
-  <section class="page-card response-panel" aria-live="polite">
-    <header class="response-panel__head">
+  <section class="page-card response-panel mt-16px" aria-live="polite">
+    <header class="response-panel__head flex items-center gap-12px mb-12px [&_h2]:text-15px [&_h2]:font-semibold">
       <h2>{{ t("axiosConfig.result.title") }}</h2>
-      <span v-if="result.durationMs !== null" class="response-panel__duration">
+      <span v-if="result.durationMs !== null" class="response-panel__duration text-[var(--el-text-color-secondary)] text-12px">
         {{ result.durationMs }} ms
       </span>
       <UiTag
@@ -22,59 +22,14 @@ defineProps<{ result: RequestResult; t: (key: string) => string }>();
     </header>
     <pre
       v-if="result.error"
-      class="response-panel__body response-panel__body--error"
+      class="response-panel__body max-h-360px overflow-auto m-0 p-12px rounded-6px bg-[var(--el-fill-color-light)] text-12px leading-[1.6] whitespace-pre-wrap break-all text-[var(--el-color-danger)]"
       >{{ result.error }}</pre
     >
-    <pre v-else-if="result.body" class="response-panel__body">{{
+    <pre v-else-if="result.body" class="response-panel__body max-h-360px overflow-auto m-0 p-12px rounded-6px bg-[var(--el-fill-color-light)] text-12px leading-[1.6] whitespace-pre-wrap break-all">{{
       result.body
     }}</pre>
-    <p v-else class="response-panel__empty">
+    <p v-else class="response-panel__empty text-[var(--el-text-color-secondary)] text-13px">
       {{ t("axiosConfig.result.empty") }}
     </p>
   </section>
 </template>
-
-<style scoped>
-.response-panel {
-  margin-top: 16px;
-}
-
-.response-panel__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.response-panel__head h2 {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.response-panel__duration {
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
-
-.response-panel__body {
-  max-height: 360px;
-  overflow: auto;
-  margin: 0;
-  padding: 12px;
-  border-radius: 6px;
-  background: var(--el-fill-color-light);
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-
-.response-panel__body--error {
-  color: var(--el-color-danger);
-}
-
-.response-panel__empty {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-}
-</style>

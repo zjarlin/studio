@@ -40,9 +40,9 @@ function patchRow(index: number, field: keyof KeyValueRow, value: unknown) {
 </script>
 
 <template>
-  <div class="key-value-editor">
-    <div class="key-value-editor__head">
-      <span class="key-value-editor__title">{{ title }}</span>
+  <div class="key-value-editor grid gap-10px">
+    <div class="key-value-editor__head flex items-center justify-between gap-12px">
+      <span class="key-value-editor__title text-14px font-semibold">{{ title }}</span>
       <UiButton size="small" :disabled="disabled" @click="addRow">{{
         addText
       }}</UiButton>
@@ -50,7 +50,7 @@ function patchRow(index: number, field: keyof KeyValueRow, value: unknown) {
     <div
       v-for="(row, index) in modelValue"
       :key="index"
-      class="key-value-editor__row"
+      class="key-value-editor__row grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] gap-8px max-[700px]:grid-cols-[minmax(0,1fr)_auto] max-[700px]:[&>:nth-child(2)]:col-start-1"
     >
       <UiInput
         :model-value="row.key"
@@ -68,48 +68,8 @@ function patchRow(index: number, field: keyof KeyValueRow, value: unknown) {
         {{ t("axiosConfig.form.remove") }}
       </UiButton>
     </div>
-    <p v-if="!modelValue.length" class="key-value-editor__empty">
+    <p v-if="!modelValue.length" class="key-value-editor__empty text-[var(--el-text-color-secondary)] text-12px">
       {{ emptyText }}
     </p>
   </div>
 </template>
-
-<style scoped>
-.key-value-editor {
-  display: grid;
-  gap: 10px;
-}
-
-.key-value-editor__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.key-value-editor__title {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.key-value-editor__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
-  gap: 8px;
-}
-
-.key-value-editor__empty {
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
-
-@media (max-width: 700px) {
-  .key-value-editor__row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .key-value-editor__row > :nth-child(2) {
-    grid-column: 1;
-  }
-}
-</style>

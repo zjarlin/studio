@@ -21,6 +21,7 @@
     "./ui-dialog": "./frontend/ui-dialog/index.ts",
     "./ui-drawer": "./frontend/ui-drawer/index.ts",
     "./ui-skin": "./frontend/ui-skin/index.ts",
+    "./ui-uno": "./frontend/ui-uno/index.ts",
     "./ui-button/UiButton.vue": "./frontend/ui-button/UiButton.vue",
     "./ui-dialog/UiDialog.vue": "./frontend/ui-dialog/UiDialog.vue",
     "./ui-drawer/UiDrawer.vue": "./frontend/ui-drawer/UiDrawer.vue",

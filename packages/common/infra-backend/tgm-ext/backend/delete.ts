@@ -1,5 +1,7 @@
+import { dsl, type SqlClient } from '@ts-grm/core'
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
-import { descriptorOfModelNamed } from './model.ts'
+import { dmlModelIfSupported, dmlOf, eqOf, inOf } from './dml.ts'
+import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
 
 /**
  * 按**描述符**删除的端口。
@@ -18,6 +20,9 @@ import { descriptorOfModelNamed } from './model.ts'
  *
  * 所以这条端口**从描述符取表名与列名**：描述符覆盖全部 129 张表（含复合主键），
  * 于是功能包写的是属性名 `postId`，落库是 `post_id`，与读侧同源。
+ *
+ * 能投影成 ts-grm 模型（含复合主键 DML 模型）的描述符走 0.0.15 `createDelete`；
+ * 运行期描述符带 `__tenant` 等模型不接受的属性名时回退到原来的参数化 SQL。
  *
  * ## 只做三种形状，且都不接受未声明的属性
  *
@@ -97,6 +102,8 @@ export interface DeleteDeps {
   }): Promise<{ readonly rowCount: number }>
   strategy(): DbStrategy
   placeholder(): PlaceholderStyle
+  /** 执行 DML 的客户端；池与事务会话各自提供同一条连接上的实例。 */
+  client(): SqlClient
 }
 
 /** 删除端口。语句形状见文件头的两张表。 */
@@ -124,7 +131,12 @@ export interface DeletePort {
 
 /** 造一个删除端口。`modelName` 用 `db.modelNamed()` 的口径（模型名，不是表名）。 */
 export function createDeletePort(deps: DeleteDeps, modelName: string): DeletePort {
-  const target = (): { readonly table: string; readonly columnOf: (property: string) => string; readonly quote: (name: string) => string } => {
+  const target = (): {
+    readonly descriptor: ModelDescriptor
+    readonly table: string
+    readonly columnOf: (property: string) => string
+    readonly quote: (name: string) => string
+  } => {
     const descriptor = descriptorOfModelNamed(modelName)
     if (descriptor === undefined) {
       throw new Error(
@@ -134,6 +146,7 @@ export function createDeletePort(deps: DeleteDeps, modelName: string): DeletePor
     }
     const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
     return {
+      descriptor,
       table: quote(descriptor.tableName),
       quote,
       columnOf(property) {
@@ -160,16 +173,25 @@ export function createDeletePort(deps: DeleteDeps, modelName: string): DeletePor
       }
       // 脏参数先拒（见 {@link rejectUndefined}），拼语句之前。
       rejectUndefined(`where(${entries.map(([property]) => property).join(', ')})`, match)
-      const { table, columnOf } = target()
-      const style = deps.placeholder()
-      const clause = entries
-        .map(([property], index) => `${columnOf(property)} = ${placeholderOf(style, index + 1)}`)
-        .join(' and ')
-      const result = await deps.run({
-        sql: `delete from ${table} where ${clause}`,
-        params: entries.map(([, value]) => value),
-      })
-      return result.rowCount
+      const { descriptor, table, columnOf } = target()
+      for (const [property] of entries) columnOf(property)
+      const model = dmlModelIfSupported(descriptor)
+      if (model === undefined) {
+        const style = deps.placeholder()
+        const clause = entries
+          .map(([property], index) => `${columnOf(property)} = ${placeholderOf(style, index + 1)}`)
+          .join(' and ')
+        const result = await deps.run({
+          sql: `delete from ${table} where ${clause}`,
+          params: entries.map(([, value]) => value),
+        })
+        return result.rowCount
+      }
+      const client = dmlOf(deps.client())
+      const result = await client.execute(async () => await client.createDelete(model, (t) => (
+        dsl.and(...entries.map(([property, value]) => eqOf(t, property, value)))
+      )).execute())
+      return result.affectedRowCount
     },
 
     async whereIn(property, values, match) {
@@ -185,21 +207,32 @@ export function createDeletePort(deps: DeleteDeps, modelName: string): DeletePor
         )
       }
       rejectUndefined(`whereIn("${property}") 的 match`, match ?? {})
-      const { table, columnOf } = target()
-      const style = deps.placeholder()
-      const column = columnOf(property)
+      const { descriptor, table, columnOf } = target()
+      columnOf(property)
       const entries = Object.entries(match ?? {})
-      const slots = values.map((_, index) => placeholderOf(style, index + 1)).join(', ')
-      // 等值的占位符从 `values.length` 之后接着编号：`?` 风格下无所谓，但 `$N`
-      // 必须从 1 连续 —— 重排参数是这类拼接最容易错的一处。
-      const equalities = entries
-        .map(([key], index) => ` and ${columnOf(key)} = ${placeholderOf(style, values.length + index + 1)}`)
-        .join('')
-      const result = await deps.run({
-        sql: `delete from ${table} where ${column} in (${slots})${equalities}`,
-        params: [...values, ...entries.map(([, value]) => value)],
-      })
-      return result.rowCount
+      for (const [key] of entries) columnOf(key)
+      const model = dmlModelIfSupported(descriptor)
+      if (model === undefined) {
+        const style = deps.placeholder()
+        const column = columnOf(property)
+        const slots = values.map((_, index) => placeholderOf(style, index + 1)).join(', ')
+        const equalities = entries
+          .map(([key], index) => ` and ${columnOf(key)} = ${placeholderOf(style, values.length + index + 1)}`)
+          .join('')
+        const result = await deps.run({
+          sql: `delete from ${table} where ${column} in (${slots})${equalities}`,
+          params: [...values, ...entries.map(([, value]) => value)],
+        })
+        return result.rowCount
+      }
+      const client = dmlOf(deps.client())
+      const result = await client.execute(async () => await client.createDelete(model, (t) => (
+        dsl.and(
+          inOf(t, property, values),
+          ...entries.map(([key, value]) => eqOf(t, key, value)),
+        )
+      )).execute())
+      return result.affectedRowCount
     },
   }
 }

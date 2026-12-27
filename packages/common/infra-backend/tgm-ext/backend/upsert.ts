@@ -1,5 +1,7 @@
+import type { SqlClient } from '@ts-grm/core'
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
-import { descriptorOfModelNamed } from './model.ts'
+import { dmlOf, requiresRowByRowOnPostgres, upsertModelIfSupported } from './dml.ts'
+import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
 
 /**
  * 按**描述符**的插入-或-覆盖端口（`insert … on conflict (…代表唯一键) do update`）。
@@ -15,7 +17,10 @@ import { descriptorOfModelNamed } from './model.ts'
  * ## 为什么不用 `saveModelOnSession()`
  *
  * 它走 ts-grm 的模型元数据，而 `model()` 只收**一个** `idKey` —— 复合主键表根本
- * 建不出模型（见 `model.ts` 文件头）。这条端口只读描述符，所以 129 张表全覆盖。
+ * 建不出普通模型（见 `model.ts` 文件头）。这条端口只读描述符，所以 129 张表全覆盖。
+ * 0.0.15 下模型可建的描述符走 `createInsert(...).onConflict(...).doUpdate/doNothing`；
+ * 冲突列会被显式声明成该次 upsert 专用模型的唯一约束。带 `__tenant` 等非法属性名的
+ * 运行期描述符继续回退到参数化 SQL。
  *
  * ## `excluded` 的写法：两种方言都收小写，**别名不加引号**
  *
@@ -50,6 +55,8 @@ export interface UpsertDeps {
   }): Promise<{ readonly rowCount: number }>
   strategy(): DbStrategy
   placeholder(): PlaceholderStyle
+  /** 执行 DML 的客户端；池与事务会话各自提供同一条连接上的实例。 */
+  client(): SqlClient
 }
 
 /** 插入-或-覆盖端口。 */
@@ -95,7 +102,11 @@ export interface UpsertPort {
 export function createUpsertPort(deps: UpsertDeps, modelName: string): UpsertPort {
   const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
 
-  const target = (): { readonly table: string; readonly columnOf: (property: string) => string } => {
+  const target = (): {
+    readonly descriptor: ModelDescriptor
+    readonly table: string
+    readonly columnOf: (property: string) => string
+  } => {
     const descriptor = descriptorOfModelNamed(modelName)
     if (descriptor === undefined) {
       throw new Error(
@@ -104,6 +115,7 @@ export function createUpsertPort(deps: UpsertDeps, modelName: string): UpsertPor
       )
     }
     return {
+      descriptor,
       table: quote(descriptor.tableName),
       columnOf(property: string): string {
         const column = descriptor.columns[property]
@@ -165,17 +177,8 @@ export function createUpsertPort(deps: UpsertDeps, modelName: string): UpsertPor
           )
         }
       }
-      const { table, columnOf } = target()
-      const style = deps.placeholder()
-      const params: unknown[] = []
-      const columns = properties.map((property) => columnOf(property)).join(', ')
-      const tuples = list.map((row) => {
-        const slots = properties.map((property) => {
-          params.push(row[property])
-          return placeholderOf(style, params.length)
-        })
-        return `(${slots.join(', ')})`
-      })
+      const { descriptor, table, columnOf } = target()
+      for (const property of properties) columnOf(property)
       /**
        * 覆盖白名单：省略时是「提交过的非冲突列」，给了就按名单过滤。
        *
@@ -202,20 +205,60 @@ export function createUpsertPort(deps: UpsertDeps, modelName: string): UpsertPor
         }
         updatable = [...overwrite]
       }
-      const conflict = conflictOn.map(columnOf).join(', ')
-      const assignments = updatable.length === 0
-        // 全部列都是冲突列（纯边表）：`do nothing` 才是「已存在则不动」。
-        ? 'do nothing'
-        : `do update set ${updatable
-          // 别名裸写、列名引用 —— 见文件头「excluded 的写法」。
-          .map((property) => `${columnOf(property)} = excluded.${columnOf(property)}`)
-          .join(', ')}`
-      const result = await deps.run({
-        sql: `insert into ${table} (${columns}) values ${tuples.join(', ')}`
-          + ` on conflict (${conflict}) ${assignments}`,
-        params,
+      for (const property of conflictOn) columnOf(property)
+      for (const property of updatable) columnOf(property)
+
+      const model = upsertModelIfSupported(descriptor, conflictOn)
+      if (model === undefined) {
+        const style = deps.placeholder()
+        const params: unknown[] = []
+        const columns = properties.map((property) => columnOf(property)).join(', ')
+        const tuples = list.map((row) => {
+          const slots = properties.map((property) => {
+            params.push(row[property])
+            return placeholderOf(style, params.length)
+          })
+          return `(${slots.join(', ')})`
+        })
+        const conflict = conflictOn.map(columnOf).join(', ')
+        const assignments = updatable.length === 0
+          ? 'do nothing'
+          : `do update set ${updatable
+            .map((property) => `${columnOf(property)} = excluded.${columnOf(property)}`)
+            .join(', ')}`
+        const result = await deps.run({
+          sql: `insert into ${table} (${columns}) values ${tuples.join(', ')}`
+            + ` on conflict (${conflict}) ${assignments}`,
+          params,
+        })
+        return result.rowCount
+      }
+      const client = dmlOf(deps.client())
+      const applyConflict = (inserted: ReturnType<typeof client.createInsert>) => {
+        const conflict = inserted.onConflict(...conflictOn)
+        return updatable.length === 0
+          // 全部列都是冲突列（纯边表）：`do nothing` 才是「已存在则不动」。
+          ? conflict.doNothing()
+          : conflict.doUpdate((ctx) => {
+            for (const property of updatable) ctx.update(property, ctx.new[property])
+          })
+      }
+      const result = await client.execute(async () => {
+        if (list.length > 1 && requiresRowByRowOnPostgres(descriptor, properties, deps.placeholder())) {
+          let affected = 0
+          for (const row of list) {
+            const inserted = client.createInsert(model, ...properties)
+              .row(...properties.map((property) => row[property]))
+            const result = await applyConflict(inserted).execute()
+            affected += result.affectedRowCount
+          }
+          return { affectedRowCount: affected }
+        }
+        const inserted = client.createInsert(model, ...properties)
+          .rows(...list.map((row) => properties.map((property) => row[property])))
+        return await applyConflict(inserted).execute()
       })
-      return result.rowCount
+      return result.affectedRowCount
     },
   }
 }

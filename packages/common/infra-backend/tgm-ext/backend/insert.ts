@@ -1,11 +1,13 @@
+import type { SqlClient } from '@ts-grm/core'
 import { placeholderOf, type DbStrategy, type PlaceholderStyle } from './contract.ts'
-import { descriptorOfModelNamed } from './model.ts'
+import { dmlModelIfSupported, dmlOf, requiresRowByRowOnPostgres } from './dml.ts'
+import { descriptorOfModelNamed, type ModelDescriptor } from './model.ts'
 import { projectionOfDescriptor } from './projection.ts'
 
 /**
  * 按**描述符**插入的端口。
  *
- * ## 为什么 `writes().insert()` 不够用
+ * ## 为什么保留描述符端口
  *
  * 与 `delete.ts` 同一条理由：`WriteExecutor.insert(model, values)` 走 ts-grm 的模型
  * 元数据，而 `model()` 只收**一个** `idKey` —— 本仓 5 张复合主键表
@@ -19,7 +21,16 @@ import { projectionOfDescriptor } from './projection.ts'
  * 与列名写进了功能包 —— 而本仓刚把「表名 / 列名只有装配层知道」这条建立起来。
  *
  * 所以这条端口与 `delete.ts` 对称：**从描述符取表名与列名**，属性名（`roleId`）
- * 由调用方写，落库的 `role_id` 由命名策略给。
+ * 由调用方写，落库的 `role_id` 由命名策略给。写侧本身已经交给 0.0.15 DML
+ * （`createInsert` + `dmlModelOfDescriptor`），端口保留的是「按描述符名寻址」和
+ * 「复合主键 / 所有列都由库默认」这两类上游 `writes()` 覆盖不了的边界。
+ *
+ * ## 为什么 `returning()` 仍走裸 SQL
+ *
+ * 上游 `createInsert(...).returning('id')` 在 SQLite 上直接取整数列，19 位编号会在
+ * JS `number` 阶段先舍入，再转字符串也救不回来；本包的投影由描述符负责
+ * `cast(... as text)`。`returningDefaults()` 也不能用 `createInsert` 表达零列插入。
+ * 因此只有 `values()` 走 DML，两条回读入口继续走参数化 SQL。
  *
  * ## 为什么没有 `UPSERT` / `UPDATE`
  *
@@ -28,10 +39,14 @@ import { projectionOfDescriptor } from './projection.ts'
  * `UPSERT` 语义）。在这里再放一个半套的 `on conflict` 只会让人以为它能替代
  * `save`，而上游 `save` 落地后这一层应当缩到最小。
  *
- * ## 多行是一条语句，不是循环
+ * ## 多行优先是一条语句，不是循环
  *
  * `values([row, row])` 拼 `insert into t (a, b) values (?, ?), (?, ?)`。边表的
  * 插入天然成批（`roles:[…]`），逐行发在 PostgreSQL 上是 N 次往返。
+ *
+ * PostgreSQL 的多行 DML 走 `unnest($1::type[])`，而描述符的 `varchar` 可能实际是
+ * `jsonb`、`numeric` 又没有精度位；这类描述符会退回逐行 DML（同一事务内），由
+ * PostgreSQL 按目标列推导参数类型。纯数值/布尔的边表仍走单条批量语句。
  *
  * **列集合的判据是「第一次出现序」的交集必须是全量**：多行时每一行必须给出
  * 同一批键。少一个键不补 `NULL`、不改写 `default`，直接抛错 —— 边表没有默认值，
@@ -52,6 +67,8 @@ export interface InsertDeps {
   }): Promise<{ readonly rowCount: number; readonly rows?: readonly Record<string, unknown>[] }>
   strategy(): DbStrategy
   placeholder(): PlaceholderStyle
+  /** 执行 DML 的客户端；池与事务会话各自提供同一条连接上的实例。 */
+  client(): SqlClient
 }
 
 /** 插入端口。语句形状见文件头。 */
@@ -140,7 +157,11 @@ export interface InsertPort {
 export function createInsertPort(deps: InsertDeps, modelName: string): InsertPort {
   const quote = (name: string): string => deps.strategy().keywordStrategy.quoteIdentifier(name)
 
-  const target = (): { readonly table: string; readonly columnOf: (property: string) => string } => {
+  const target = (): {
+    readonly descriptor: ModelDescriptor
+    readonly table: string
+    readonly columnOf: (property: string) => string
+  } => {
     const descriptor = descriptorOfModelNamed(modelName)
     if (descriptor === undefined) {
       throw new Error(
@@ -149,6 +170,7 @@ export function createInsertPort(deps: InsertDeps, modelName: string): InsertPor
       )
     }
     return {
+      descriptor,
       table: quote(descriptor.tableName),
       columnOf(property) {
         const column = descriptor.columns[property]
@@ -190,22 +212,45 @@ export function createInsertPort(deps: InsertDeps, modelName: string): InsertPor
           )
         }
       }
-      const { table, columnOf } = target()
-      const style = deps.placeholder()
-      const columns = properties.map((property) => columnOf(property)).join(', ')
-      const params: unknown[] = []
-      const tuples = list.map((row) => {
-        const slots = properties.map((property) => {
-          params.push(row[property])
-          return placeholderOf(style, params.length)
+      const { descriptor, table, columnOf } = target()
+      for (const property of properties) columnOf(property)
+      const model = dmlModelIfSupported(descriptor)
+      if (model === undefined) {
+        const style = deps.placeholder()
+        const columns = properties.map((property) => columnOf(property)).join(', ')
+        const params: unknown[] = []
+        const tuples = list.map((row) => {
+          const slots = properties.map((property) => {
+            params.push(row[property])
+            return placeholderOf(style, params.length)
+          })
+          return `(${slots.join(', ')})`
         })
-        return `(${slots.join(', ')})`
+        const result = await deps.run({
+          sql: `insert into ${table} (${columns}) values ${tuples.join(', ')}`,
+          params,
+        })
+        return result.rowCount
+      }
+      const client = dmlOf(deps.client())
+      return await client.execute(async () => {
+        if (list.length > 1 && requiresRowByRowOnPostgres(descriptor, properties, deps.placeholder())) {
+          let affected = 0
+          for (const row of list) {
+            const result = await client
+              .createInsert(model, ...properties)
+              .row(...properties.map((property) => row[property]))
+              .execute()
+            affected += result.affectedRowCount
+          }
+          return affected
+        }
+        const result = await client
+          .createInsert(model, ...properties)
+          .rows(...list.map((row) => properties.map((property) => row[property])))
+          .execute()
+        return result.affectedRowCount
       })
-      const result = await deps.run({
-        sql: `insert into ${table} (${columns}) values ${tuples.join(', ')}`,
-        params,
-      })
-      return result.rowCount
     },
 
     async returning(row, properties) {

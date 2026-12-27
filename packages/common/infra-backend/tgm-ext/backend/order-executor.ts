@@ -1,7 +1,7 @@
 /**
  * 上游 `NULLS FIRST/LAST` 渲染缺陷的**归一化包装**（`executorCreator`）。
  *
- * ## 缺陷（上游，0.0.13 与 0.0.14 都有）
+ * ## 缺陷（上游，0.0.13 / 0.0.14 与 0.0.15 都有）
  *
  * `@ts-grm/sql` 在渲染 `ORDER BY` 时把方向与 NULL 位置**分开两次 add**：
  *
@@ -58,6 +58,19 @@
  * 「用户输入里带 `descnulls last` 被改写」这条路径。`sqlLogger.parameter` 默认
  * `'PLACEHOLDER'`（本仓也没改过它），所以也不存在 INLINE 把参数烧进 SQL 文本的情形。
  *
+ * ## 0.0.15 的两组 Executor 入口
+ *
+ * 0.0.15 把旧版的 `executeStatement` / `executeStatements` 换成了
+ * `executeQuery` / `executeUpdate` / `executeQueries`。四类入口都要过本文件
+ * 的包装，否则 DML 与查询会走未修补的 SQL：
+ *
+ * | 入口 | 谁在用 |
+ * | --- | --- |
+ * | `execute` | 建表 / 删表（`createSchema()` / `Schema`） |
+ * | `executeUpdate` | 不带 `RETURNING` 的写 |
+ * | `executeQuery` | 查询与带 `RETURNING` 的写 |
+ * | `executeQueries` | 批量执行 |
+ *
  * ## 什么时候可以删掉
  *
  * 上游在两条 `add()` 之间补上空格（或改成一次 `add`）之后，本文件与两个驱动里的
@@ -77,33 +90,44 @@ export function repairNullsKeyword(sql: string): string {
   ))
 }
 
-/** `Executor` 的**结构**形状（不从上游 import 具体类：本层只用到这三个方法）。 */
+/**
+ * 0.0.15 的 `createInsert(...).onConflict(...).doUpdate(...)` 渲染缺陷：
+ * `do update set` 后紧跟第一个列名而没有空格，生成 `do update set"col"` /
+ * `do update setcol`。两个方言都报语法错；这里只在后面不是空白时补一个空格。
+ *
+ * 与 {@link repairNullsKeyword} 一样只修上游明确产生的形状，不改写参数。
+ */
+export function repairUpdateSetKeyword(sql: string): string {
+  return sql.replace(/\b(do\s+update\s+set)(?=\S)/gi, '$1 ')
+}
+
+function repairSql(sql: string): string {
+  return repairUpdateSetKeyword(repairNullsKeyword(sql))
+}
+
+/** `Executor` 的**结构**形状（不从上游 import 具体类：本层只用到这四个方法）。 */
 interface ExecutorLike {
   execute(sql: string): Promise<void>
-  executeStatement(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
-  executeStatements(sql: string, binds: readonly (readonly unknown[])[], purpose: unknown): Promise<unknown>
+  executeUpdate(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
+  executeQuery(sql: string, args: readonly unknown[], purpose: unknown): Promise<unknown>
+  executeQueries(sql: string, binds: readonly (readonly unknown[])[], purpose: unknown): Promise<unknown>
 }
 
 /**
- * `executorCreator` 的实现：包一层，三条入口全部过 {@link repairNullsKeyword}。
+ * `executorCreator` 的实现：包一层，四条入口全部过 {@link repairNullsKeyword}。
  *
- * 三条都要包，因为语句走哪一条取决于调用方：
+ * 四条都要包，因为语句走哪一条取决于调用方：
  *
- * | 入口 | 谁在用 |
- * | --- | --- |
- * | `execute` | 建表 / 删表（`createSchema()` / `Schema`） |
- * | `executeStatement` | 单条查询（`findMany` / `fetchList` / `fetchCount`…） |
- * | `executeStatements` | 批量（关联装载、批量写） |
- *
- * 只包 `executeStatement` 会漏掉 `createSchema()` 生成的 DDL —— 那里的
+ * 只包查询入口会漏掉 `createSchema()` 生成的 DDL —— 那里的
  * `order by` 出现在索引/视图定义里，虽然本仓当前不用，但漏一条就够不成「一道闸」。
  */
 export function repairNullsKeywordOf(raw: unknown): unknown {
   const target = raw as ExecutorLike
   const wrapper: ExecutorLike = {
-    execute: (sql) => target.execute(repairNullsKeyword(sql)),
-    executeStatement: (sql, args, purpose) => target.executeStatement(repairNullsKeyword(sql), args, purpose),
-    executeStatements: (sql, binds, purpose) => target.executeStatements(repairNullsKeyword(sql), binds, purpose),
+    execute: (sql) => target.execute(repairSql(sql)),
+    executeUpdate: (sql, args, purpose) => target.executeUpdate(repairSql(sql), args, purpose),
+    executeQuery: (sql, args, purpose) => target.executeQuery(repairSql(sql), args, purpose),
+    executeQueries: (sql, binds, purpose) => target.executeQueries(repairSql(sql), binds, purpose),
   }
   return wrapper
 }

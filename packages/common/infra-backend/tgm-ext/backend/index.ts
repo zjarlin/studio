@@ -145,7 +145,7 @@ export type { OrderDirection } from './order.ts'
  * 客户端（例如 `ts-grm-migrate` 直接建的）也包一层时要用到它；驱动内部那两处
  * 是默认装上，不是唯一入口。判据与实测见 `backend/order-executor.ts`。
  */
-export { repairNullsKeyword, repairNullsKeywordOf } from './order-executor.ts'
+export { repairNullsKeyword, repairNullsKeywordOf, repairUpdateSetKeyword } from './order-executor.ts'
 export { databaseNowOf } from './clock.ts'
 export {
   InstanceSlotClaimer,
@@ -205,8 +205,10 @@ export type { FieldFilter, RenderedPredicate } from './filter.ts'
 export { databaseStrategyOf, lowerSnakeCaseNaming, namingWithOverrides, snakeCase } from './naming.ts'
 export {
   descriptorOfModelNamed,
+  dmlModelOfDescriptor,
   modelOfDescriptor,
   modelsOfDescriptors,
+  upsertModelOfDescriptor,
   namingMismatchesOfDescriptors,
   namingOverridesOfDescriptors,
   registerDescriptors,
@@ -858,11 +860,13 @@ export class Db extends Service {
     // **不**调 `modelNamed()`：复合主键表没有模型，而它们正是这条端口的主要用户
     // （见 `delete.ts` 文件头）。模型名拼错时 `createDeletePort` 会报「没有对应的
     // 描述符」，那才是真正的原因。
+    const name = driver ?? this.config.driver
     return createDeletePort(
       {
-        run: async (statement) => namedResultOf(await this.client(driver ?? this.config.driver).rawSql(statement.sql, statement.params ?? [])),
-        strategy: () => this.connection(driver ?? this.config.driver).strategy,
-        placeholder: () => this.connection(driver ?? this.config.driver).placeholder,
+        run: async (statement) => namedResultOf(await this.client(name).rawSql(statement.sql, statement.params ?? [])),
+        strategy: () => this.connection(name).strategy,
+        placeholder: () => this.connection(name).placeholder,
+        client: () => this.client(name),
       },
       modelName,
     )
@@ -881,6 +885,7 @@ export class Db extends Service {
         run: async (statement) => namedResultOf(await session.sql.rawSql(statement.sql, statement.params ?? [])),
         strategy: () => strategy,
         placeholder: () => placeholder,
+        client: () => session.sql,
       },
       modelName,
     )
@@ -901,6 +906,7 @@ export class Db extends Service {
         run: async (statement) => namedResultOf(await this.client(name).rawSql(statement.sql, statement.params ?? [])),
         strategy: () => this.connection(name).strategy,
         placeholder: () => this.connection(name).placeholder,
+        client: () => this.client(name),
       },
       modelName,
     )
@@ -923,6 +929,7 @@ export class Db extends Service {
         run: async (statement) => namedResultOf(await this.client(name).rawSql(statement.sql, statement.params ?? [])),
         strategy: () => this.connection(name).strategy,
         placeholder: () => this.connection(name).placeholder,
+        client: () => this.client(name),
       },
       modelName,
     )
@@ -942,6 +949,7 @@ export class Db extends Service {
         run: async (statement) => namedResultOf(await session.sql.rawSql(statement.sql, statement.params ?? [])),
         strategy: () => strategy,
         placeholder: () => placeholder,
+        client: () => session.sql,
       },
       modelName,
     )
@@ -962,6 +970,7 @@ export class Db extends Service {
         run: async (statement) => namedResultOf(await this.client(name).rawSql(statement.sql, statement.params ?? [])),
         strategy: () => this.connection(name).strategy,
         placeholder: () => this.connection(name).placeholder,
+        client: () => this.client(name),
       },
       modelName,
     )
@@ -976,6 +985,7 @@ export class Db extends Service {
         run: async (statement) => namedResultOf(await session.sql.rawSql(statement.sql, statement.params ?? [])),
         strategy: () => strategy,
         placeholder: () => placeholder,
+        client: () => session.sql,
       },
       modelName,
     )
@@ -990,6 +1000,7 @@ export class Db extends Service {
         run: async (statement) => namedResultOf(await session.sql.rawSql(statement.sql, statement.params ?? [])),
         strategy: () => strategy,
         placeholder: () => placeholder,
+        client: () => session.sql,
       },
       modelName,
     )

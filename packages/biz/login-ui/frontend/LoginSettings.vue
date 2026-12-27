@@ -167,7 +167,7 @@ const exportLogin = async () => {
             </UiFormItem>
         </UiForm>
         <UiDivider />
-        <div class="login-settings-actions">
+        <div class="flex flex-wrap gap-10px [&_.el-button+.el-button]:ml-0">
             <UiButton :icon="'ep:download'" :loading="exporting" :disabled="loading" @click="exportLogin">{{
                 t('login.export')
                 }}</UiButton>
@@ -176,15 +176,3 @@ const exportLogin = async () => {
         <p v-if="exportError" class="settings-error" role="alert">{{ exportError }}</p>
     </div>
 </template>
-
-<style scoped>
-.login-settings-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-}
-
-.login-settings-actions .el-button+.el-button {
-    margin-left: 0;
-}
-</style>

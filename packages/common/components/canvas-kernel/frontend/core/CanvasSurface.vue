@@ -392,18 +392,6 @@ defineExpose(handle)
 
 <template>
     <!-- .drawing-surface 是宿主 E2E 与工作台依赖的稳定锚点（绝对铺满父容器）。 -->
-    <div ref="surface" class="drawing-surface" :class="{ 'is-panning': panning }" role="application" :aria-label="label"
+    <div ref="surface" class="absolute inset-0 overflow-hidden [&.is-panning]:cursor-grabbing" :class="{ 'is-panning': panning }" role="application" :aria-label="label"
         @wheel="onWheel" @pointerdown.capture="onPointerDown" />
 </template>
-
-<style scoped>
-.drawing-surface {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-}
-
-.drawing-surface.is-panning {
-    cursor: grabbing;
-}
-</style>
