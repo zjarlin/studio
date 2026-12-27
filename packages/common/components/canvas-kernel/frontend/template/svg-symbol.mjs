@@ -148,7 +148,9 @@ export const SVG_SYMBOL_PROMPT = `你是一名工业 SCADA 图元设计师。请
 4. 线条用 stroke + stroke-width（128 画布取 2～4），面用 fill，空心写 fill="none"。
 5. 图形要简洁可辨认：主体占画布 80% 左右，细节不要碎于 1 像素；需要分组变换就用 <g transform="translate/scale/rotate">。
 6. 文字用 <text x y font-size>，最多两行，内容短（设备名、位号或单位）。
-7. 渐变只会取首个色标；不要用位图。`
+7. 渐变只会取首个色标；不要用位图。
+
+图元必须完成编译并通过 validateSymbolDefinition。未编译源码或未校验定义不能当作可用图元。`
 
 // ---------- 源码准备 ----------
 

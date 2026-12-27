@@ -4,13 +4,11 @@
 //   * 起点（种子）= 底座 package.json + 各插件 package.json（含插件内 packages/*）的
 //     dependencies / peerDependencies / optionalDependencies / devDependencies 里声明的
 //     `@zjarlin/*` 包名；
-//   * 沿 dependencies / peerDependencies / optionalDependencies / devDependencies 逐层展开：
-//     一个包只要出现在闭包里，就认为它「被底座或插件（直接或间接）引用」；
+//   * 沿四个字段逐层展开：出现在闭包里就认为「被底座或插件（直接或间接）引用」；
 //   * studio/packages 下不在闭包里的包 = 候选删除对象。
 //
-// 为什么不只看 import：`vite.config.ts` 的 alias 会把 `@zjarlin/xxx` 映射到源码路径，
-// `ui/`、`plugins/` 的入口也按路径引用；只扫 import 会漏。依赖图是更宽的口径 —— 闭包里
-// 的所有包都不报，只报完全没人声明的。
+// 为什么依赖图而不是只扫 import：workspace 包在 vite alias 与插件入口里按路径引用，
+// 只扫 import 会漏；闭包口径更宽 —— 闭包里的一律不报，只报完全没人声明的。
 //
 // 用法：`bun scripts/dep-graph-check/cli.mjs`（在 studio/ 或仓库根都能跑，自动上溯）
 // 退出码：0 全部可达；1 有未被引用的包；2 环境不成立（找不到 studio/packages）。
@@ -99,12 +97,13 @@ export function unreferencedPackages(root) {
     byName.set(manifest.name, { dir, manifest })
   }
 
+  const studioRoot = join(root, 'studio', 'packages')
   const studioPackages = [...byName.entries()]
-    .filter(([, item]) => item.dir.startsWith(join(root, 'studio', 'packages')))
+    .filter(([, item]) => item.dir.startsWith(studioRoot))
     .map(([name]) => name)
 
   const seedNames = new Set()
-  const studioHost = join(root, 'studio', 'packages', 'plugin-foundation', 'std-studio', 'package.json')
+  const studioHost = join(studioRoot, 'plugin-foundation', 'std-studio', 'package.json')
   const hostManifest = readJson(studioHost)
   if (hostManifest?.name) seedNames.add(hostManifest.name)
 
@@ -128,7 +127,7 @@ export function unreferencedPackages(root) {
   }
 
   const unreferenced = [...byName.entries()]
-    .filter(([name, item]) => item.dir.startsWith(join(root, 'studio', 'packages')) && !reachable.has(name))
+    .filter(([name, item]) => item.dir.startsWith(studioRoot) && !reachable.has(name))
     .map(([name, item]) => ({ name, dir: relative(root, item.dir) }))
     .sort((a, b) => a.dir.localeCompare(b.dir))
 
