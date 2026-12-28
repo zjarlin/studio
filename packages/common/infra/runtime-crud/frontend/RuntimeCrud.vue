@@ -9,6 +9,7 @@
                 {{ t('metadata') }}
             </UiButton>
         </div>
+
         <!-- 左树右表：布局本身也是元数据（`option.split`），页面不为任何一张表写死 -->
         <div v-if="state.metadata?.permissions.read && split" class="grid grid-cols-[260px_minmax(0,1fr)] gap-12px items-start max-[900px]:grid-cols-[minmax(0,1fr)]">
             <aside class="border-1px border-solid border-[var(--el-border-color-lighter)] rounded-4px p-8px max-h-70vh overflow-auto">
@@ -16,7 +17,6 @@
                     <span class="font-semibold">{{ split.title || t('splitTitle') }}</span>
                     <UiButton link :icon="'ep:refresh'" :loading="treeLoading" @click="reloadTree" />
                 </div>
-                <!-- 搜索框也在元数据里声明（`option.split.search`）：搜父表与子表哪些字段是数据 -->
                 <UiInput v-if="treeSearch" v-model="keyword" class="mb-8px" size="small"
                     clearable :prefix-icon="'ep:search'" :placeholder="treeSearchPlaceholder" />
                 <UiTree ref="treeRef" :data="treeRows" :props="treeProps" node-key="value"
@@ -32,100 +32,39 @@
                 </UiTree>
             </aside>
             <div class="min-w-0">
-                <avue-crud v-if="state.metadata?.permissions.read" :key="resource" v-model="form"
-                    v-model:page="state.page" :data="tableRows" :option="option"
-                    :table-loading="state.loading" @row-save="saveRow"
-                    @row-update="updateRow" @row-del="remove" @search-change="controller.search"
-                    @search-reset="controller.reset"
-                    @selection-change="handleSelectionChange" @sort-change="controller.sort"
-                    @current-change="controller.current" @size-change="controller.size"
-                    @refresh-change="controller.load">
-                    <!-- 页面级动作（导出 / 批量删除…）与内置「新增」同一排，避免按钮散在标题区、搜索区与表格工具条。 -->
-                    <template #menu-left>
-                        <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
+                <CrudPanel v-if="state.metadata?.permissions.read" v-bind="panelProps"
+                    @save="saveRow" @update="updateRow" @remove="removeRow">
+                    <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
+                    <template #menu-before="scope"><slot name="menu-before" v-bind="scope" /></template>
+                    <template v-for="(_, name) in columnSlots" :key="name" #[name]="scope">
+                        <slot :name="name" v-bind="scope ?? {}" />
                     </template>
-                    <!-- 枚举列按元数据 tag 标记渲染成标签；有 dictType 时颜色取数据字典配置。 -->
-                    <template v-for="column in tagColumns" #[column.prop]="scope">
-                        <!-- 页面给了同名列插槽就整格替换（例如用户状态要就地开关，而不是只读标签）。 -->
-                        <slot v-if="$slots[column.prop]" :name="column.prop" v-bind="scope" />
-                        <UiTag v-else v-bind="tagViewOf(column, scope.label, dictOptionOf(column, scope.row))" size="small">{{ scope.label }}</UiTag>
-                    </template>
-                    <!-- menu-before 是 Avue 的操作列前置插槽：追加按钮而不覆盖自带的编辑/删除/查看。 -->
-                    <!--
-                        元数据登记表自身：`definition` 不再用 textarea。表单里是「基础信息 + 字段表格 +
-                        高级 JSON」，列表里是摘要。插槽名 `definition-form` 由 Avue 的
-                        `getSlotName(column, 'F')` 映射到列的 `-form` 后缀，只影响编辑弹窗，
-                        列表单元格仍走下面的 `#definition`。
-                    -->
-                    <template v-if="isRuntimeRegistry" #definition-form="{ value, type, readonly }">
-                        <MetadataEditor v-if="type !== 'view' && !readonly" :model-value="asDefinitionText(value)"
-                            ref="rowEditor" :creating="type === 'add'" :open-assistant="openAssistant"
-                            :code="String(form.code ?? '')" code-locked @update:code="form.code = $event"
-                            @update:model-value="writeDefinitionDraft" @invalid="definitionInvalid = $event" />
-                        <!-- 查看态也走表单 + 表格；原文坏到解析不了时才退回原文，问题不能藏进空骨架。 -->
-                        <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
-                            :code="String(form.code ?? '')" code-locked readonly />
-                        <pre v-else class="m-0 max-h-52vh overflow-auto px-10px py-8px rounded-4px text-12px leading-[1.6] whitespace-pre-wrap break-all bg-[var(--el-fill-color-light)]">{{ asDefinitionText(value) }}</pre>
-                    </template>
-                    <template v-if="isRuntimeRegistry" #definition="{ row }">
-                        <span :class="{ 'runtime-crud__definition-invalid': !summaryOf(row).valid }">
-                            {{ summaryTextOf(row) }}
+                    <template v-if="$slots.definition" #definition="{ row }">
+                        <span :class="{ 'runtime-crud__definition-invalid': !summaryOf(row as Row).valid }">
+                            {{ summaryTextOf(row as Row) }}
                         </span>
                     </template>
-                    <template #menu-before="{ row }">
-                        <!-- 页面级行内动作（视图权限 / 数据权限…）先渲染，测试发送随后。 -->
-                        <slot name="menu-before" :row="row" />
-                        <UiButton v-if="testSend" link type="primary" @click="openTestSend(row)">
-                            {{ t('testSend') }}
-                        </UiButton>
-                    </template>
-                </avue-crud>
+                </CrudPanel>
             </div>
         </div>
-        <avue-crud v-else-if="state.metadata?.permissions.read" :key="resource" v-model="form"
-            v-model:page="state.page" :data="tableRows" :option="option" :table-loading="state.loading"
-            @row-save="saveRow" @row-update="updateRow" @row-del="remove"
-            @search-change="controller.search" @search-reset="controller.reset"
-            @selection-change="handleSelectionChange" @sort-change="controller.sort" @current-change="controller.current"
-            @size-change="controller.size" @refresh-change="controller.load">
-            <template #menu-left>
-                <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
+        <CrudPanel v-else-if="state.metadata?.permissions.read" v-bind="panelProps"
+            @save="saveRow" @update="updateRow" @remove="removeRow">
+            <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
+            <template #menu-before="scope"><slot name="menu-before" v-bind="scope" /></template>
+            <template v-for="(_, name) in columnSlots" :key="name" #[name]="scope">
+                <slot :name="name" v-bind="scope ?? {}" />
             </template>
-            <template v-for="column in tagColumns" #[column.prop]="scope">
-                <slot v-if="$slots[column.prop]" :name="column.prop" v-bind="scope" />
-                <UiTag v-else v-bind="tagViewOf(column, scope.label, dictOptionOf(column, scope.row))" size="small">{{ scope.label }}</UiTag>
-            </template>
-            <template v-if="isRuntimeRegistry" #definition-form="{ value, type, readonly }">
-                <MetadataEditor v-if="type !== 'view' && !readonly" :model-value="asDefinitionText(value)"
-                    ref="rowEditor" :creating="type === 'add'" :open-assistant="openAssistant"
-                    :code="String(form.code ?? '')" code-locked @update:code="form.code = $event"
-                    @update:model-value="writeDefinitionDraft" @invalid="definitionInvalid = $event" />
-                <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
-                    :code="String(form.code ?? '')" code-locked readonly />
-                <pre v-else class="m-0 max-h-52vh overflow-auto px-10px py-8px rounded-4px text-12px leading-[1.6] whitespace-pre-wrap break-all bg-[var(--el-fill-color-light)]">{{ asDefinitionText(value) }}</pre>
-            </template>
-            <template v-if="isRuntimeRegistry" #definition="{ row }">
-                <span :class="{ 'runtime-crud__definition-invalid': !summaryOf(row).valid }">
-                    {{ summaryTextOf(row) }}
+            <template v-if="$slots.definition" #definition="{ row }">
+                <span :class="{ 'runtime-crud__definition-invalid': !summaryOf(row as Row).valid }">
+                    {{ summaryTextOf(row as Row) }}
                 </span>
             </template>
-            <template #menu-before="{ row }">
-                <slot name="menu-before" :row="row" />
-                <UiButton v-if="testSend" link type="primary" @click="openTestSend(row)">
-                    {{ t('testSend') }}
-                </UiButton>
-            </template>
-        </avue-crud>
+        </CrudPanel>
         <UiEmpty v-else-if="state.metadata" :description="t('denied')" />
 
         <UiDialog v-model="metadataDialogVisible" :title="t('metadataTitle')" width="min(1100px, 94vw)"
             destroy-on-close top="5vh" :close-on-click-modal="false">
             <UiAlert v-if="metadataError" :title="metadataError" type="error" :closable="false" show-icon />
-            <!--
-                与「元数据管理」页同一份编辑器：基础信息 / 字段定义 / 高级 JSON 三个页签。
-                此前那版三个 tab（表格列 / 查询条件 / JSON）只能改显示名与 `search`，
-                必填、存储类型、权限点都改不到 —— 用户只能在 JSON tab 里手改。
-            -->
             <MetadataEditor v-if="metadataDialogVisible" v-model="metadataText" :code="resource" code-locked
                 ref="pageEditor" :open-assistant="openAssistant" @invalid="metadataInvalid = $event" />
             <template #footer>
@@ -174,22 +113,23 @@
         </UiDialog>
     </section>
 </template>
+
 <script setup lang="ts">
 import { MENUS_CHANGED_EVENT } from '@zjarlin/navigation/events'
-import { UiMessage, UiMessageBox, UiAlert, UiButton, UiInput, UiTree, UiTag, UiEmpty, UiDialog, UiForm, UiFormItem } from '@zjarlin/ui-overlay'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { UiMessage, UiMessageBox, UiAlert, UiButton, UiInput, UiTree, UiEmpty, UiDialog, UiForm, UiFormItem } from '@zjarlin/ui-overlay'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, useSlots, watch } from 'vue'
 import { useService } from '@zjarlin/cordis-ext/frontend/vue'
 import { HOST_PAGE_AGENT } from '@zjarlin/ui-ports/shared/page-agent.ts'
 import { metadataContext, metadataParameters, metadataPrompt } from './metadata-assistant.mjs'
 import { useI18n } from 'vue-i18n'
-import type { MetadataField, RuntimeSplitOption } from '../shared/index.ts'
+import type { RuntimeSplitOption } from '../shared/index.ts'
+import type { Metadata } from './types.ts'
 import MetadataEditor from './MetadataEditor.vue'
+import CrudPanel from './CrudPanel.vue'
 import { definitionProblems, definitionSummaryOf, normalizeDefinition, parseDefinition } from './metadata-editor.mjs'
-import { avueDefaultSortOf, avueLongDictionaries, createController, initialState, treeRowsOf, type Row } from './controller.mjs'
+import { createController, initialState, treeRowsOf, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
 import { exampleValuesOf, isAlarmTemplateParams, templateParamsOf, testSendOf } from './template-test.mjs'
-import { isTagColumn, tagViewOf } from './tag-display.mjs'
-import { getDictOptions } from '@zjarlin/ui-ports/host/dict'
 import { requireRequestClient } from './transport.ts'
 import { childLabelOf, expandedKeysOf, isSearchKeyword, searchTree, splitSearchOf, type TreeNode } from './split-search.mjs'
 import { useRuntimeCrudService } from './service.ts'
@@ -199,7 +139,7 @@ const props = withDefaults(defineProps<{
     metadataEditable?: boolean
     /** 整列摘掉（表格 / 表单 / 查询都不渲染）。用于页面明确不要的列。 */
     hiddenColumns?: readonly string[]
-    /** 按列 `prop` 叠加 Avue 列配置（`hide` / `tag` / `addDisplay` …）。 */
+    /** 按列 `prop` 叠加列配置（`tag` / `hide` / `tag.typeMap` …）。 */
     columnPatch?: Record<string, Record<string, unknown>>
     /** 显示勾选列；配合 `#toolbar` 的 `selected` 做批量操作。 */
     selection?: boolean
@@ -217,28 +157,21 @@ const props = withDefaults(defineProps<{
      */
     filter?: Record<string, unknown>
     /**
-     * 覆盖元数据里的 `option.actions`：哪些 Avue 内建动作要关掉。
+     * 覆盖元数据里的 `option.actions`：哪些内建动作要关掉。
      * 页面自带新增/修改表单时用（例如租户页），不必为了这一位再写一条迁移。
      */
     actions?: Record<string, boolean>
 }>(), { metadataEditable: true })
 const { t } = useI18n({ useScope: 'local', messages })
 const state = reactive(initialState())
-const form = ref<Row>({})
-/** 勾选行（`selection` 打开时由 avue-crud 维护），供 `#toolbar` 的批量动作使用。 */
-const selectedRows = ref<Row[]>([])
-const handleSelectionChange = (rows: Row[] | undefined) => { selectedRows.value = rows ?? [] }
+/**
+ * `definition` 自定义字段插槽的草稿：`null` = 本次弹窗没有用结构化编辑器改过定义。
+ * 每次弹窗打开/关闭都清空，避免上一行的草稿串到下一行。
+ */
+const definitionDraft = ref<string | null>(null)
+/** 编辑器里有没写回表单的 JSON（语法错 / 列 JSON 未应用）：保存前要拦住。 */
+const definitionInvalid = ref(false)
 
-/** 树表用：扁平行 → `children`；非树资源原样返回同一份数组。 */
-const tableRows = computed(() => {
-    if (props.tree !== true) return state.rows
-    const rowKey = state.metadata?.option?.rowKey
-    return treeRowsOf(
-        state.rows,
-        props.treeParentKey ?? 'parentId',
-        typeof rowKey === 'string' && rowKey !== '' ? rowKey : 'id'
-    )
-})
 // 页面只拿 token：资源端点与传输形态都由 backend 实现决定。
 const service = useRuntimeCrudService()
 const controller = createController(service, state, {
@@ -285,18 +218,26 @@ const metadataError = ref('')
 const metadataText = ref('')
 /** 编辑器里有一段没写回的 JSON：保存前拦住，避免把上一份合法文本静默存回去。 */
 const metadataInvalid = ref(false)
-/**
- * `definition` 表单槽的草稿。
- *
- * Avue 的自定义表单槽只发 `value`，没有 setter；行内编辑要落到提交体里只能先把
- * 文本存在这里，`row-save` / `row-update` 的包装函数再把它写回 `row.definition`。
- * `null` = 本次弹窗没有用结构化编辑器改过定义（保持元数据原值不动）。
- */
-const definitionDraft = ref<string | null>(null)
-/** 编辑器里有没写回表单的 JSON（语法错 / 列 JSON 未应用）：保存前要拦住。 */
-const definitionInvalid = ref(false)
 /** 当前页是不是「元数据管理」自己（`runtime_resource` 的登记表）。 */
 const isRuntimeRegistry = computed(() => props.resource === 'runtime_resource')
+/**
+ * 页面自定义字段插槽：`#<prop>`（列表整格）与 `#<prop>-form`（表单字段），
+ * 排除 `toolbar` / `menu-before` 这两个框架插槽。
+ */
+const slots = useSlots()
+/** 页面自定义字段插槽：`#<prop>`（列表整格）与 `#<prop>-form`（表单字段），去掉框架插槽。 */
+const columnSlots = computed(() => {
+    const names = Object.keys(slots)
+    return Object.fromEntries(names
+        .filter((name) => name !== 'toolbar' && name !== 'menu-before')
+        .map((name) => [name, true]))
+})
+/**
+ * 元数据管理自身：`definition` 的表单字段换成结构化编辑器（列表单元格走 `#definition` 摘要）。
+ */
+const definitionFormSlot = slots['definition-form'] !== undefined
+/** 元数据编辑器当前这一行的资源编码（编辑器里可改 `@update:code`）。 */
+const rowCodeOf = ref('')
 const pageEditor = shallowRef<InstanceType<typeof MetadataEditor>>()
 const rowEditor = shallowRef<InstanceType<typeof MetadataEditor>>()
 const editor = computed(() => rowEditor.value ?? pageEditor.value)
@@ -312,7 +253,7 @@ watch(metadataDialogVisible, visible => { if (!visible) session.value++ }, { flu
 let requestedSnapshot: string | undefined
 const openAssistant = useService(HOST_PAGE_AGENT, { optional: true })?.usePageAgent({
     id: () => rowEditor.value
-        ? `registry:${rowEditor.value.creating ? 'new' : form.value.code}`
+        ? `registry:${rowEditor.value.creating ? 'new' : rowCodeOf.value}`
         : `metadata:${props.resource}:${session.value}`,
     enabled: () => canFill.value,
     panelTarget: () => editor.value?.panelTarget ?? null,
@@ -340,21 +281,15 @@ const openAssistant = useService(HOST_PAGE_AGENT, { optional: true })?.usePageAg
 /**
  * 左树右表的布局声明：`option.split`。
  *
- * 形状刻意只有七个键（都可由登记人填 JSON）：
- *
  * | 键 | 含义 |
  * | --- | --- |
- * | `resource` | 左树的资源编码（一般就是父表，例如 `dict_type`） |
+ * | `resource` | 左树的资源编码（一般就是父表） |
  * | `labelProp` | 树节点显示哪个字段（默认 `name`） |
  * | `valueProp` | 树节点取值用哪个字段（默认 `id`） |
- * | `filterProp` | 右表按哪个字段过滤（例如 `dictType`） |
- * | `query` | 左树自己的静态过滤（例如 `{ "deleted": 0 }`） |
- * | `title` | 左树标题（缺省用组件词条「上级分类」） |
- * | `search` | 左树搜索：`{ "parent": ["name"], "child": ["label"] }`（见 `split-search.mjs`） |
- *
- * 为什么放在元数据而不是写一个「字典页」组件：任何「父表 + 子表」形状都长得一样
- * （字典类型/字典项、产品/设备、目录/文件），写一次组件就只有一份布局知识；
- * 每加一对表只加一条 JSON。
+ * | `filterProp` | 右表按哪个字段过滤 |
+ * | `query` | 左树自己的静态过滤 |
+ * | `title` | 左树标题 |
+ * | `search` | 左树搜索（见 `split-search.mjs`） |
  */
 const split = computed<RuntimeSplitOption | null>(() => {
     const value = state.metadata?.option?.split
@@ -384,7 +319,7 @@ const treeRef = ref<{ setCurrentKey?: (key: unknown) => void } | null>(null)
  */
 let settingCurrent = false
 const treeProps = computed(() => ({ label: split.value?.labelProp ?? 'name', children: 'children' }))
-/** 左树搜索声明（`option.split.search`）；为空 = 这张表的父表不值得搜（组件不画搜索框）。 */
+/** 左树搜索声明（`option.split.search`）；为空 = 组件不画搜索框。 */
 const treeSearch = computed(() => splitSearchOf(split.value ?? undefined))
 const treeSearchPlaceholder = computed(() => treeSearch.value?.placeholder || t('splitSearchPlaceholder'))
 const keyword = ref('')
@@ -392,136 +327,58 @@ const expandedKeys = ref<string[]>([])
 // 搜索要防抖：每敲一个字就发 2 个请求（父表 like + 子表 like）在真库上肉眼可见卡顿。
 const SEARCH_DEBOUNCE = 300
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+
 /**
- * 元数据里的 `option.actions` 开关：`false` 表示这一页不用 Avue 自带的增/改/删/
- * 查看按钮（用户页的写动作走自己的表单，行内动作由 `#menu-before` 提供）。
- * 没声明一律按 true —— 既有登记的行为逐字不变。
+ * 传给 `CrudPanel` 的 prop 包：隐藏列、列级 patch、勾选/树表与动作开关。
+ * 列表区在 `CrudPanel.vue`，这里只做转手。
  */
-function builtinActionOf(action: 'create' | 'update' | 'delete' | 'view'): boolean {
-    const actions = props.actions ?? state.metadata?.option?.actions
-    if (!actions || typeof actions !== 'object' || Array.isArray(actions)) return true
-    return (actions as Record<string, unknown>)[action] !== false
-}
-const option = computed(() => {
-    const base = state.metadata?.option
-    // 后端口径的 `asc`/`desc` 不能直接给 Element Plus：它只认 `ascending`/`descending`，
-    // `desc` 会被当成升序，把后端排好的倒序在客户端翻回去（见 controller.mjs 注释）。
-    const defaultSort = avueDefaultSortOf(state.metadata ?? undefined)
-    // 没配子列的 dynamic 列在 Avue 里既渲染不出可编辑字段，又会把存量 JSON 数组的
-    // 字符串元素当对象写 `$cellEdit`，打开编辑弹窗即抛 TypeError（见 controller.mjs）。
-    // 这里只改展示形态；controller 负责装载时 stringify、提交时 parse，后端口径不变。
-    const rawColumns = base?.column
-    const hidden = new Set(props.hiddenColumns ?? [])
-    const patch = props.columnPatch ?? {}
-    let columns = Array.isArray(rawColumns)
-        ? rawColumns.map((column) => {
-            const item = column as Record<string, unknown>
-            // 元数据管理自身：definition 的编辑与单元格都有自定义槽，列类型只剩查询栏会用。
-            // Avue 的 `searchType` 就是为此存在的：查询栏用单行输入，不继承 textarea 的 minRows:16。
-            // 编辑弹窗里 Avue 默认两列（span 12），而 definition 是整块编辑器：两列并排时
-            // 左列只有一个资源编码、下方整片留白。code 与 definition 都占满整行，编辑器拿全宽。
-            if (isRuntimeRegistry.value && (item?.prop === 'code' || item?.prop === 'definition')) {
-                return item?.prop === 'definition'
-                    ? { ...item, searchType: 'input', span: 24 }
-                    : { ...item, span: 24 }
-            }
-            if (item?.type !== 'dynamic' || (item.children as Record<string, unknown> | undefined)?.column) return column
-            return { ...item, type: 'textarea', minRows: 3, span: item.span ?? 24 }
-        })
-        : undefined
-    if (columns !== undefined) {
-        columns = columns
-            .filter((column) => !hidden.has(String((column as Record<string, unknown>)?.prop ?? '')))
-            .map((column) => {
-                const item = column as Record<string, unknown>
-                const extra = patch[String(item.prop ?? '')]
-                return extra === undefined ? column : { ...item, ...extra }
-            })
-    }
-    return {
-        searchSpan: 6,
-        searchMenuSpan: 6,
-        searchMenuPosition: 'left',
-        // 兜底：元数据若带 storage，把 long 列的字典值统一成字符串（见 controller.mjs）。
-        // 正常路径由后端 metadata() 出口按字段类型归一化，那里才是权威修正。
-        // dynamic → textarea 的展示修正也在这一份 columns 里；不要再展开原始 columns
-        // 把它盖掉。
-        ...avueLongDictionaries(columns === undefined ? base : { ...base, column: columns }),
-        // 必须放在元数据之后：覆盖元数据里的后端口径原值。
-        ...(defaultSort === undefined ? {} : { defaultSort }),
-        ...(props.selection === true ? { selection: true } : {}),
-        ...(props.tree === true
-            ? {
-                tree: true,
-                treeProps: { children: 'children' },
-                defaultExpandAll: props.defaultExpandAll !== false,
-            }
-            : {}),
-        // 元数据登记表自己的编辑弹窗：definition 是「表单 + 字段表」，默认宽度放不下。
-        ...(isRuntimeRegistry.value ? { dialogWidth: '85%' } : {}),
-        title: '',
-        // 新增需要「归属」：有没有范围是**数据**（`state.scope`），不是「树上高亮了谁」。
-        // 用后者会让「搜索视图里没高亮」顺手把新增也关掉，而右表其实还在某个类型下。
-        addBtn: state.metadata?.permissions.create === true
-            && builtinActionOf('create')
-            && (!split.value || split.value.filterProp === '' || Object.keys(state.scope).length > 0),
-        editBtn: state.metadata?.permissions.update === true && builtinActionOf('update'),
-        delBtn: state.metadata?.permissions.delete === true && builtinActionOf('delete'),
-        viewBtn: state.metadata?.permissions.read === true && builtinActionOf('view')
-    }
-})
+const panelProps = computed(() => ({
+    resource: props.resource,
+    state,
+    controller,
+    metadata: state.metadata as Metadata,
+    split: split.value,
+    selection: props.selection,
+    tree: props.tree,
+    treeParentKey: props.treeParentKey,
+    defaultExpandAll: props.defaultExpandAll,
+    hiddenColumns: props.hiddenColumns,
+    columnPatch: props.columnPatch,
+    actions: props.actions,
+    definitionDraft: definitionDraft.value,
+    definitionInvalid: definitionInvalid.value,
+    definitionForm: definitionFormSlot,
+}))
+
+
 /**
  * `definition` 表单槽的读写桥。
  *
- * `value` 来自 Avue 内部表单的克隆，不能原地改；文本先存 `definitionDraft`，
- * `saveRow` / `updateRow` 在提交前替换 `row.definition`。列表单元格的摘要也复用
- * 同一个解析器（`definitionSummaryOf`），坏 JSON 会显示「定义无效」而不是整格空白。
+ * 文本先存 `definitionDraft`，提交前由 `submitRow` 替换 `row.definition`。
  */
 function asDefinitionText(value: unknown): string {
     return typeof value === 'string' ? value : ''
 }
-
-/** 查看态只有「能解析成对象」的定义才用只读表单；坏原文直接显示，避免把问题藏进空骨架。 */
 function definitionReadable(value: unknown): boolean {
     const parsed = parseDefinition(asDefinitionText(value))
     return parsed.error === '' && parsed.doc !== null
 }
-
-/**
- * 槽里的编辑器只能发值、不能写 Avue 的表单模型，所以草稿存在这里。
- *
- * 生命周期用「弹窗关闭」而不是「记住是哪一行」：Avue 每次表单变化都会把
- * `v-model` 换成新的克隆对象，按引用比对会在保存时判成「不是同一行」而丢草稿；
- * 而 `hide()` 一定会把表单重置成 `{}`（见下面的 `watch(form)`），取消/提交后的
- * 残留都能可靠清掉。
- */
 function writeDefinitionDraft(value: string) {
     definitionDraft.value = value
-    // 同步到 Avue 的表单模型：新增时 `definition` 有 `required` 规则，
-    // 只把草稿存在组件里的话，表单校验会继续看到空值而拒绝提交。
-    // 这一步同时让 `row-save` 收到的是最新文本（submitRow 仍会兜一次）。
-    if (form.value && typeof form.value === 'object') {
-        form.value.definition = value
-    }
 }
-
 /** 列表单元格摘要：表名 + 字段数；定义坏了就显示「定义无效」而不是整格空白。 */
 function summaryOf(row: Row) {
     return definitionSummaryOf(row?.definition)
 }
-
 function summaryTextOf(row: Row): string {
     const summary = summaryOf(row)
-    if (!summary.valid) {
-        return t('summaryInvalid')
-    }
+    if (!summary.valid) return t('summaryInvalid')
     return `${summary.table || '—'} · ${t('definitionSummary', { count: summary.fields })}`
 }
 
 function saveRow(row: Row, done: () => void, stop?: () => void) {
     return submitRow('save', row, done, stop)
 }
-
 function updateRow(row: Row, index: number, done: () => void, stop?: () => void) {
     return submitRow('update', row, done, stop, index)
 }
@@ -529,8 +386,7 @@ function updateRow(row: Row, index: number, done: () => void, stop?: () => void)
 /**
  * 提交前把编辑器草稿写回 `row.definition`。
  *
- * 草稿的清理靠弹窗关闭（`watch(form)` 的 `{}`）：取消后再保存另一行时，
- * 上一行没提交的草稿已经作废，不可能被拼进当前行。
+ * 草稿的清理靠弹窗关闭：取消后再保存另一行时，上一行没提交的草稿已经作废。
  */
 function submitRow(
     action: 'save' | 'update',
@@ -540,14 +396,9 @@ function submitRow(
     index = -1
 ) {
     let next = row
-    // 树表的 `children` 是客户端折出来的展示结构，不是实体字段；带进 update 会多一批嵌套行。
-    if (props.tree === true && Array.isArray(row.children)) {
-        const { children: _children, ...rest } = row
-        next = rest
-    }
     if (definitionDraft.value !== null) {
         const draft = definitionDraft.value
-        // 编辑器里有未写回的 JSON：不提交，但**保留草稿**，让用户回编辑器修完再存。
+        // 编辑器里有未写回的 JSON：不提交，但保留草稿，让用户回编辑器修完再存。
         if (definitionInvalid.value) {
             UiMessage.error(t('definitionProblems'))
             stop?.()
@@ -563,13 +414,11 @@ function submitRow(
         const blockers = definitionProblems(normalizeDefinition(parsed.doc, code), code)
             .filter((problem) => problem.severity === 'error')
         if (blockers.length > 0) {
-            // 编辑器底部有同一份列表；这里再兜一次，避免把必然 400 的形状提交出去。
             UiMessage.error(`${t('definitionProblems')}（${blockers.length}）`)
             stop?.()
             return
         }
         next = { ...next, definition: draft }
-        // 提交成功（`done` 由 controller 在刷新列表前调用）才丢草稿；失败时用户还要改。
         const close = () => {
             clearDefinitionDraft()
             done()
@@ -587,32 +436,9 @@ function clearDefinitionDraft() {
     definitionInvalid.value = false
 }
 
-/**
- * 需要标签化的枚举列。只认元数据里显式声明 `tag` 的列，未声明的列继续走 Avue
- * 默认渲染；用原始 metadata 而不是 `option.value`，是因为后者可能做过展示修正。
- */
-const tagColumns = computed(() => {
-    const columns = (option.value as { column?: MetadataField[] }).column
-    if (!Array.isArray(columns)) return []
-    return columns.filter(isTagColumn)
-})
-/** 按元数据声明的 dictType + 当前行值取字典项；颜色跟随数据字典页面里的配置。 */
-const dictOptionOf = (column: MetadataField, row: Row) => {
-    const dictType = column.dictType
-    if (typeof dictType !== 'string' || dictType === '') return undefined
-    const value = row?.[column.prop]
-    if (value === undefined || value === null || value === '') return undefined
-    return getDictOptions(dictType).find((item) => String(item.value) === String(value))
-}
-watch(form, (value) => {
-    // 弹窗被 Avue 收起时 `tableForm` 会重置成 `{}`：草稿与它的行引用一起作废。
-    if (!value || Object.keys(value).length === 0) {
-        clearDefinitionDraft()
-    }
-})
+watch(metadataDialogVisible, () => { clearDefinitionDraft() })
 watch(() => props.resource, (code) => {
     metadataDialogVisible.value = false
-    form.value = {}
     clearDefinitionDraft()
     treeRows.value = []
     cancelSearch()
@@ -693,8 +519,7 @@ function reloadTree() {
  *
  * 整树视图里父节点 `value` 就是父值；搜索视图里是 `p:<父值>`（命中的子项是
  * `c:<父值>:<主键>`）。两个视图的 key 各有一套形状，所以「按范围找节点」必须
- * 知道自己站在哪个视图里 —— 靠 `rows[0].value` 猜前缀会在「搜索结果里第一项
- * 恰好是子项」时猜错，那种错误只在特定关键词下出现。
+ * 知道自己站在哪个视图里。
  */
 function scopeKeyOf(rows: TreeNode[], option: RuntimeSplitOption, scope: Row, searching: boolean): string | null {
     if (option.filterProp === '') return null
@@ -704,7 +529,7 @@ function scopeKeyOf(rows: TreeNode[], option: RuntimeSplitOption, scope: Row, se
     return rows.some((row) => row.value === key) ? key : null
 }
 
-/** 节点文本：父节点用 `labelProp`（交给 el-tree），子节点显示被搜中的那个字段。 */
+/** 节点文本：父节点用 `labelProp`，子节点显示被搜中的那个字段。 */
 function treeNodeLabel(node: TreeNode): string {
     if (node.item === true) return childLabelOf(node) || String(node[split.value?.labelProp ?? 'name'] ?? '')
     return String(node[split.value?.labelProp ?? 'name'] ?? '')
@@ -715,9 +540,6 @@ function treeNodeLabel(node: TreeNode): string {
  *
  * 两条路径的区别只在**取数**：结果都渲染成同一棵树、点节点都走同一套
  * `setBase` / `pick`。所以搜索不是「第二个模式」，只是同一棵树换了数据源。
- *
- * 分页上限 200：超出的父表不适合当树用（那是另一套「懒加载」需求）；
- * 搜索时每侧每个字段取 `split.search.limit` 行（默认 50）。
  */
 async function loadTree() {
     const current = split.value
@@ -725,8 +547,7 @@ async function loadTree() {
     const searching = isSearchKeyword(treeSearch.value, keyword.value)
     treeLoading.value = true
     try {
-        // 退出搜索（关键词清空 / 已到 minLength 以下）时松开「只看这一行」：
-        // 那一行是搜索给的临时视图，树回到整表了、右表还锁着一行，看起来像数据没了。
+        // 退出搜索（关键词清空 / 已到 minLength 以下）时松开「只看这一行」。
         if (!searching && Object.keys(state.pick).length > 0) await controller.pick({})
         if (searching) {
             const nodes = await searchTree(service, {
@@ -739,9 +560,7 @@ async function loadTree() {
             treeRows.value = nodes
             expandedKeys.value = expandedKeysOf(nodes)
             // 搜索结果是「临时视图」：不默认选中第一项（右表保持当前范围），
-            // 否则用户刚输完字、右表就被换成他还没看过的第一名。
-            // 高亮只跟随「当前范围在搜索结果里露面的那一项」（没露面就不高亮）——
-            // 高亮是提示，不是状态：范围与右表都不因搜索而改变。
+            // 高亮只跟随「当前范围在搜索结果里露面的那一项」。
             setTreeCurrent(scopeKeyOf(nodes, current, state.scope, true))
             return
         }
@@ -753,15 +572,13 @@ async function loadTree() {
             value: String(row[current.valueProp] ?? '')
         })).filter((row) => row.value !== '')
         expandedKeys.value = []
-        // 回到整树：先把高亮放回**当前范围**那一项（不是第一项）。用户可能刚搜过、
-        // 点过别的类型；回到整树就跳回第一名会让他以为范围变了。
+        // 回到整树：先把高亮放回当前范围那一项（不是第一项）。
         const key = scopeKeyOf(treeRows.value, current, state.scope, false)
         if (key !== null) {
             setTreeCurrent(key)
             return
         }
         // 没有范围（首屏，或用户刚松开）：默认选中第一项。
-        // 右表要是「整表混着所有类型」，用户第一眼看到的是无序数据。
         if (treeRows.value.length > 0) {
             const first = treeRows.value[0] as TreeNode
             setTreeCurrent(first.value)
@@ -787,12 +604,8 @@ function setTreeCurrent(key: string | null) {
 
 /**
  * 点左树：父节点 = 换范围（右表整页），子节点 = 选它的父 + 只留那一行。
- *
- * 子节点也是「范围 + 主键」，不是新的查询语言：`focus` 一次给两样；两者都进
- * `page`、都不进新增体 —— 新建的字典项属于这个类型，但主键是它自己的。
  */
 function selectTreeNode(row: TreeNode | null) {
-    // 程序化设置高亮也会走到这里（`el-tree.setCurrentKey()` 会 emit `current-change`）。
     if (settingCurrent) return
     const current = split.value
     if (!current || current.filterProp === '') return
@@ -837,7 +650,7 @@ async function openMetadataEditor(signal?: AbortSignal) {
 /**
  * 「元数据」弹窗保存。
  *
- * 编辑器写回的是**原文**；这里再解析一次是保存链路的最后一道闸：
+ * 编辑器写回的是原文；这里再解析一次是保存链路的最后一道闸：
  * 语法坏 → 不进 JSON.parse 的异常分支；结构坏（不是对象）→ 明确报错；
  * 与后端同一套 `definitionProblems` 提前把「一保存就 400」的形状说出来。
  */
@@ -855,7 +668,6 @@ async function saveMetadata() {
         const definition = normalizeDefinition(parsed.doc ?? {}, props.resource)
         const blockers = definitionProblems(definition, props.resource).filter((problem) => problem.severity === 'error')
         if (blockers.length > 0) {
-            // 一次把全部问题说出来：编辑器底部的检查列表同判据，这里只是兜底。
             throw new Error(`${t('definitionProblems')}（${blockers.length}）`)
         }
         await service.saveDefinition(props.resource, definition)
@@ -870,15 +682,24 @@ async function saveMetadata() {
     }
 }
 
-async function remove(row: Row, index: number, done: () => void) {
-    try {
-        await UiMessageBox.confirm(t('remove'), t('confirm'), {
-            confirmButtonText: t('confirm'), cancelButtonText: t('cancel'), type: 'warning'
-        })
-    } catch { return }
-    await controller.remove(row, index, done)
-    // 登记表里删一行 = 注销一个运行期资源：宿主菜单需要跟着重建。
-    window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
+/** 行内删除由 CrudPanel 发起：确认 → 删除 → 登记表资源要重建宿主菜单。 */
+function removeRow(row: Row, index: number) {
+    void (async () => {
+        await controller.remove(row, index, () => {})
+        window.dispatchEvent(new Event(MENUS_CHANGED_EVENT))
+    })()
 }
+
 defineExpose({ reload: () => controller.load() })
+</script>
+
+<script lang="ts">
+/**
+ * 元数据里 `option.actions` 的开关：`false` 表示这一页不用内建的增/改/删/查看按钮。
+ * 页面显式传 `actions` 时优先用页面的那一份。
+ */
+function builtinActionOf(action: 'create' | 'update' | 'delete' | 'view', actions: unknown): boolean {
+    if (!actions || typeof actions !== 'object' || Array.isArray(actions)) return true
+    return (actions as Record<string, unknown>)[action] !== false
+}
 </script>

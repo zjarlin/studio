@@ -1,1 +1,1 @@
-<template><div role="menu"><slot /></div></template>
+<template><div role="menu" class="bui-dropdown__list"><slot /></div></template>
