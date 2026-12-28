@@ -1,3 +1,4 @@
+<script setup lang="ts">
 /**
  * 列表区（查询栏 + 表格 + 分页 + 编辑弹窗）：完全由 `@zjarlin/ui-overlay` 的无头组件
  * （`UiTable` / `UiPagination` / `UiForm` …）构成，option 里的列/动作/权限语义
@@ -6,7 +7,6 @@
  * 页面级扩展仍然可见：`#toolbar`（与「新增」同一排）、`#menu-before`（行内前置动作）、
  * `#<prop>`（整格替换）、`#<prop>-form`（表单字段自定义控件，例如元数据编辑器）。
  */
-<script setup lang="ts">
 import {
     UiButton, UiTable, UiTableColumn, UiPagination, UiDialog, UiForm, UiFormItem,
     UiInput, UiInputNumber, UiSelect, UiOption, UiRadioGroup, UiRadio, UiSwitch,
