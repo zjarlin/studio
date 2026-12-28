@@ -1,4 +1,5 @@
 import { resolvePagePath, type Entry } from '../../kernel/registry'
+import { PARENT_SEGMENT_NAMES } from '../layout/menu'
 
 export type RoleRef = { code: string; name: string }
 
@@ -45,7 +46,9 @@ export function applyViewOverrides(entries: readonly Entry[], overrides: Readonl
     return {
       ...entry,
       ...(item.name !== undefined && item.name !== null && item.name.trim() !== '' ? { title: item.name } : {}),
-      ...(item.icon !== undefined && item.icon !== null ? { icon: item.icon } : {}),
+      ...(item.icon !== undefined && item.icon !== null
+        ? { icon: item.icon.trim() === '' ? undefined : item.icon }
+        : {}),
       menu,
     }
   })
@@ -60,10 +63,14 @@ export function filterViewPermissions(entries: readonly Entry[], allowed: readon
 
 function parentNamesOf(entry: Entry): string[] {
   const declared = entry.menu?.parentName
-  if (Array.isArray(declared)) return declared.map((name) => String(name).trim()).filter(Boolean)
+  if (Array.isArray(declared)) {
+    const names = declared.map((name) => String(name).trim()).filter(Boolean)
+    if (names.length > 0) return names
+  }
   if (typeof declared === 'string' && declared.trim() !== '') return [declared.trim()]
   const parent = entry.menu?.parent?.replace(/^\/+|\/+$/g, '')
-  return parent ? [parent.split('/').at(-1)!] : []
+  if (!parent) return []
+  return parent.split('/').map((segment) => PARENT_SEGMENT_NAMES[segment] ?? segment)
 }
 
 /** 按菜单层级把视图（含目录）组织成树；目录行没有 id，仅用于展示与勾选联动。 */

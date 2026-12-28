@@ -13,7 +13,6 @@ import ShellIcon from './ShellIcon.vue'
 import Contribution from './Contribution.vue'
 import ShellBrand from './ShellBrand.vue'
 import { flattenShellMenu, type ShellMenuItem } from './menu'
-import { iconFor } from './menuIcons'
 import { PageAgent, providePageAgent, type PageAgentService } from '@zjarlin/system-agent/components/page-agent'
 const props = defineProps<{
   menu: ShellMenuItem[]
@@ -83,7 +82,7 @@ const term = ref('')
 const leafMenus = computed(() => flattenShellMenu(props.menu))
 const home = computed(() => {
   const first = leafMenus.value[0]
-  return { path: first?.path || '/', title: first?.title || '首页', icon: 'home' }
+  return { path: first?.path || '/', title: first?.title || '首页', icon: 'home-filled' }
 })
 const selectMenu = (path: string) => void router.push(path)
 const matches = computed(() =>
@@ -140,7 +139,7 @@ async function toggleFullscreen() {
     navigation-label="工作台导航"
     toggle-label="切换菜单"
     menu-id="pages"
-    :icon-for="iconFor"
+    :icon-for="(name?: string) => name || undefined"
     @toggle-menu="emit('toggleMenu')"
     @select="selectMenu"
     @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"

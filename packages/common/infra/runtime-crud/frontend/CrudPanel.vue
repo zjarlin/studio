@@ -38,10 +38,6 @@ const props = defineProps<{
     hiddenColumns?: readonly string[]
     columnPatch?: Record<string, Record<string, unknown>>
     actions?: Record<string, boolean>
-    /** 元数据编辑器的草稿（`runtime_resource` 的 `definition` 字段走 `#definition-form`）。 */
-    definitionDraft?: string | null
-    definitionInvalid?: boolean
-    definitionForm?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -230,11 +226,16 @@ function validateForm(): boolean {
         const empty = value === undefined || value === null || value === ''
             || (Array.isArray(value) && value.length === 0)
         if (!empty) continue
-        formError.value = requiredMessageOf(column) ?? `${String(column.label ?? column.prop)}${t('required')}`
+        formError.value = requiredMessageOf(column) ?? `${String(column.label ?? column.prop)} ${t('requiredSuffix')}`
         return false
     }
     formError.value = ''
     return true
+}
+
+/** 自定义字段插槽（`#<prop>-form`）回写：同步推进表单模型，提交体拿得到最新值。 */
+function writeFormValue(prop: string, value: unknown) {
+    dialogRow[prop] = value
 }
 
 function submitDialog() {
@@ -356,7 +357,8 @@ defineExpose({ openCreate })
                     :required="requiredOf(column)">
                     <!-- 页面给同名字段插槽就整列替换（元数据编辑器的 definition-form 就走这里） -->
                     <slot v-if="$slots[`${column.prop}-form`]" :name="`${column.prop}-form`" :value="dialogRow[column.prop]"
-                        :row="dialogRow" :column="column" :mode="dialogMode" :readonly="dialogMode === 'view' || column.disabled === true">
+                        :row="dialogRow" :column="column" :mode="dialogMode" :readonly="dialogMode === 'view' || column.disabled === true"
+                        @update:value="writeFormValue(column.prop, $event)">
                         {{ dialogRow[column.prop] }}
                     </slot>
                     <template v-else>

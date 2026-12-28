@@ -23,37 +23,12 @@ const expandAll = ref(true)
 const expandKey = ref(0)
 const editing = ref<ViewTreeNode>()
 const form = ref({ name: '', icon: '', sort: 0, permission: '', visible: true })
+/** 无头图标短名候选；与 `@zjarlin/ui-icon` 的 `iconOptions` 同一套（不依赖视觉库前缀）。 */
 const iconSuggestions = [
-  { value: 'ep:box', icon: 'ep:box' },
-  { value: 'ep:collection', icon: 'ep:collection' },
-  { value: 'ep:cpu', icon: 'ep:cpu' },
-  { value: 'ep:document', icon: 'ep:document' },
-  { value: 'ep:edit-pen', icon: 'ep:edit-pen' },
-  { value: 'ep:folder-add', icon: 'ep:folder-add' },
-  { value: 'ep:folder-opened', icon: 'ep:folder-opened' },
-  { value: 'ep:grid', icon: 'ep:grid' },
-  { value: 'ep:home', icon: 'ep:home-filled' },
-  { value: 'ep:list', icon: 'ep:list' },
-  { value: 'ep:monitor', icon: 'ep:monitor' },
-  { value: 'ep:plus', icon: 'ep:plus' },
-  { value: 'ep:question-filled', icon: 'ep:question-filled' },
-  { value: 'ep:user', icon: 'ep:user' },
-  { value: 'activity', icon: 'ep:data-line' },
-  { value: 'alert', icon: 'ep:bell' },
-  { value: 'blocks', icon: 'ep:set-up' },
-  { value: 'box', icon: 'ep:box' },
-  { value: 'desktop', icon: 'ep:monitor' },
-  { value: 'drafting', icon: 'ep:edit-pen' },
-  { value: 'function', icon: 'ep:operation' },
-  { value: 'gallery', icon: 'ep:picture' },
-  { value: 'home', icon: 'ep:home-filled' },
-  { value: 'layers', icon: 'ep:collection' },
-  { value: 'market', icon: 'ep:grid' },
-  { value: 'network', icon: 'ep:switch' },
-  { value: 'pen', icon: 'ep:edit-pen' },
-  { value: 'text', icon: 'ep:postcard' },
-  { value: 'workflow', icon: 'ep:connection' },
-]
+  'box', 'collection', 'cpu', 'document', 'edit-pen', 'folder-add', 'folder-opened', 'grid',
+  'home-filled', 'list', 'monitor', 'plus', 'question-filled', 'user', 'data-line', 'bell',
+  'set-up', 'operation', 'picture', 'switch', 'postcard', 'connection', 'key', 'tickets',
+].map((icon) => ({ value: icon, icon }))
 const saving = ref(false)
 const rolesOpen = ref(false)
 const roles = ref<RoleRef[]>([])
@@ -254,7 +229,7 @@ function authorizePermissions(role: RoleRef) {
         <UiAutocomplete
           v-model="form.icon"
           :fetch-suggestions="suggestIcons"
-          placeholder="输入图标名称，如 ep:grid"
+          placeholder="输入图标名称，如 grid"
           clearable
           class="w-full"
         >

@@ -196,7 +196,7 @@ export function buildNavigation(menus, availablePaths) {
         {
           path,
           title: row.name,
-          icon: row.icon || 'ep:document',
+          icon: row.icon || 'document',
           data: menuData(row),
           ...(nested.length ? { children: nested } : {})
         }

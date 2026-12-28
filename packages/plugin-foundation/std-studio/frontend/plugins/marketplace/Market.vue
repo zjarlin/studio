@@ -4,7 +4,6 @@ import { Icon } from '@zjarlin/ui-icon/icon'
 import type { Item } from '../../kernel/loader'
 import { service } from '../../kernel/registry'
 import type { MarketService, PluginVersion } from './index'
-import { iconFor } from '../layout/menuIcons'
 import MarketGraph from './MarketGraph.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -285,7 +284,7 @@ async function upload() {
   />
   <div v-else id="rows" :class="{ list }">
     <article v-for="item in results" :key="item.id" class="plugin">
-      <UiIcon :data-icon="item.icon" class="badge"><component :is="iconFor(item.icon || 'page')" /></UiIcon>
+      <UiIcon :data-icon="item.icon" class="badge"><Icon :icon="item.icon || 'grid'" /></UiIcon>
       <div class="title flex items-center flex-wrap gap-2">
         <button class="font-bold text-base hover:text-blue-500" @click="focused = item.id">
           {{ item.name }}

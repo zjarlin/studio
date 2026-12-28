@@ -111,8 +111,8 @@ export function installHostPorts(session: SessionLike): () => void {
       [HOST_AUTH, auth],
       [HOST_ACCOUNT, account],
       [HOST_PERMISSION, permission],
-      // 底座没有接 iconify 的构建管线，`renderSVG` 恒缺省；`ep:*` 由 `@zjarlin/ui-icon`
-      // 的 `Icon` 回落到本地 Element Plus 图标组件，其余 iconify 名保持 `span.iconify`。
+      // 底座没有接 iconify 的构建管线，`renderSVG` 恒缺省；无头图标短名由 `@zjarlin/ui-icon`
+      // 的 `Icon` 先查本地图标源，其余 iconify 全名保持 `span.iconify`。
       [HOST_ICON_RENDERER, { renderSVG: () => undefined }],
     ]),
   )

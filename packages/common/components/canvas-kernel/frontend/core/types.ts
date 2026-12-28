@@ -39,6 +39,8 @@ export interface CanvasSurfaceHandle {
   focus(bounds: CanvasFocusBounds, options?: CanvasFocusOptions): void
   zoom(factor: number): void
   point(clientX: number, clientY: number): { x: number; y: number }
+  /** 承载画布的 DOM 节点，用于按视口尺寸判断可见范围。 */
+  surface?: HTMLElement
   world(): Group | undefined
   render(renderer: (world: Group, objects: Map<string, Group>) => void): void
   dispatch(type: CanvasEventType, nodeId: string, value?: unknown): void

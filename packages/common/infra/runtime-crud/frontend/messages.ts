@@ -59,6 +59,9 @@ export const messages = {
     metadata: '元数据', metadataTitle: '编辑当前页面元数据', metadataMissing: '没有找到当前资源的元数据登记', metadataInvalid: '元数据必须是 JSON 对象', queryFields: '查询条件',
     metadataCodeMismatch: '元数据 code 必须与当前页面资源一致', save: '保存', saved: '元数据已保存',
     table: '数据表', keyColumn: '主键', code: '资源编码',
+    add: '新增', edit: '编辑', view: '查看', delete: '删除', search: '查询', reset: '重置', refresh: '刷新',
+    expandSearch: '展开查询', collapseSearch: '收起查询', empty: '暂无数据',
+    requiredSuffix: '必填',
   },
   'en-US': {
     columns: 'Table columns', fieldKey: 'Field key', fieldLabel: 'Display name', visible: 'Visible', order: 'Order', up: 'Move up', down: 'Move down',
@@ -120,5 +123,8 @@ export const messages = {
     metadata: 'Metadata', metadataTitle: 'Edit page metadata', metadataMissing: 'Metadata registration was not found', metadataInvalid: 'Metadata must be a JSON object', queryFields: 'Query fields',
     metadataCodeMismatch: 'Metadata code must match the current resource', save: 'Save', saved: 'Metadata saved',
     table: 'Table', keyColumn: 'Key', code: 'Resource code',
+    add: 'Add', edit: 'Edit', view: 'View', delete: 'Delete', search: 'Search', reset: 'Reset', refresh: 'Refresh',
+    expandSearch: 'Show filters', collapseSearch: 'Hide filters', empty: 'No data',
+    requiredSuffix: ' is required',
   }
 }

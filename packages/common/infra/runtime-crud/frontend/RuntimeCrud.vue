@@ -34,8 +34,20 @@
             <div class="min-w-0">
                 <CrudPanel v-if="state.metadata?.permissions.read" v-bind="panelProps"
                     @save="saveRow" @update="updateRow" @remove="removeRow">
-                    <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
-                    <template #menu-before="scope"><slot name="menu-before" v-bind="scope" /></template>
+                    <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :reload="controller.load" />
+                    <template #menu-before="scope">
+                        <slot name="menu-before" v-bind="scope" />
+                        <UiButton v-if="testSend" link type="primary" @click="openTestSend(scope.row)">{{ t('testSend') }}</UiButton>
+                    </template>
+                    <template v-if="definitionFormSlot" #definition-form="{ value, row, mode, readonly }">
+                        <MetadataEditor v-if="mode === 'create' || (mode === 'update' && !readonly)" :model-value="asDefinitionText(value)"
+                            ref="rowEditor" :creating="mode === 'create'" :open-assistant="openAssistant"
+                            :code="String(row?.code ?? '')" code-locked @update:code="writeDefinitionCode(row, $event)"
+                            @update:model-value="writeDefinitionDraft(row, $event)" @invalid="definitionInvalid = $event" />
+                        <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
+                            :code="String(row?.code ?? '')" code-locked readonly />
+                        <pre v-else class="m-0 max-h-52vh overflow-auto px-10px py-8px rounded-4px text-12px leading-[1.6] whitespace-pre-wrap break-all bg-[var(--el-fill-color-light)]">{{ asDefinitionText(value) }}</pre>
+                    </template>
                     <template v-for="(_, name) in columnSlots" :key="name" #[name]="scope">
                         <slot :name="name" v-bind="scope ?? {}" />
                     </template>
@@ -49,8 +61,20 @@
         </div>
         <CrudPanel v-else-if="state.metadata?.permissions.read" v-bind="panelProps"
             @save="saveRow" @update="updateRow" @remove="removeRow">
-            <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :selected="selectedRows" :reload="controller.load" />
-            <template #menu-before="scope"><slot name="menu-before" v-bind="scope" /></template>
+            <slot name="toolbar" :search="state.search" :rawSearch="state.rawSearch" :reload="controller.load" />
+            <template #menu-before="scope">
+                <slot name="menu-before" v-bind="scope" />
+                <UiButton v-if="testSend" link type="primary" @click="openTestSend(scope.row)">{{ t('testSend') }}</UiButton>
+            </template>
+            <template v-if="definitionFormSlot" #definition-form="{ value, row, mode, readonly }">
+                <MetadataEditor v-if="mode === 'create' || (mode === 'update' && !readonly)" :model-value="asDefinitionText(value)"
+                    ref="rowEditor" :creating="mode === 'create'" :open-assistant="openAssistant"
+                    :code="String(row?.code ?? '')" code-locked @update:code="writeDefinitionCode(row, $event)"
+                    @update:model-value="writeDefinitionDraft(row, $event)" @invalid="definitionInvalid = $event" />
+                <MetadataEditor v-else-if="definitionReadable(value)" :model-value="asDefinitionText(value)"
+                    :code="String(row?.code ?? '')" code-locked readonly />
+                <pre v-else class="m-0 max-h-52vh overflow-auto px-10px py-8px rounded-4px text-12px leading-[1.6] whitespace-pre-wrap break-all bg-[var(--el-fill-color-light)]">{{ asDefinitionText(value) }}</pre>
+            </template>
             <template v-for="(_, name) in columnSlots" :key="name" #[name]="scope">
                 <slot :name="name" v-bind="scope ?? {}" />
             </template>
@@ -127,7 +151,7 @@ import type { Metadata } from './types.ts'
 import MetadataEditor from './MetadataEditor.vue'
 import CrudPanel from './CrudPanel.vue'
 import { definitionProblems, definitionSummaryOf, normalizeDefinition, parseDefinition } from './metadata-editor.mjs'
-import { createController, initialState, treeRowsOf, type Row } from './controller.mjs'
+import { createController, initialState, type Row } from './controller.mjs'
 import { messages } from './messages.ts'
 import { exampleValuesOf, isAlarmTemplateParams, templateParamsOf, testSendOf } from './template-test.mjs'
 import { requireRequestClient } from './transport.ts'
@@ -225,7 +249,6 @@ const isRuntimeRegistry = computed(() => props.resource === 'runtime_resource')
  * 排除 `toolbar` / `menu-before` 这两个框架插槽。
  */
 const slots = useSlots()
-/** 页面自定义字段插槽：`#<prop>`（列表整格）与 `#<prop>-form`（表单字段），去掉框架插槽。 */
 const columnSlots = computed(() => {
     const names = Object.keys(slots)
     return Object.fromEntries(names
@@ -345,9 +368,6 @@ const panelProps = computed(() => ({
     hiddenColumns: props.hiddenColumns,
     columnPatch: props.columnPatch,
     actions: props.actions,
-    definitionDraft: definitionDraft.value,
-    definitionInvalid: definitionInvalid.value,
-    definitionForm: definitionFormSlot,
 }))
 
 
@@ -363,8 +383,14 @@ function definitionReadable(value: unknown): boolean {
     const parsed = parseDefinition(asDefinitionText(value))
     return parsed.error === '' && parsed.doc !== null
 }
-function writeDefinitionDraft(value: string) {
+function writeDefinitionDraft(row: Row | undefined, value: string) {
     definitionDraft.value = value
+    if (row && typeof row === 'object') row.definition = value
+}
+/** 编辑器里改资源编码时同步给草稿里的 `code`（`definition-form` 的 `@update:code`）。 */
+function writeDefinitionCode(row: Row | undefined, code: string) {
+    rowCodeOf.value = code
+    if (row && typeof row === 'object') row.code = code
 }
 /** 列表单元格摘要：表名 + 字段数；定义坏了就显示「定义无效」而不是整格空白。 */
 function summaryOf(row: Row) {

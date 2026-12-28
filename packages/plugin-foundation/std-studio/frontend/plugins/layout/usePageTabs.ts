@@ -104,7 +104,7 @@ export function usePageTabs(options: UsePageTabsOptions) {
         key: tabKeyOf(route.path),
         path: route.fullPath,
         title: pageTitle(),
-        icon: String(route.meta.icon || 'page')
+        icon: String(route.meta.icon || 'document')
       })
     },
     { immediate: true }

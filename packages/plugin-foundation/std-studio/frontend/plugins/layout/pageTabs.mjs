@@ -26,7 +26,7 @@ export function withPinnedHome(tabs, home, previous) {
       key: tabKeyOf(home.path),
       path: home.path,
       title: home.title,
-      icon: home.icon ?? 'home'
+      icon: home.icon ?? 'home-filled'
     },
     ...rest
   ]

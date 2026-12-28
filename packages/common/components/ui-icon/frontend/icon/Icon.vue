@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, unref, watch } from 'vue'
 import { iconRenderer } from '@zjarlin/ui-ports/host'
-import { resolveIcon } from './icons'
-// 与宿主同一套图标管线：`ep:xxx` / 任意 iconify 集合（radix-icons、mdi……）走宿主的
-// iconify 渲染端口，`svg-icon:xxx` 走本地 svg 雪碧图。包内页面因此不再需要宿主
-// `@/components/icon` 的第二份实现。
+import { resolveIcon, toIconKey } from './icons'
+// 无头图标名：不依赖视觉库前缀的短名（`plus`、`arrow-down`）。短名先查本地图标源，
+// 再交给宿主的 iconify 渲染端口（`ep:*` 等兼容全名原样走端口）；`svg-icon:xxx` 走本地
+// svg 雪碧图。
 //
 // 这里**不能**直接 `import Iconify from '@purge-icons/generated'`：那个虚拟模块由宿主的
 // `vite-plugin-purge-icons` 生成，没装该插件的宿主连类型都解析不到（本应用
@@ -26,7 +26,7 @@ const props = withDefaults(
 
 const elRef = ref<HTMLElement | null>(null)
 
-const iconName = computed(() => props.icon || props.name || '')
+const iconName = computed(() => toIconKey(props.icon || props.name || ''))
 const isLocal = computed(() => iconName.value.startsWith('svg-icon:'))
 
 const symbolId = computed(() => {
@@ -46,7 +46,7 @@ const getSvgClass = computed(() => `iconify ${props.svgClass}`)
 
 const updateIcon = async (icon: string) => {
   if (unref(isLocal)) return
-  // `ep:*` 走模板里的本地组件。这里绝不能先清空节点再返回：
+  // 本地图标走模板里的组件。这里绝不能先清空节点再返回：
   // `textContent = ''` 会把 Vue 已经挂上的 svg 抹掉，图标就空了。
   if (localIcon.value) return
 
@@ -60,7 +60,7 @@ const updateIcon = async (icon: string) => {
     return
   }
 
-  const svg = iconRenderer()?.renderSVG(icon, {})
+  const svg = renderSvg(icon)
   el.textContent = ''
   if (svg) {
     el.appendChild(svg)
@@ -73,10 +73,15 @@ const updateIcon = async (icon: string) => {
   el.appendChild(span)
 }
 
+/** 宿主的 iconify 端口：短名按 `ep:` 集合取 SVG；端口没有该集合时返回空，交给本地组件。 */
+const renderSvg = (name: string) =>
+  iconRenderer()?.renderSVG(name, {}) ?? iconRenderer()?.renderSVG(`ep:${name}`, {})
+
 const localIcon = computed(() => {
   if (unref(isLocal) || !unref(iconName)) return undefined
-  if (iconRenderer()?.renderSVG(unref(iconName), {})) return undefined
-  return unref(iconName).startsWith('ep:') ? resolveIcon(unref(iconName)) : undefined
+  const name = unref(iconName)
+  if (renderSvg(name)) return undefined
+  return resolveIcon(name)
 })
 
 onMounted(() => {

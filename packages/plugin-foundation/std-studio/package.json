@@ -21,7 +21,6 @@
     "@deepseek-ai/cordis": "4.1.0",
     "@deepseek-ai/cosmokit": "1.9.0",
     "@earendil-works/pi-coding-agent": "1.10.0",
-    "@smallwei/avue": "3.10.0",
     "@vue/devtools-core": "8.2.1",
     "@vue/devtools-kit": "8.2.1",
     "@vue/devtools-shared": "8.2.1",
@@ -49,7 +48,6 @@
     "deep-chat": "2.5.1",
     "fflate": "0.8.3",
     "lru-cache": "11.6.0",
-    "sortablejs": "1.15.7",
     "vue": "3.5.47",
     "vue-i18n": "11.4.26",
     "zod": "4.6.7"

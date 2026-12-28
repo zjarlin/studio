@@ -46,12 +46,14 @@ function position() {
   const rect = root.value?.getBoundingClientRect()
   if (!rect) return
   const gap = 4
-  const width = Math.max(rect.width, menu.value?.offsetWidth ?? 150)
+  const menuRect = menu.value?.getBoundingClientRect()
+  // 菜单按内容自适应宽度（width: max-content），用实测宽度做右边界夹取，不能假设等于触发器宽度。
+  const width = menuRect?.width ?? 0
   const viewportHeight = window.innerHeight
   const viewportWidth = window.innerWidth
   const belowSpace = Math.max(0, viewportHeight - rect.bottom - gap - 4)
   const aboveSpace = Math.max(0, rect.top - gap - 4)
-  const height = menu.value?.offsetHeight ?? 0
+  const height = menuRect?.height ?? 0
   const below = belowSpace >= height || belowSpace >= aboveSpace
   const availableHeight = Math.max(80, below ? belowSpace : aboveSpace)
   const preferredMax = typeof props.maxHeight === 'number'
@@ -59,7 +61,7 @@ function position() {
     : Number.parseFloat(String(props.maxHeight ?? '')) || Number.POSITIVE_INFINITY
   const maxHeight = Math.min(preferredMax, availableHeight)
   const top = below ? rect.bottom + gap : Math.max(4, rect.top - gap - Math.min(height || maxHeight, maxHeight))
-  const left = Math.max(4, Math.min(rect.left, window.innerWidth - width - 4))
+  const left = Math.max(4, Math.min(rect.left, viewportWidth - width - 4))
   menuStyle.value = {
     position: 'fixed',
     top: `${Math.max(4, top)}px`,
@@ -78,6 +80,12 @@ watch(open, async (value) => {
 })
 
 function onPointer(event: PointerEvent) {
+  // 拖拽（draggable 菜单项拖到画布）时 pointerdown 落在菜单项上，不在菜单内松手；
+  // 此时不收起菜单，否则拖拽源被卸载、drop 收不到数据。
+  if (event.target instanceof Node) {
+    const draggable = event.target instanceof Element ? event.target.closest('[draggable="true"]') : null
+    if (draggable) return
+  }
   const target = event.target as Node
   if (root.value?.contains(target) || menu.value?.contains(target)) return
   close()

@@ -109,7 +109,7 @@ test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问�
   registry.register('page', {
     id: 'market',
     title: '插件市场',
-    icon: 'market',
+    icon: 'grid',
     menu: { path: '/market', hidden: true },
     mount() {},
   })
@@ -117,7 +117,7 @@ test('隐藏的插件市场页面不进入顶部菜单，但仍保留可访问�
     slot: 'header',
     id: 'marketplace',
     title: '插件市场',
-    icon: 'market',
+    icon: 'grid',
     mount() {},
   })
   expect(buildShellMenu(Array.from(registry.pages.values()))).toEqual([])

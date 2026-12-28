@@ -25,7 +25,7 @@ const menus = [
         type: 2,
         path: 'members',
         name: '配置名称',
-        icon: 'ep:key',
+        icon: 'key',
         component: 'system/user/index',
         keepAlive: false
       },
@@ -39,13 +39,13 @@ test('配置的路径名称图标生效；详情页可访问但不出现在侧�
     {
       path: '/custom',
       title: '配置目录',
-      icon: 'ep:document',
+      icon: 'document',
       data: { menuId: '1', menuType: 1, menuParentId: '0' },
       children: [
         {
           path: '/custom/members',
           title: '配置名称',
-          icon: 'ep:key',
+          icon: 'key',
           data: { menuId: '2', menuType: 2, menuParentId: '1' }
         }
       ]
@@ -206,13 +206,13 @@ test('权限接口缺 type 时按 component 区分目录与页面', () => {
     {
       path: '/system',
       title: '系统管理',
-      icon: 'ep:document',
+      icon: 'document',
       data: { menuId: '1', menuType: undefined, menuParentId: '0' },
       children: [
         {
           path: '/system/user',
           title: '用户管理',
-          icon: 'ep:document',
+          icon: 'document',
           data: { menuId: '100', menuType: undefined, menuParentId: '1' }
         }
       ]

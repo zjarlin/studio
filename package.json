@@ -27,7 +27,7 @@
     "audit:di-registry": "node scripts/codeql-di-audit/cli.mjs",
     "test:page-symbols": "node --test scripts/page-symbols/tests/virtual-page-catalog.test.mjs && node --test scripts/page-symbols/tests/source-aliases.test.mjs && node --test scripts/page-symbols/tests/archive-source.test.mjs && node --test scripts/page-symbols/tests/source-api-calls.test.mjs && node --test scripts/page-symbols/verify-locked-dependencies.mjs",
     "test:ui-foundation": "node --test 'packages/common/components/ui-foundation/tests/**/*.test.mjs'",
-    "test:ui-kit": "node --test 'packages/common/infra-ui/ui-ports/tests/**/*.test.mjs' 'packages/common/components/ui-overlay/tests/**/*.test.mjs' 'packages/common/components/ui-uploader/tests/**/*.test.mjs'",
+    "test:ui-kit": "node --test 'packages/common/infra-ui/ui-ports/tests/**/*.test.mjs' 'packages/common/components/ui-overlay/tests/**/*.test.mjs' 'packages/common/components/ui-overlay/tests/**/*.test.ts' 'packages/common/components/ui-uploader/tests/**/*.test.mjs'",
     "test:finder": "node --test 'packages/common/components/finder/tests/**/*.test.mjs'",
     "test:component-docs": "node --test scripts/component-docs/tests/index.test.mjs && node scripts/component-docs/index.mjs",
     "test:tree-kit": "node --test 'packages/common/infra/tree-kit/tests/**/*.test.mjs'",
@@ -50,7 +50,5 @@
     "semver": "7.8.6",
     "typescript": "6.0.3"
   },
-  "patchedDependencies": {
-    "@smallwei/avue@3.10.0": "patches/@smallwei%2Favue@3.10.0.patch"
-  }
+  "patchedDependencies": {}
 }

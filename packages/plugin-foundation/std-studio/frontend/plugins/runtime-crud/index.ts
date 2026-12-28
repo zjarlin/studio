@@ -11,27 +11,11 @@ import { HOST_PAGE_AGENT } from '@zjarlin/ui-ports/shared/page-agent.ts'
 import ElementPlus from 'element-plus'
 import zhCN from 'element-plus/es/locale/lang/zh-cn'
 import { createApp, h } from 'vue'
-import { createI18n } from 'vue-i18n'
 import { UiSkinPlugin, currentUiSkinRegistry } from '@zjarlin/ui-overlay/ui-skin'
 import type { Registry } from '../../kernel/registry'
 import { createRequestClient } from './client.ts'
 import { ShellRuntimeCrudService } from './service.ts'
-
-const parentSegmentNames: Record<string, string> = {
-  system: '系统管理',
-  infra: '基础设施',
-  biz: '业务管理',
-  iot: '物联网',
-  log: '日志管理',
-  ops: '运维管理',
-  assets: '资产管理',
-  messages: '消息管理',
-  mail: '邮件管理',
-  sms: '短信管理',
-  notify: '站内信管理',
-  organization: 'RBAC',
-  tenant: '租户管理',
-}
+import { PARENT_SEGMENT_NAMES } from '../layout/menu'
 
 function normalizePath(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -54,7 +38,7 @@ function pageMenuOf(entry: RuntimeResourceEntry): PageMenu | undefined {
   const parentNames = parentPath
     ?.split('/')
     .filter(Boolean)
-    .map(segment => parentSegmentNames[segment] ?? segment)
+    .map(segment => PARENT_SEGMENT_NAMES[segment] ?? segment)
   const permission = 'permission' in menu && typeof menu.permission === 'string' ? menu.permission : undefined
   return {
     ...(parentNames?.length ? { parentName: parentNames.length === 1 ? parentNames[0] : parentNames } : {}),
@@ -72,8 +56,7 @@ function mountRuntimeCrud(code: string, resolver: ServiceResolver) {
     app.use(createVueDiPlugin(resolver))
     app.use(UiSkinPlugin, { registry: currentUiSkinRegistry() })
     app.use(ElementPlus, { locale: zhCN })
-    app.use(createI18n({ legacy: false, locale: 'zh-CN', fallbackLocale: 'zh-CN', messages: {} }))
-    installRuntimeCrud(app)
+    installRuntimeCrud()
     app.mount(target)
     return () => {
       app.unmount()
@@ -109,7 +92,7 @@ export default {
     const disposeMetadata = registry.register('page', {
       id: 'metadata',
       title: '元数据管理',
-      icon: 'ep:grid',
+      icon: 'grid',
       menu: {
         parentName: '系统管理',
         parent: '/system',

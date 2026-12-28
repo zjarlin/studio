@@ -19,7 +19,7 @@ function routerOf() {
 test('多级页面路径注册为真实 Vue 路由，页签不再命中 not-found', async () => {
   const registry = createRegistry()
   registry.register('page', {
-    id: 'lc_system_login_log', title: '登录日志', icon: 'ep:key',
+    id: 'lc_system_login_log', title: '登录日志', icon: 'key',
     menu: { path: '/system/log/login-log-page', hidden: false }, mount() {},
   })
   const router = routerOf()

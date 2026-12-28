@@ -1,4 +1,4 @@
-/** 把一个资源的选项注册表钉在 `layout` 之外：给 `MetaTable` 与页面用的对外类型。 */
+/** 运行期 CRUD 的表格式无头组件与控制器共用的类型。 */
 export type Row = Record<string, unknown>
 
 export interface Metadata {

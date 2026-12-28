@@ -24,7 +24,7 @@ export function shellMenuPages(entries: readonly Entry[]): ShellMenuPage[] {
     .map((entry) => ({
       key: `page:${entry.id}`,
       title: entry.title,
-      ...(entry.icon === undefined ? {} : { icon: entry.icon }),
+      ...(entry.icon ? { icon: entry.icon } : {}),
       path: resolvePagePath(entry),
       order: entry.menu?.order ?? 0,
       entry,
@@ -60,12 +60,37 @@ export function flattenShellMenu(items: readonly ShellMenuItem[]): ShellMenuPage
   return items.flatMap((item) => item.children ? flattenShellMenu(item.children) : [item as ShellMenuPage])
 }
 
+/**
+ * 菜单目录链：优先 `parentName`，否则沿 `parent` 路径从 `PARENT_SEGMENT_NAMES` 取中文名。
+ * 只看路径最后一段会把 `/system` 变成「system」，菜单多出一层英文目录。
+ */
 function parentNamesOf(entry: Entry): readonly string[] {
   const declared = entry.menu?.parentName
-  if (Array.isArray(declared)) return declared.map((name) => String(name).trim()).filter(Boolean)
+  if (Array.isArray(declared)) {
+    const names = declared.map((name) => String(name).trim()).filter(Boolean)
+    if (names.length > 0) return names
+  }
   if (typeof declared === 'string' && declared.trim() !== '') return [declared.trim()]
   const parent = entry.menu?.parent?.replace(/^\/+|\/+$/g, '')
-  return parent ? [parent.split('/').at(-1)!] : []
+  if (!parent) return []
+  return parent.split('/').map((segment) => PARENT_SEGMENT_NAMES[segment] ?? segment)
+}
+
+/** 菜单路径段 → 目录中文名；运行时资源与视图树共用同一套段名。 */
+export const PARENT_SEGMENT_NAMES: Record<string, string> = {
+  system: '系统管理',
+  infra: '基础设施',
+  biz: '业务管理',
+  iot: '物联网',
+  log: '日志管理',
+  ops: '运维管理',
+  assets: '资产管理',
+  messages: '消息管理',
+  mail: '邮件管理',
+  sms: '短信管理',
+  notify: '站内信管理',
+  organization: 'RBAC',
+  tenant: '租户管理',
 }
 
 function sortNodes(nodes: ShellMenuItem[]): void {
@@ -80,7 +105,7 @@ export function shellNavigationItems(items: readonly ShellMenuItem[]): Navigatio
   return items.map((item) => ({
     id: item.path ?? item.key,
     label: item.title,
-    icon: item.icon ?? (item.children === undefined ? 'page' : directoryIconFor(item.title)),
+    icon: item.icon ?? (item.children === undefined ? 'document' : directoryIconFor(item.title)),
     data: item,
     ...(item.children === undefined ? {} : { children: shellNavigationItems(item.children) }),
   }))

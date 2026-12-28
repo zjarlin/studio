@@ -3,7 +3,7 @@
 
   与 `RuntimeCrud.vue` 的分工：
     · `RuntimeCrud` 是「解释器」——拉 `/runtime-crud/<code>/metadata` 与 `/page`，
-      用 Avue crud 渲染搜索栏 / 表格 / 新增编辑弹窗，并处理分页、排序、权限；
+      用无头组件（`CrudPanel.vue`）渲染搜索栏 / 表格 / 新增编辑弹窗，并处理分页、排序、权限；
     · `MetaTable` 是「标准页」——补上系统管理这批标准页的展示口径（隐藏主键/更新时间、
       状态列渲染成标签），页面文件因此只剩一行 `<MetaTable code="system_post" />`。
 
@@ -49,7 +49,7 @@ const props = withDefaults(defineProps<{
   columnPatch?: Record<string, Record<string, unknown>>
   /** 页面级动态条件（例如用户页部门树选中的 `{ deptId }`）；只影响列表查询。 */
   filter?: Record<string, unknown>
-  /** 覆盖元数据 `option.actions`（页面自带表单时关掉 Avue 内建按钮）。 */
+  /** 覆盖元数据 `option.actions`（页面自带表单时关掉内建按钮）。 */
   actions?: Record<string, boolean>
 }>(), {
   metadataEditable: false,

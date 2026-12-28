@@ -13,7 +13,3 @@ declare module '@vue/devtools-core' {
   export const functions: object
 }
 
-declare module 'sortablejs' {
-  const Sortable: unknown
-  export default Sortable
-}

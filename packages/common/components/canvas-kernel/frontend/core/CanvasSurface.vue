@@ -380,6 +380,7 @@ const handle = {
     focus,
     zoom,
     point,
+    surface: surface.value,
     world: worldGroup,
     render,
     dispatch,

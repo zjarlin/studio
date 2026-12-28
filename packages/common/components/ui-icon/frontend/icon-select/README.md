@@ -6,7 +6,7 @@
 <IconSelect v-model="form.icon" clearable />
 ```
 
-选项来自 `../Icon/icons` 的 `iconOptions`（Element Plus 图标名的 `ep:` 形式）。
+选项来自 `../Icon/icons` 的 `iconOptions`（无头图标短名，如 `grid`、`arrow-down`）。
 占位文案走宿主词条 `pageHost.selectIcon`。
 
 | prop         | 类型      | 默认  | 说明                     |

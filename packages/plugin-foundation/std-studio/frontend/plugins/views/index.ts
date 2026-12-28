@@ -130,7 +130,7 @@ export default {
     ctx.effect(() => registry.register('page', {
       id: 'system/views',
       title: '视图管理',
-      icon: 'ep:grid',
+      icon: 'grid',
       menu: { parentName: '系统管理', parent: '/system', path: '/system/views', order: 89 },
       component: ViewManagement,
     }))

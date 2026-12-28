@@ -23,9 +23,12 @@ import type { NavigationItem } from '@zjarlin/navigation/menu'
 import { buildShellMenu, shellMenuPages, shellNavigationItems } from './menu'
 import type { MenuTreeNode } from './menu-admin'
 import { menuTreeOf } from './menu-admin'
-import { iconFor, t } from './menuIcons'
+import { t } from './menuIcons'
 import { applyViewOverrides, filterViewPermissions } from '../views/model'
 import type { ViewsService } from '../views'
+
+/** 导航图标名原样交给 `Icon` 解析（无头短名 / 兼容 `ep:*` / `svg-icon:*`）；空值不画。 */
+const iconFallback = (name?: string) => name?.trim() || undefined
 
 const route = useRoute()
 const router = useRouter()
@@ -49,12 +52,12 @@ const visiblePages = computed(() => runtimeMode.value ? effectivePages.value.fil
 const allPages = computed(() =>
   visiblePages.value
     .filter((page) => page.slot === undefined)
-    .map((page) => ({ page, path: resolvePagePath(page), title: page.title, icon: page.icon || 'page' })),
+    .map((page) => ({ page, path: resolvePagePath(page), title: page.title, icon: page.icon || 'document' })),
 )
 const menu = computed(() => shellMenuPages(visiblePages.value).map((page) => ({
   path: page.path,
   title: page.title,
-  icon: page.icon || 'page',
+  icon: page.icon || 'document',
 })))
 const navigation = computed(() => buildShellMenu(visiblePages.value))
 const menuItems = computed(() => shellNavigationItems(navigation.value))
@@ -302,7 +305,7 @@ watch(() => settings.autoHideHeader, () => {
         :show-logo="settings.showLogo"
         :unique-opened="settings.uniqueOpened"
         navigation-label="工作台导航"
-        :icon-for="iconFor"
+        :icon-for="iconFallback"
         @select="selectPage"
         @contextmenu="openMenuContext"
       >
@@ -327,7 +330,7 @@ watch(() => settings.autoHideHeader, () => {
         :unique-opened="settings.uniqueOpened"
         navigation-label="工作台导航"
         menu-roots-label="一级菜单"
-        :icon-for="iconFor"
+        :icon-for="iconFallback"
         @select="selectPage"
         @expand="expandColumns"
         @contextmenu="openMenuContext"
@@ -344,7 +347,7 @@ watch(() => settings.autoHideHeader, () => {
         :show-logo="settings.showLogo"
         :unique-opened="settings.uniqueOpened"
         navigation-label="工作台导航"
-        :icon-for="iconFor"
+        :icon-for="iconFallback"
         @select="selectPage"
         @contextmenu="openMenuContext"
       >
@@ -403,7 +406,7 @@ watch(() => settings.autoHideHeader, () => {
           :pinned-key="home?.path"
           :active-key="route.path"
           :show-icons="settings.showTagsIcon"
-          :icon-for="iconFor"
+          :icon-for="iconFallback"
           :labels="tagsLabels"
           @close="closeTab"
           @action="handleTabAction"

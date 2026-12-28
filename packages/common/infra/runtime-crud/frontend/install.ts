@@ -1,18 +1,8 @@
-import type { App } from 'vue'
-import Avue from '@smallwei/avue'
-import { createAvueHttpClient } from './avue-http.ts'
-import Sortable from 'sortablejs'
-import '@smallwei/avue/dist/index.css'
-
 /**
- * 字典仍走宿主传输层；Axios 只提供 Avue 所需的调用形状，不建立第二套会话。
- *
- * 传输实现从容器取（`./transport.ts` → `EDEN_CLIENT`），不 import
- * `@zjarlin/http` 的 `./client` 模块门面：两个宿主各自绑一份客户端，Avue 的 adapter 跟着
- * 当前容器走，不会互相覆盖。
+ * Runtime CRUD 的安装钩子：列表区、表单与元数据编辑器都已是
+ * `@zjarlin/ui-overlay` 的无头组件，不再注册 Avue，也不再注入字典用的 axios 适配器。
+ * 没有全局注册要做，宿主调用它仍是空操作（保留导出，避免调用方一起改）。
  */
-export function installRuntimeCrud(app: App): void {
-  const client = createAvueHttpClient()
-  Object.assign(window, { Sortable })
-  app.use(Avue, { axios: client })
+export function installRuntimeCrud(): void {
+  // 无头组件随 `@zjarlin/ui-overlay` 自己的皮肤插件装配。
 }

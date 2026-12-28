@@ -13,8 +13,8 @@
     "jsx": "preserve",
     "jsxImportSource": "vue",
     "paths": {
-      "@deepseek-ai/cordis/lib/types/context": ["../../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"],
-      "@deepseek-ai/cordis": ["../../../../node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"]
+      "@deepseek-ai/cordis/lib/types/context": ["../../../../../node_modules/@deepseek-ai/cordis/lib/types/context.d.ts"],
+      "@deepseek-ai/cordis": ["../../../../../node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"]
     },
     "types": ["vite/client"]
   },

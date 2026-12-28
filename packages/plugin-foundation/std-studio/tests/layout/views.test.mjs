@@ -4,16 +4,16 @@ import {
 } from '../../frontend/plugins/views/model.ts'
 
 const entries = [
-  { id: 'scada', title: '画面工作台', icon: 'ep:monitor', menu: { order: 1 }, mount() {} },
-  { id: 'lc_system_role', title: '角色管理', icon: 'ep:user', menu: { parentName: ['系统管理', '组织与权限'], order: 21, permission: 'system:role:read' }, mount() {} },
-  { id: 'lc_dict', title: '字典管理', icon: 'ep:collection', menu: { parentName: ['系统管理'], order: 30 }, mount() {} },
+  { id: 'scada', title: '画面工作台', icon: 'monitor', menu: { order: 1 }, mount() {} },
+  { id: 'lc_system_role', title: '角色管理', icon: 'user', menu: { parentName: ['系统管理', '组织与权限'], order: 21, permission: 'system:role:read' }, mount() {} },
+  { id: 'lc_dict', title: '字典管理', icon: 'collection', menu: { parentName: ['系统管理'], order: 30 }, mount() {} },
 ]
 
 test('视图覆盖修改名称、图标、排序、导航栏显示与权限标识', () => {
   const next = applyViewOverrides(entries, {
-    lc_system_role: { viewId: 'lc_system_role', name: '角色', icon: 'ep:avatar', sort: 2, hidden: true, permission: 'role:manage' },
+    lc_system_role: { viewId: 'lc_system_role', name: '角色', icon: 'avatar', sort: 2, hidden: true, permission: 'role:manage' },
   })
-  expect(next[1]).toMatchObject({ title: '角色', icon: 'ep:avatar', menu: { order: 2, hidden: true, permission: 'role:manage' } })
+  expect(next[1]).toMatchObject({ title: '角色', icon: 'avatar', menu: { order: 2, hidden: true, permission: 'role:manage' } })
   expect(next[0]).toEqual(entries[0])
 })
 

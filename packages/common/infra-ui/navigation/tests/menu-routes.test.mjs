@@ -229,7 +229,7 @@ test('运行期注册的组件页同样按 component 挂载（页面助手不来
 
 test('ApplicationHome 被识别成首页；其余路由不投票', () => {
   const menus = [
-    { id: 1, type: 2, path: '/home', name: '首页', icon: 'ep:home-filled', component: 'demo/home' },
+    { id: 1, type: 2, path: '/home', name: '首页', icon: 'home-filled', component: 'demo/home' },
     { id: 2, type: 2, path: '/other', name: '其它', component: 'demo/other' }
   ]
   const result = planMenuRoutes(menus, {
@@ -245,7 +245,7 @@ test('ApplicationHome 被识别成首页；其余路由不投票', () => {
     describePage: describe({ 'demo/home': { kind: 'component' }, 'demo/other': { kind: 'component' } })
   })
 
-  assert.deepEqual(result.home, { path: '/home', title: '首页', icon: 'ep:home-filled' })
+  assert.deepEqual(result.home, { path: '/home', title: '首页', icon: 'home-filled' })
 })
 
 test('路由名是代码锚点：数据行路径变了（管理员改目录 URL）也不退化成 menu:<id>', () => {

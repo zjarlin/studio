@@ -90,7 +90,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', listenShortcut))
     @click="openSearch"
   >
     <UiIcon>
-      <Icon name="ep:search" />
+      <Icon name="search" />
     </UiIcon>
   </button>
   <UiDialog

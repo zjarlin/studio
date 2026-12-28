@@ -209,7 +209,7 @@ export function planMenuRoutes(menus, options) {
       ? {
           path: home.path,
           title: String(home.meta?.titleKey ?? ''),
-          icon: String(home.meta?.icon ?? 'home')
+          icon: String(home.meta?.icon ?? 'home-filled')
         }
       : null,
     warnings,

@@ -128,9 +128,9 @@ const open = ref(false)
 
 **BuiTree / BuiTreeNode / BuiTreeSelect**
 - `BuiTree`：`data`、`nodeKey`（默认 `id`）、`props`（默认 `{label:'label',children:'children'}`）、`defaultExpandAll`、`currentKey`/`currentNodeKey`、`highlightCurrent`、`expandOnClickNode`；emits `node-click`、`current-change`。**无勾选/多选**。
-- `BuiTreeSelect`：`v-model`、`data`、`props`、`disabled`、`filterable`、`checkStrictly`、`defaultExpandAll`、`renderAfterExpand`、`placeholder`、`ariaLabel`；emits `update:modelValue`、`change`。节点字段可由 `props: { value, label, children, disabled }` 重映射。
+- `BuiTreeSelect`：`v-model`、`data`、`props`、`disabled`、`filterable`、`checkStrictly`、`clearable`、`defaultExpandAll`、`renderAfterExpand`、`placeholder`、`ariaLabel`；emits `update:modelValue`、`change`。节点字段可由 `props: { value, label, children, disabled }` 重映射。弹层 Teleport 到 body、fixed 定位，按触发框定位并夹边；筛选时整棵命中树摊开，支持清空与 Esc/外部点击/滚动收起。
 
-**BuiCascader**：`v-model`、`options`、`props`（`{value,label,children,emitPath}`）、`placeholder`、`disabled`、`clearable`、`filterable`、`separator`、`showAllLevels`、`ariaLabel`；值为路径数组（默认 `emitPath !== false`）。
+**BuiCascader**：`v-model`、`options`、`props`（`{value,label,children,disabled,leaf,emitPath,checkStrictly,expandTrigger}`）、`placeholder`、`disabled`、`clearable`、`filterable`、`separator`、`showAllLevels`、`ariaLabel`、`popperClass`；值为路径数组（默认 `emitPath !== false`，为 false 时只回传末级值）；默认插槽 `{ data }` 供调用方自定义选项内容。弹层 Teleport 到 body、fixed 定位，按层级逐列展开，`checkStrictly` 允许选中任意层级，`expandTrigger` 支持 `click`/`hover`，支持 Esc 关闭与外部点击收起。
 **BuiDatePicker**：`v-model`、`type`（`date|datetime|daterange|datetimerange`）、`valueFormat`、`placeholder`、`start/endPlaceholder`、`rangeSeparator`、`disabled`、`clearable`、`size`、`ariaLabel`；通过原生 `input[type=date|datetime-local]` 实现，输出字符串（range 为 `[start,end]` 或 null）。
 **BuiSteps / BuiStep**：仅视觉展示；`active`、`finishStatus`、`processStatus`、`direction`；`BuiStep` `title`、`description`、`status`、`icon`。
 **BuiRow / BuiCol**：`BuiRow` `gutter`（px gap）、`justify`、`align`；`BuiCol` `span`（1-24，默认 24）、`offset`。

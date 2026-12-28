@@ -113,7 +113,7 @@ export default {
       onCleanup(registry.register('page', {
         id: 'market',
         title: '插件市场',
-        icon: 'market',
+        icon: 'grid',
         menu: { path: '/market', hidden: true },
         component: Market,
       }))
@@ -121,7 +121,7 @@ export default {
         slot: 'header',
         id: 'marketplace',
         title: '插件市场',
-        icon: 'market',
+        icon: 'grid',
         component: MarketLauncher,
       }))
     }, { immediate: true }))

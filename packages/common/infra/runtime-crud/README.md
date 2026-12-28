@@ -1,6 +1,6 @@
 # @zjarlin/runtime-crud
 
-把后端 `runtime_resource(code, definition)` 的 **Avue option 元数据**解释执行成 CRUD 页面：
+把后端 `runtime_resource(code, definition)` 的 **option 元数据**解释执行成 CRUD 页面：
 列、表单字段、字典、校验、行内编辑、子表、分页、排序、搜索全部由后端定义驱动，业务页面零代码。
 后端加一条资源 → 前端选到就能增删改查，权限位由后端 `permissions` 下发。
 
@@ -8,10 +8,10 @@
 
 | 入口 | 内容 |
 | --- | --- |
-| `@zjarlin/runtime-crud` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；内部接 `avue-crud` 与 controller。 |
+| `@zjarlin/runtime-crud` | `frontend/RuntimeCrud.vue` 单资源 CRUD：props `resource`（即 `code`）；列表区 `frontend/CrudPanel.vue` 用 `@zjarlin/ui-overlay` 无头组件（`UiTable` / `UiPagination` / `UiForm` …）渲染，元数据翻译在 `frontend/crud-option.ts`，不再经过 `avue-crud`。 |
 | `./pages` | `pages.ts`：`import.meta.glob('./frontend/views/**/*.vue')`，交给宿主的 page-catalog 插件生成路由。只有 `frontend/views/resource/index.vue`（运行期资源渲染页，`/infra/resource`，组件名 `RuntimeResourcePage`；`hidden` 不进侧栏，也不提供资源选择器 —— 资源编码只来自菜单行的 `runtimeResource`，设备运维 / 数据资产等资源各自从自己的菜单进入）。 |
-| `./install` | `install.ts`：`installRuntimeCrud(app)`，注册 Avue 并注入字典用的 axios 适配器。 |
-| `./MetadataForm.vue` | 契约元数据驱动的**独立表单**：props `option` / `modelValue` / `mode`，以及三个逃生口 —— `columnPatch`（按列 `prop` 注入 `dicData` / `multiple` / `disabled` 等）、`hiddenColumns`（整列摘掉，不参与校验）、`#<prop>` 插槽（整列替换成树 / 富文本 / 图标选择器）。暴露 `validate()` / `clearValidate()`；内部用 `form-option.mjs` 把后端投影的 option 收成 Avue `tableOption`（关掉内置按钮，按创建/编辑态启用 `addDisabled` / `editDisabled`），不渲染表格、不碰数据提交。 |
+| `./install` | `install.ts`：`installRuntimeCrud()` 保留为空操作（无头组件随 `@zjarlin/ui-overlay` 皮肤插件装配，不再注册 Avue）。 |
+| `./MetadataForm.vue` | 契约元数据驱动的**独立表单**：props `option` / `modelValue` / `mode`，以及三个逃生口 —— `columnPatch`（按列 `prop` 注入 `dicData` / `multiple` / `disabled` 等）、`hiddenColumns`（整列摘掉，不参与校验）、`#<prop>` 插槽（整列替换成树 / 富文本 / 图标选择器）。暴露 `validate()` / `clearValidate()`；内部用 `form-option.mjs` 把后端投影的 option 收成列数组，控件走 `@zjarlin/ui-overlay` 无头组件（`UiForm` / `UiSelect` / `UiDatePicker` …），不渲染表格、不碰数据提交。 |
 | `./MetaTable.vue` | 标准 CRUD 页的**二次封装**：props `code`（`runtime_resource.code`）/ `selection` / `tree` / `treeParentKey` / `pageSize` / `columnPatch` / `hiddenColumns` / `filter` / `actions`；内部复用 `RuntimeCrud`，补上标准页展示口径（隐藏主键/更新时间、状态标签、创建时间只进表格），并通过 `#toolbar`（搜索条件 / 原文搜索 / 勾选行 / reload；渲染在表格工具条里，与内置「新增」同一排）、`#menu-before`（行内动作）与 `#<prop>`（整格替换）留出页面扩展点。 |
 | `frontend/controller.mjs` | 纯逻辑：`initialState`、`cleanRow`、`treeRowsOf`（扁平行 → 树）、`writeValuesOf`（提交前清空主键/审计/引用空值）、`createController(request, state, messages, { pageSize })`；`.mjs` + `controller.d.mts` 供 TS 使用。 |
 | `frontend/write-path.mjs` | 纯逻辑：登记 `option.writePath` 的归一化与 `{id}` 替换。控制器在声明了写路径时改走业务端点，未声明才回落 `runtime-crud` 通用写入。 |
@@ -20,21 +20,9 @@
 
 ## 安装
 
-Studio 宿主通过 `./cordis-plugin` 自动注册异步 CRUD 组件，第一次打开有读取权限的数据页时，
-才加载 Avue 和样式。没有 Cordis 插件发现的宿主可手动安装：
-
-```ts
-// ui/src/main.ts —— createApp 之后、mount 之前
-import { installRuntimeCrud } from '@zjarlin/runtime-crud/install'
-installRuntimeCrud(app)
-```
-
-`install.ts` 用 `axios.create({ adapter })` 只提供 Avue 需要的调用形状，adapter 把字典请求转给
-`HOST_REQUEST_CLIENT`（`@zjarlin/http/contract` 的端口；水处理是 fetch，其它宿主可以是 axios）。注释明确：
-**「字典仍走宿主传输层；Axios 只提供 Avue 所需的调用形状，不建立第二套会话」**——不另建 token、
-不另建 baseURL、不产生第二个拦截器链。adapter 只允许 `get/post/put/delete`，其它方法直接抛错；
-字符串 `data` 会先 `JSON.parse` 再交给 `request`。同时 `Object.assign(window, { Sortable })` 并
-`app.use(Avue, { axios: client })`，样式来自 `@smallwei/avue/dist/index.css`。
+Studio 宿主通过 `./cordis-plugin` 自动注册懒加载的 `RuntimeCrud` 组件（`defineAsyncComponent`），
+列表区、表单与元数据编辑器都是 `@zjarlin/ui-overlay` 的无头组件，不需要再安装 Avue。
+`installRuntimeCrud()` 保留为空操作导出，旧宿主调用它不会报错。
 
 依赖包的 `pages.ts` 由 page-catalog 插件收集成路由。
 组态侧另有 `studio/packages/biz/scada-runtime/frontend/project-assets/ResourceBindingEditor.vue` 复用同一批
@@ -69,7 +57,7 @@ installRuntimeCrud(app)
 - `cleanRow` 递归剥掉 Avue 注入的 `$` 开头字段（`$index`、`$cellEdit`、`$id` …）与
   `__proto__`/`constructor`/`prototype`，不修改原表单引用——写接口不会收到内部字段。
 - 权限映射（`RuntimeCrud.vue` 的 `option` computed）：`permissions.create → addBtn`、
-  `update → editBtn`、`delete → delBtn`、`read → viewBtn`；`read` 为假时连 `avue-crud` 都不渲染（显示 `denied` 空态）。
+  `update → editBtn`、`delete → delBtn`、`read → viewBtn`；`read` 为假时列表区不渲染（显示 `denied` 空态）。
 - 写操作前再判一次 `permissions[action]`，无权限直接报 `denied` 且**不发请求**。
 - 并发安全：`resourceRevision` + `queryRevision` 双代数，旧资源/旧查询的响应一律丢弃（不做乐观覆盖）；
   删除当前页最后一条且 `currentPage > 1` 时自动回退一页；组件 `onBeforeUnmount` 调 `dispose()`。
@@ -287,7 +275,7 @@ export default createRuntimeCrudSourceRequest((code, variables) => scada.invokeA
 ```
 
 宿主必须导入五个 API 声明，并以 `config.componentProps.resource` 为图元提供必填资源。
-bootstrap 使用真实 `installRuntimeCrud`，保留 Avue、axios adapter、Sortable 和完整样式；依赖精确版本来自
+bootstrap 使用真实 `installRuntimeCrud`；依赖精确版本来自
 宿主已有声明，通过生产 npm resolver 的 `deps` 规则统一进入传递图，不能用只对测试生效的解析器覆盖。
 
 当前 `dicData` 原样保留；存在非空 `dicUrl` 的元数据明确报“动态字典尚未登记API映射”，不得静默清空、

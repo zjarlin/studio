@@ -1,13 +1,14 @@
 # Icon
 
-统一的图标渲染点，支持两种来源：
+统一的图标渲染点，支持三种来源：
 
-- `ep:plus` / `radix-icons:enter-full-screen` —— 任意 iconify 集合名；
+- `plus` / `arrow-down` / `office-building` —— 无头图标短名（不依赖任何视觉库前缀）；
+- `ep:plus` / `radix-icons:enter-full-screen` —— iconify 集合名（兼容入口，原样交给宿主渲染端口）；
 - `svg-icon:xxx` —— 本地 SVG 雪碧图里的 `#icon-xxx`。
 
 ```vue
+<Icon icon="search" :size="18" />
 <Icon icon="ep:search" :size="18" />
-<Icon icon="ep:warning" color="var(--el-color-warning)" />
 ```
 
 包内**不**直接 `import '@purge-icons/generated'`：那是某个宿主的构建产物，没装
@@ -23,8 +24,9 @@
 | `size`     | `number` | `16`   | 字号（px），图标为 `1em` |
 | `svgClass` | `string` | `''`   | 追加到容器上的类名       |
 
-`iconOptions` / `resolveIcon` 从 `./icons` 导出：前者是 Element Plus 图标名清单（供
-`IconSelect` 用），后者把 `ep:xxx` 解析成本地组件，解析不到时回落到 `Document` 图标。
+`iconOptions` / `resolveIcon` / `toIconKey` 从 `./icons` 导出：`iconOptions` 是无头短名清单（供
+`IconSelect` 用），`toIconKey` 把 `ep:xxx` 规整成短名（`svg-icon:*` 与未知集合原样保留），
+`resolveIcon` 解析成本地图标组件，找不到返回 `undefined`（不再静默回落到 `Document`）。
 
 ## 形态
 

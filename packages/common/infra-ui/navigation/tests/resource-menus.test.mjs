@@ -22,8 +22,8 @@ import {
 
 /** 一份真实形状的菜单树：首页 + 系统管理 + 基础设施（`/infra`）。 */
 const baseMenus = () => [
-  { id: 1, parentId: 0, type: 1, path: '/system', name: '系统管理', icon: 'ep:tools' },
-  { id: 2, parentId: 0, type: 1, path: '/infra', name: '基础设施', icon: 'ep:monitor' },
+  { id: 1, parentId: 0, type: 1, path: '/system', name: '系统管理', icon: 'tools' },
+  { id: 2, parentId: 0, type: 1, path: '/infra', name: '基础设施', icon: 'monitor' },
   {
     id: 3,
     parentId: 2,

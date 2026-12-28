@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Avue 原生元数据运行时数据页",
+  "description": "元数据驱动的运行时 CRUD 页面（无头组件渲染）",
   "exports": {
     ".": "./frontend/RuntimeCrud.vue",
     "./cordis-plugin": "./frontend/cordis-plugin.ts",
@@ -11,6 +11,7 @@
     "./install": "./frontend/install.ts",
     "./MetadataForm.vue": "./frontend/MetadataForm.vue",
     "./form-option.mjs": "./frontend/form-option.mjs",
+    "./crud-option": "./frontend/crud-option.ts",
     "./shared": "./shared/index.ts",
     "./di": "./shared/api.ts",
     "./MetaTable.vue": "./frontend/MetaTable.vue"
@@ -25,7 +26,6 @@
     "!**/tsconfig.json"
   ],
   "peerDependencies": {
-    "@smallwei/avue": "catalog:peer",
     "@zjarlin/cordis-ext": "workspace:*",
     "@zjarlin/http": "workspace:*",
     "@zjarlin/navigation": "workspace:*",
@@ -36,7 +36,6 @@
     "@zjarlin/ui-icon": "workspace:*",
     "@zjarlin/ui-ports": "workspace:*",
     "element-plus": "catalog:peer",
-    "sortablejs": "catalog:peer",
     "vue": "catalog:peer",
     "vue-i18n": "catalog:peer",
     "vue-router": "catalog:peer",
