@@ -231,15 +231,17 @@ const sessionPayload = async (principal: Login['principal'], homeTenant = princi
 })
 const require = createRequire(import.meta.url)
 const vueRoot = path.dirname(require.resolve('vue/package.json'))
+// 构建产物固定在包目录 dist/ 下；按模块位置解析，不依赖启动时的工作目录（容器里 cwd 是仓库根）。
+const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
 // 已构建的生产运行期带 __VUE_PROD_DEVTOOLS__ 探针；未构建的开发环境回落到官方包。
-const builtVue = path.resolve('dist/vue.js')
+const builtVue = path.join(distDir, 'vue.js')
 const vueRuntime = existsSync(builtVue) ? builtVue : path.join(vueRoot, 'dist/vue.runtime.esm-browser.prod.js')
 // 包管理器可能把依赖放在隔离目录；浏览器模块必须按实际解析结果定位，不能硬编码顶层 node_modules。
 const files = new Map([
   ['/cordis.js', fileURLToPath(import.meta.resolve('@deepseek-ai/cordis'))],
   ['/cosmokit.js', fileURLToPath(import.meta.resolve('@deepseek-ai/cosmokit'))],
   ['/vue.js', vueRuntime],
-  ['/cordis-ext-resolver.js', path.resolve('dist/cordis-ext-resolver.js')],
+  ['/cordis-ext-resolver.js', path.join(distDir, 'cordis-ext-resolver.js')],
 ])
 
 import { archiveLimit } from './model/artifact.ts'
@@ -253,12 +255,12 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     if (status) return json(status===405?'方法不支持':'来源错误',status)
     if (path === '/health') return json({ok:true})
     if (path === '/api/about') return json(baseAbout)
-    if (path === '/') return new Response(Bun.file('dist/index.html'), {headers:{'X-Frame-Options':'DENY','Cache-Control':'no-cache'}})
+    if (path === '/') return new Response(Bun.file(`${distDir}/index.html`), {headers:{'X-Frame-Options':'DENY','Cache-Control':'no-cache'}})
     if (runtimeMode && path.startsWith('/api/market') && req.method !== 'GET') {
       return json('运行包不提供插件市场管理接口', 403)
     }
     if (/^\/assets\/[\w.-]+\.(js|css|woff2|svg)$/.test(path)) {
-      const asset = Bun.file('dist'+path)
+      const asset = Bun.file(`${distDir}${path}`)
       if (!await asset.exists()) { return json('资源不存在',404) }
       const bytes = new Uint8Array(await asset.arrayBuffer())
       const encoded = await encodeImmutable(bytes, req.headers.get('accept-encoding'), path)
@@ -269,12 +271,12 @@ const server = Bun.serve({ port: Number(process.env.STD_HTTP_PORT ?? 3000), maxR
     // 页面助手 3DGS：深度模型与 ONNX Runtime wasm 由前端 public 目录静态提供，
     // 只放行这两个目录，不能把 /assets 之外的任意文件暴露出去。
     if (/^\/(?:models|ort)\/[\w.-]+$/.test(path)) {
-      const asset = Bun.file('dist'+path)
+      const asset = Bun.file(`${distDir}${path}`)
       if (!await asset.exists()) { return json('资源不存在',404) }
       return new Response(asset,{headers:{'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}})
     }
     if (/^\/devtools\/(?:[\w.-]+\/)*[\w.-]+$/.test(path)) {
-      const asset = Bun.file('dist'+path)
+      const asset = Bun.file(`${distDir}${path}`)
       if (!await asset.exists()) { return json('资源不存在',404) }
       // 这里不能加 X-Frame-Options：DevTools 面板是宿主页内的同源 iframe。
       return new Response(asset,{headers:{'Cache-Control':'private, no-cache'}})
