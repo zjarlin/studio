@@ -10,7 +10,6 @@ ENV STD_BUILD_COMMIT=$STD_BUILD_COMMIT \
 WORKDIR /src/app
 COPY package.json bun.lock bunfig.toml ./
 COPY studio/package.json studio/package.json
-COPY studio/patches studio/patches
 COPY studio/packages studio/packages
 COPY plugins plugins
 RUN bun install --frozen-lockfile --ignore-scripts
@@ -24,7 +23,6 @@ ENV STD_BUILD_COMMIT=$STD_BUILD_COMMIT \
 WORKDIR /src/app
 COPY package.json bun.lock bunfig.toml ./
 COPY studio/package.json studio/package.json
-COPY studio/patches studio/patches
 COPY studio/packages studio/packages
 ENV HOME=/home/std-studio
 RUN bun install --production --filter std-studio --frozen-lockfile --ignore-scripts \
