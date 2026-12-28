@@ -94,6 +94,17 @@ export function selectAt(items, path, depth, id) {
   return resolvePath(items, [...ancestors, id])
 }
 
+/**
+ * 「向上」：回到上一级目录 —— 截掉路径末段。
+ *
+ * 分栏横向铺开，钻到深层后左侧父栏滚出屏幕；没有这个入口就回不去（Win 资源管理器的「向上」语义）。
+ * 已在根栏（空路径或只有根）时返回空路径。
+ */
+export function upPath(items, path) {
+  const resolved = resolvePath(items, path)
+  return resolved.length > 1 ? resolved.slice(0, -1) : []
+}
+
 /** 上下键：跳过 disabled，到头停在原处；原选中项已经不在列表里时返回 null。 */
 export function moveSelection(items, currentId, delta) {
   const list = normalizeItems(items)
