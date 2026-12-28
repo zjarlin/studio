@@ -16,7 +16,7 @@ import { computed, reactive, ref, useSlots, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getDictOptions } from '@zjarlin/ui-ports/host/dict'
 import type { MetadataField } from '../shared/index.ts'
-import type { Row, State, Controller, Metadata } from './types.ts'
+import type { Row, State, Controller, Metadata as CrudMetadata } from './types.ts'
 import {
     actionEnabledOf, cellLabelOf, columnAttrsOf, emptyFormRow, fieldControlOf, fieldValueOf,
     formColumnsOf, formSubmitRow, requiredMessageOf, requiredOf, searchFieldsOf, tableColumnsOf,
@@ -29,7 +29,7 @@ const props = defineProps<{
     resource: string
     state: State
     controller: Controller
-    metadata: Metadata
+    metadata: CrudMetadata
     split?: { filterProp: string } | null
     selection?: boolean
     tree?: boolean
@@ -53,7 +53,7 @@ const { t } = useI18n({ useScope: 'local', messages })
 /** 元数据 option 与页面 props 合成：隐藏列、列级 patch、defaultSort 翻译、动作开关。 */
 const option = computed(() => mergedOptionOf(props.metadata, props))
 /** 表格列（`hide: true` 与 `hide` 之外的都渲染；`#<prop>` 插槽整格替换其中一列）。 */
-const columns = computed(() => tableColumnsOf(option.value))
+const columns = computed<MetadataField[]>(() => tableColumnsOf(option.value) as MetadataField[])
 const searchFields = computed(() => searchFieldsOf(option.value))
 
 /** 查询栏草稿：用户输入先落这里，点「查询」才交给控制器。 */
@@ -176,7 +176,7 @@ const dialogMode = ref<DialogMode>('create')
 const dialogRow = reactive<Row>({})
 const dialogIndex = ref(-1)
 const dialogSaving = ref(false)
-const formColumns = computed(() => formColumnsOf(option.value, dialogMode.value))
+const formColumns = computed<MetadataField[]>(() => formColumnsOf(option.value, dialogMode.value) as MetadataField[])
 const dialogTitle = computed(() => dialogMode.value === 'create'
     ? t('add')
     : dialogMode.value === 'update' ? t('edit') : t('view'))
@@ -210,7 +210,7 @@ function resetDefinitionDraft() {
 }
 function normalizeFormRow(option: Record<string, unknown>, row: Row): Row {
     const result: Row = { ...row }
-    for (const column of formColumnsOf(option, 'update')) {
+    for (const column of formColumnsOf(option, 'update') as MetadataField[]) {
         result[column.prop] = fieldValueOf(column, row?.[column.prop])
     }
     return result
