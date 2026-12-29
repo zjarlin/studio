@@ -10,7 +10,8 @@ export {
     pageSlice,
     resolvePath,
     selectAt,
-    selectedNodes
+    selectedNodes,
+    upPath
 } from './columns.mjs'
 export { default as Finder } from './Finder.vue'
 export type { FinderNode, FinderSlice } from './types.ts'

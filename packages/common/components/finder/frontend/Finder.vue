@@ -21,7 +21,8 @@ import {
   pageOf,
   pageSlice,
   resolvePath,
-  selectAt
+  selectAt,
+  upPath
 } from './columns.mjs'
 import type { FinderNode, FinderSlice } from './types'
 import { computed, nextTick, ref, watch } from 'vue'
@@ -50,6 +51,15 @@ const props = withDefaults(
     /** 分页按钮的可访问名称；宿主传入已翻译文案（与 `emptyText` 同一条约定）。 */
     pagerPrevLabel?: string
     pagerNextLabel?: string
+    /**
+     * 「向上」按钮的可访问名称；省略时显示「返回上级」。
+     *
+     * 默认不显示：栏头由宿主渲染（`column-header` 插槽），宿主把「向上」放进自己的栏头
+     * 与「+」同一行；Finder 不再另起一行工具栏。宿主不渲染栏头时才打开 `showUp`。
+     */
+    upLabel?: string
+    /** 是否由 Finder 自己渲染「向上」按钮（放在独立的栏顶工具栏里）。默认关闭。 */
+    showUp?: boolean
     disabled?: boolean
     rowBindings?: (node: FinderNode) => Record<string, unknown>
   }>(),
@@ -62,6 +72,8 @@ const props = withDefaults(
     pageSize: FINDER_PAGE_SIZE,
     pagerPrevLabel: '上一页',
     pagerNextLabel: '下一页',
+    upLabel: '返回上级',
+    showUp: false,
     disabled: false
   }
 )
@@ -162,6 +174,24 @@ function revealLastColumn() {
 /** 翻某一栏的页；越界由 `pageSlice` 收敛，这里只记请求值。 */
 function goToPage(depth: number, page: number) {
   pages.value = { ...pages.value, [depth]: page }
+}
+
+/**
+ * 回到上一级：截掉路径末段，让父栏成为最右可见的一栏。
+ *
+ * 分栏横向铺开，钻到深层后左侧父栏滚出了屏幕；这就是「回不去」的解药 ——
+ * 和 Win 资源管理器的「向上」一个语义：上一级成为当前选中目录（它的子栏回到未选）。
+ */
+function goUp() {
+  if (props.disabled) return
+  const next = upPath(props.items, innerPath.value)
+  if (samePath(next, innerPath.value)) return
+  const depth = Math.max(0, next.length - 1)
+  const node = columns.value[depth]?.items.find((item) => item.id === next[next.length - 1])
+  innerPath.value = next
+  emit('update:path', next)
+  if (node) emit('select', node, depth, next)
+  void focusColumn(depth)
 }
 
 /** 选中一项；返回是否真的改变了选中路径（重复点同一项不发事件）。 */
@@ -269,6 +299,12 @@ async function onKeydown(event: KeyboardEvent, depth: number, node: FinderNode) 
       event.preventDefault()
       await focusColumn(depth - 1)
       return
+    case 'Backspace':
+      // Win 资源管理器习惯：Backspace 回上一级。
+      if (depth === 0) return
+      event.preventDefault()
+      goUp()
+      return
     case 'Enter':
     case ' ':
       event.preventDefault()
@@ -298,7 +334,7 @@ async function focusFirst() {
   await focusColumn(0)
 }
 
-defineExpose({ focusFirst, selectedPath: innerPath })
+defineExpose({ focusFirst, selectedPath: innerPath, goUp })
 </script>
 
 <template>
@@ -307,6 +343,20 @@ defineExpose({ focusFirst, selectedPath: innerPath })
     :class="{ 'is-disabled': disabled }"
     :style="{ '--finder-column-width': `${columnWidth}px` }"
   >
+    <!-- 「向上」占独立一行：不压首行条目，钻到深层时也固定在栏顶。 -->
+    <div v-if="showUp && !$slots['column-header']" class="finder__toolbar">
+      <button
+        type="button"
+        class="finder__up"
+        :disabled="disabled || !innerPath.length"
+        :aria-label="upLabel"
+        :title="upLabel"
+        data-finder-up
+        @click="goUp"
+      >
+        <Icon name="ep:arrow-up" />
+      </button>
+    </div>
     <div ref="scroller" class="finder__scroller">
       <section
         v-for="column in views"
@@ -401,22 +451,60 @@ defineExpose({ focusFirst, selectedPath: innerPath })
 </template>
 
 <style scoped>
+/* 纵向栈：可选工具栏 + 横向分栏滚动区。`finder__columns` 必须保持 row，
+   否则列会被压成一列、横向滚动失效，整个分栏看起来像一坨错乱的竖条。 */
 .finder {
   display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
   height: 100%;
+}
+/* 宿主渲染了栏头（`column-header` 插槽）时不会显示这一行，避免双栏头。 */
+.finder__toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 .finder.is-disabled {
   opacity: 0.6;
 }
 .finder__scroller {
+  position: relative;
   display: flex;
+  flex-direction: row;
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow-x: auto;
   overflow-y: hidden;
+}
+/* 「向上」按钮在 `finder__toolbar` 里固定于栏顶，不随列横向滚动，也不遮挡条目。 */
+.finder__up {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  background: var(--el-bg-color);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.finder__up:hover:not(:disabled) {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+.finder__up:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 /* 栏本身不滚动、由列表滚动：分页条和栏顶标题都在这层里，若整栏滚动，
    窗口一矮（900px 视口下每栏 663px 够用，768px 只剩 531px 就不够了）分页条会被

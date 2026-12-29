@@ -12,6 +12,8 @@ export function selectAt(
   depth: number,
   id: string
 ): string[]
+/** 「向上」：回到上一级目录；已在根栏返回空路径。 */
+export function upPath(items: FinderNode[], path: readonly string[]): string[]
 export function moveSelection(
   items: FinderNode[],
   currentId: string | null,

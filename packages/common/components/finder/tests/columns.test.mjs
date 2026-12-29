@@ -13,7 +13,8 @@ import {
   pageSlice,
   resolvePath,
   selectAt,
-  selectedNodes
+  selectedNodes,
+  upPath
 } from '../frontend/columns.mjs'
 
 const leaf = (id, extra = {}) => ({ id, label: id, ...extra })
@@ -113,6 +114,17 @@ test('selectAt 丢弃更深层的旧选择', () => {
 
 test('selectAt 对不存在的 id 不制造假路径', () => {
   assert.deepEqual(selectAt(tree(), ['api'], 0, 'missing'), [])
+})
+
+test('upPath 回到上一级目录：截掉路径末段，根栏返回空路径', () => {
+  // 深路径：逐级回退，叶子消失、父目录成为选中项。
+  assert.deepEqual(upPath(tree(), ['symbols', 'valve', 'ball']), ['symbols', 'valve'])
+  assert.deepEqual(upPath(tree(), ['symbols', 'valve']), ['symbols'])
+  // 已在根栏（只有根 / 空路径）就停在原地，不再上翻。
+  assert.deepEqual(upPath(tree(), ['symbols']), [])
+  assert.deepEqual(upPath(tree(), []), [])
+  // 脏路径按解析后的前缀回退，不会把解析不出的尾段带回来。
+  assert.deepEqual(upPath(tree(), ['symbols', 'valve', 'missing']), ['symbols'])
 })
 
 test('moveSelection 跳过禁用项并在两端停住', () => {
@@ -224,6 +236,21 @@ test('pageOf 给出条目所在页；不在本栏返回 0', () => {
   assert.equal(pageOf(items, 'missing'), 0)
   assert.equal(pageOf(items, 'n20', 5), 4)
   assert.equal(pageOf([], 'n1'), 0)
+})
+
+test('Finder 提供「向上」按钮与 Backspace 快捷键回到上一级', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../frontend/Finder.vue', import.meta.url), 'utf8')
+  assert.match(source, /data-finder-up/)
+  assert.match(source, /function goUp\(\)/)
+  assert.match(source, /upPath\(props\.items, innerPath\.value\)/)
+  assert.match(source, /case 'Backspace'/)
+  assert.match(source, /upLabel: '返回上级'/)
+  // 「向上」放进宿主栏头时，Finder 不能再自画一行工具栏（避免多出一行、挤乱分栏布局）。
+  assert.match(source, /showUp: false/)
+  assert.match(source, /v-if="showUp && !\$slots\['column-header'\]"/)
+  // 纵向栈（可选工具栏 + 横向分栏滚动区）里，栏容器必须保持 row，否则列被压成一列。
+  assert.match(source, /\.finder__scroller \{[^}]*flex-direction: row;/)
 })
 
 test('删除快捷键区分 macOS 的 Cmd+Delete 与 Windows 的 Delete', () => {
