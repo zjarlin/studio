@@ -1,4 +1,4 @@
-import { defineComponent, h, inject, onBeforeUnmount, onMounted, provide, ref, watch, type Component, type InjectionKey, type PropType, type Ref } from 'vue'
+import { defineComponent, h, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch, type Component, type InjectionKey, type PropType, type Ref } from 'vue'
 
 interface MenuContext {
   active: Ref<string>
@@ -117,7 +117,9 @@ export const BuiSubMenu = defineComponent({
       const next = value === props.index
       if (next === expanded.value) return
       expanded.value = next
-      if (next) place()
+      // 浮层 div 由 v-if 渲染，必须等这一拍 DOM 出来后再量尺寸和定位；
+      // 同步调用时 children 还是空的，浮层会停留在标题旁的静态位置而被别的层遮住。
+      if (next) nextTick(place)
     })
     const toggle = () => {
       if (props.disabled || !menu) return

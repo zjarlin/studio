@@ -19,7 +19,9 @@
     "./mqtt": "./backend/mqtt/index.ts",
     "./mqtt/shared": "./shared/mqtt/index.ts",
     "./iec104": "./backend/iec104/index.ts",
-    "./iec104/shared": "./shared/iec104/index.ts"
+    "./iec104/shared": "./shared/iec104/index.ts",
+    "./gateway": "./backend/gateway/index.ts",
+    "./inbound": "./backend/inbound/index.ts"
   },
   "files": [
     "package.json",
