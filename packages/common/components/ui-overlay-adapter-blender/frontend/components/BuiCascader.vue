@@ -83,12 +83,6 @@ const keyword = ref('')
 const expanded = shallowRef<CascadeNode[]>([])
 const panelStyle = ref<Record<string, string>>({})
 
-/** 事件目标是否落在级联弹层内（面板已 Teleport 到 body，不随组件原位）。 */
-function insidePanel(target: EventTarget | null): boolean {
-  if (!(target instanceof Node) || !panel.value) return false
-  return panel.value.contains(target)
-}
-
 function valueOf(node: CascadeNode): unknown {
   return node[valueKey.value]
 }
@@ -214,6 +208,11 @@ function position() {
   }
 }
 
+/** 鼠标在弹层内按下时不要收起：否则点选项前 pointerdown 先关闭，click 落到已卸载节点上。 */
+function isInside(target: EventTarget | null): boolean {
+  return target instanceof Node && (trigger.value?.contains(target) === true || panel.value?.contains(target) === true)
+}
+
 /**
  * 把每一栏里选中的那一行滚进该栏视野。
  *
@@ -250,7 +249,6 @@ function openPanel() {
       position()
       revealSelected()
     })
-    filterInput.value?.focus()
   })
 }
 
@@ -340,16 +338,12 @@ function clear() {
 }
 
 function onPointer(event: PointerEvent) {
-  if (!open.value) return
-  const target = event.target
-  if (!(target instanceof Node)) return
-  if (trigger.value?.contains(target) || panel.value?.contains(target)) return
+  if (!open.value || isInside(event.target)) return
   closePanel()
 }
 
 function onScroll(event: Event) {
-  if (!open.value) return
-  if (event.target instanceof Node && panel.value?.contains(event.target)) return
+  if (!open.value || isInside(event.target)) return
   closePanel()
 }
 
@@ -410,7 +404,7 @@ onBeforeUnmount(() => {
           <div v-for="row in filteredRows" :key="row.key" class="bui-cascader__option"
             :class="{ 'is-selected': row.selected, 'is-disabled': row.disabled }"
             role="option" :aria-selected="row.selected" @click="pickRow(row)">
-            <span class="bui-cascader__label">{{ row.label }}</span>
+            <span class="bui-cascader__label"><slot :data="row.node">{{ row.label }}</slot></span>
           </div>
           <div v-if="!filteredRows.length" class="bui-cascader__empty">无匹配数据</div>
         </div>

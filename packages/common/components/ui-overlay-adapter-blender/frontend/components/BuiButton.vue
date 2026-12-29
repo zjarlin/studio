@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
   circle?: boolean
   loading?: boolean
   disabled?: boolean
-  icon?: Component
+  icon?: Component | string
   nativeType?: 'button' | 'submit' | 'reset'
 }>(), {
   type: '', size: 'default', text: false, link: false, plain: false, round: false,
@@ -39,6 +39,7 @@ const classes = computed(() => [
 <template>
   <button :type="nativeType" :class="classes" :disabled="disabled || loading" @click="emit('click', $event)">
     <BuiIconBase v-if="loading" name="loading" :size="13" />
+    <BuiIconBase v-else-if="typeof icon === 'string'" :name="icon" class="bui-button__icon" :size="13" />
     <component :is="icon" v-else-if="icon" class="bui-button__icon" :size="13" />
     <slot />
   </button>

@@ -30,12 +30,8 @@ const CORE_WHITELIST = Object.freeze({
     '登录表单：没有契约模型，且有「记住我 / 租户切换 / 验证码」这类会话状态。',
   'studio/packages/biz/login-ui/frontend/mobile/MobileLoginForm.vue':
     '移动端登录：同上，且是单字段 + 大按钮的移动端版式。',
-  'studio/packages/common/infra-ui/ui-data-view/frontend/table/src/TableSelectForm.vue':
-    '表格选择器弹窗内的查询条，不是实体录入表单。',
   'studio/packages/common/components/ui-map-picker/frontend/map/Map.vue':
     '地图组件内部的容器 form，不是录入表单。',
-  'studio/packages/common/infra-ui/http/frontend/AxiosConfigPanel.vue':
-    'HTTP 客户端配置（baseURL / 超时 / 拦截器），不是业务实体。',
   'studio/packages/system/system-agent/frontend/components/ai-agent-chat/ChatSettingsDialog.vue':
     'AI 会话设置：本地偏好（模型 / 温度），不落业务表。',
   'studio/packages/common/infra/runtime-crud/frontend/MetadataEditor.vue':

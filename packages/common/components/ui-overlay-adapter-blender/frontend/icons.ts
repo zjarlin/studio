@@ -5,6 +5,7 @@ const paths: Record<string, string> = {
   delete: 'M3 4h10M6 4V2.8h4V4m-5.5.8.7 9.2h5.6l.7-9.2M6.4 7v5M9.6 7v5',
   refresh: 'M13 5.5A5.5 5.5 0 1 0 13.5 10M13 2v3.5H9.5',
   grid: 'M2.5 2.5h4v4h-4zm7 0h4v4h-4zm-7 7h4v4h-4zm7 0h4v4h-4z',
+  list: 'M3 3.5h10M3 8h10M3 12.5h10',
   download: 'M8 2v8m0 0 3-3m-3 3L5 7M2.5 13.5h11',
   upload: 'M8 13V5m0 0L5 8m3-3 3 3M2.5 2.5h11',
   search: 'M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm3.5-1.5L14 14',
@@ -54,13 +55,40 @@ const aliases: Record<string, string> = {
   QuestionFilled: 'question', InfoFilled: 'info', WarningFilled: 'warning', CircleCheck: 'check', Check: 'check', Close: 'close',
   FullScreen: 'fullscreen', Loading: 'loading', StarFilled: 'star', Aim: 'aim', Cpu: 'cpu', Box: 'box', CopyDocument: 'copy',
   Files: 'files', FolderAdd: 'folder', FolderOpened: 'folderOpen', Folder: 'folder', Lock: 'lock', User: 'user', Picture: 'picture',
-  Link: 'link', Collection: 'files', Flag: 'star', DataLine: 'connection', Lightning: 'lightning', Switch: 'connection', List: 'grid',
+  Link: 'link', Collection: 'files', Flag: 'star', DataLine: 'connection', Lightning: 'lightning', Switch: 'connection', List: 'list',
   DocumentAdd: 'document', Magnet: 'magnet', PriceTag: 'folder', Rank: 'grid', Tickets: 'files', ZoomIn: 'zoomIn', ZoomOut: 'zoomOut',
   TrendCharts: 'connection', Calendar: 'calendar', Key: 'key', Message: 'message', OfficeBuilding: 'monitor', Phone: 'phone',
   Postcard: 'document', Coin: 'coin', Document: 'document', Bell: 'bell', VideoPause: 'pause', VideoPlay: 'play', Grid: 'grid',
   Monitor: 'monitor', Setting: 'setting', Search: 'search', Download: 'download', Upload: 'upload', Plus: 'plus', Refresh: 'refresh',
   Connection: 'connection', Operation: 'setting', MagicStick: 'lightning', Expand: 'fullscreen', Fold: 'fullscreen', SetUp: 'setting',
   Odometer: 'aim', PictureFilled: 'picture', View: 'monitor'
+}
+
+const fallbackIconName = Object.keys(paths)[0] ?? 'plus'
+
+/** 把任意图标名（含 `ep:` 全名与各种写法）解析成 BUI 路径表里的 key。 */
+export function resolveBuiIconPath(name: string): string {
+  return canonicalIconName(name)
+}
+
+/**
+ * 把 `ep:arrow-up` / `arrow-up` / `ArrowUp` / `arrowUp` 规整成本包 keys 的 camelCase；
+ * 认不出来的 iconify 名回落 `fallbackIconName`，至少不会渲染一个空的 `<path>`。
+ */
+function canonicalIconName(raw: string): string {
+  const value = raw.trim()
+  if (!value) return 'grid'
+  const head = value.replace(/^[a-z0-9-]+:/i, '')
+  // kebab-case → camelCase（arrow-up → arrowUp），再对别名表做一次大小写无关匹配。
+  const camel = head.replace(/-([a-z0-9])/gi, (_, ch: string) => ch.toUpperCase())
+  if (paths[camel]) return camel
+  const lowered = camel.toLowerCase()
+  const pathKey = Object.keys(paths).find((key) => key.toLowerCase() === lowered)
+  if (pathKey) return pathKey
+  const alias = Object.keys(aliases).find((key) => key.toLowerCase() === lowered)
+  if (alias) return aliases[alias]
+  if (aliases[camel]) return aliases[camel]
+  return fallbackIconName
 }
 
 export const BuiIconBase = defineComponent({
@@ -72,19 +100,26 @@ export const BuiIconBase = defineComponent({
     strokeWidth: { type: [Number, String], default: 1.35 }
   },
   setup(props) {
-    return () => h('svg', {
-      class: ['bui-icon', `bui-icon--${props.name}`],
-      width: props.size,
-      height: props.size,
-      viewBox: '0 0 16 16',
-      fill: 'none',
-      stroke: props.color,
-      'stroke-width': props.strokeWidth,
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
-      'aria-hidden': 'true',
-      focusable: 'false'
-    }, [h('path', { d: paths[aliases[props.name] ?? props.name] ?? paths[props.name] ?? paths.grid })])
+    const resolved = () => {
+      const name = canonicalIconName(props.name)
+      return aliases[name] ?? name
+    }
+    return () => {
+      const key = resolved()
+      return h('svg', {
+        class: ['bui-icon', `bui-icon--${key}`],
+        width: props.size,
+        height: props.size,
+        viewBox: '0 0 16 16',
+        fill: 'none',
+        stroke: props.color,
+        'stroke-width': props.strokeWidth,
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+        focusable: 'false'
+      }, [h('path', { d: paths[key] })])
+    }
   }
 })
 
@@ -102,6 +137,7 @@ export const Refresh = icon('refresh')
 export const RefreshLeft = icon('refresh')
 export const RefreshRight = icon('refresh')
 export const Grid = icon('grid')
+export const List = icon('list')
 export const Download = icon('download')
 export const Upload = icon('upload')
 export const Search = icon('search')
@@ -145,7 +181,6 @@ export const Flag = icon('star')
 export const DataLine = icon('connection')
 export const Lightning = icon('lightning')
 export const Switch = icon('connection')
-export const List = icon('grid')
 export const DocumentAdd = icon('document')
 export const Magnet = icon('magnet')
 export const PriceTag = icon('folder')

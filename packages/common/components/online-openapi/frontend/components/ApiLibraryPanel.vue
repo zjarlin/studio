@@ -92,6 +92,8 @@ const {
 })
 /** 面板根节点：快捷键要靠它判断自己现在是不是可见页签（见 `shortcutBlocked`）。 */
 const libraryRoot = ref<HTMLElement | null>(null)
+// 宿主左侧「+」下拉的新建接口入口：复用接口库自己的 openCreate（带禁用态与当前目录）。
+defineExpose({ openCreate })
 /* --------------------------- Cmd/Ctrl+O 导入 curl ---------------------------
  * 在线 Postman 的肌肉记忆是「Cmd+O 打开一条请求」，这里落到「粘贴 curl 建接口」：
  * 只有一条输入框、粘完直接进表单填方法/地址/头/体，比先点按钮再找入口少两步。

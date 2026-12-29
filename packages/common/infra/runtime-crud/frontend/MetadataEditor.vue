@@ -574,7 +574,8 @@ defineOptions({ name: 'RuntimeMetadataEditor' })
      */
     isolation: isolate;
 }
-.metadata-editor__tabs :deep(.el-tabs__header) {
+.metadata-editor__tabs :deep(.el-tabs__header),
+.metadata-editor__tabs :deep(.bui-tabs__header) {
     margin-bottom: 12px;
 }
 .metadata-editor__assistant:not(:has(.page-agent-panel)) { display: none; }
@@ -582,7 +583,8 @@ defineOptions({ name: 'RuntimeMetadataEditor' })
 .metadata-editor__actions :deep(.el-button + .el-button) { margin-left: 0; }
 @container (min-width: 768px) {
     .metadata-editor__actions { align-self: flex-end; position: relative; top: 4px; height: 0; margin-bottom: -12px; z-index: 2; }
-    .metadata-editor__actions + .metadata-editor__tabs :deep(.el-tabs__nav-wrap) { padding-right: 310px; }
+    .metadata-editor__actions + .metadata-editor__tabs :deep(.el-tabs__nav-wrap),
+    .metadata-editor__actions + .metadata-editor__tabs :deep(.bui-tabs__header) { padding-right: 310px; }
 }
 .metadata-editor__fields { --el-table-header-bg-color: var(--el-fill-color-light); }
 .metadata-editor__fields :deep(.el-button + .el-button) { margin-left: 6px; }
@@ -622,7 +624,8 @@ defineOptions({ name: 'RuntimeMetadataEditor' })
 .metadata-editor__number {
     width: 100%;
 }
-.metadata-editor__number :deep(.el-input__inner) {
+.metadata-editor__number :deep(.el-input__inner),
+.metadata-editor__number :deep(.bui-input__inner) {
     text-align: left;
 }
 .metadata-editor__row {

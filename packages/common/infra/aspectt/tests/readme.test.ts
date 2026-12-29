@@ -11,11 +11,11 @@ import {
 import { applyAspects, appliedAspectsOf, releaseAspects } from '../backend/index.ts'
 
 /**
- * `README.md` 里的每个例子都在这里真跑一遍。
+ * `SKILL.md` 里的每个例子都在这里真跑一遍。
  *
  * ## 为什么文档要有用例
  *
- * 这份 README 是照着「我以为 API 长这样」写的，第一次跑就抓到三处错：
+ * 这份 SKILL 是照着「我以为 API 长这样」写的，第一次跑就抓到三处错：
  *
  * | 文档里写的 | 实际 |
  * | --- | --- |
@@ -31,7 +31,7 @@ import { applyAspects, appliedAspectsOf, releaseAspects } from '../backend/index
  * （见 `pointcut.test.ts` 的「`(n)` 里的数字就是个数」）。这条用例就是当初的复现。
  */
 
-describe('README：快速开始', () => {
+describe('SKILL：快速开始', () => {
   test('`execution(* **.save*(2))` + 五类通知的最小子集', async () => {
     const trace: string[] = []
     const registry = createAspectRegistry()
@@ -77,7 +77,7 @@ describe('README：快速开始', () => {
   })
 })
 
-describe('README：签名是声明', () => {
+describe('SKILL：签名是声明', () => {
   test('没声明 `parameterCount` 时，带个数的切点**不命中**', async () => {
     const registry = createAspectRegistry()
     registry.register(defineAspect({ id: 'two', pointcut: 'execution(* **.save*(2))', before: () => {} }))
@@ -101,7 +101,7 @@ describe('README：签名是声明', () => {
   })
 })
 
-describe('README：两种织入模式', () => {
+describe('SKILL：两种织入模式', () => {
   test('`mode: \'sync\'` 返回普通值', () => {
     const registry = createAspectRegistry()
     registry.register(defineAspect({ id: 'sync', pointcut: 'execution(* *(..))', before: () => {} }))
@@ -134,7 +134,7 @@ describe('README：两种织入模式', () => {
   })
 })
 
-describe('README：诊断', () => {
+describe('SKILL：诊断', () => {
   test('`explainPointcut` 的形状与「为什么不命中」', () => {
     const member = memberOf({ className: 'Svc', packageName: '@zjarlin/x' } as never, 'save')
     const explanation = explainPointcut(parsePointcut('execution(* @zjarlin/x:Svc.list(..))'), member)
@@ -158,7 +158,7 @@ describe('README：诊断', () => {
   })
 })
 
-describe('README：接到容器', () => {
+describe('SKILL：接到容器', () => {
   test('`applyAspects` 幂等，`releaseAspects` 摘干净', async () => {
     const registry = createAspectRegistry()
     const trace: string[] = []

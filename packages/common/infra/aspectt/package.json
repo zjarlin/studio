@@ -13,8 +13,7 @@
   },
   "files": [
     "package.json",
-    "AGENTS.md",
-    "README.md",
+    "SKILL.md",
     "backend",
     "http",
     "shared",
@@ -22,7 +21,7 @@
     "!**/tsconfig.json"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "node scripts/build.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "bun test tests"
   },

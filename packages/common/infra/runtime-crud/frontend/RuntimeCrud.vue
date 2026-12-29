@@ -3,9 +3,9 @@
         <UiAlert v-if="state.error" :title="state.error" type="error" :closable="false" show-icon>
             <UiButton link @click="controller.select(resource)">{{ t('retry') }}</UiButton>
         </UiAlert>
-        <div v-if="state.metadata?.permissions.read && (state.metadata.option?.title || metadataEditable)" class="flex items-center gap-12px mb-8px [&>.el-button]:[margin-inline-start:auto]">
+        <div v-if="state.metadata?.permissions.read && (state.metadata.option?.title || metadataEditable)" class="flex items-center gap-12px mb-8px">
             <h2 v-if="state.metadata.option?.title" class="m-0 text-lg font-semibold">{{ state.metadata.option.title }}</h2>
-            <UiButton v-if="metadataEditable" :icon="'ep:setting'" :loading="metadataLoading" @click="openMetadataEditor()">
+            <UiButton v-if="metadataEditable" class="ml-auto" :icon="'ep:setting'" :loading="metadataLoading" @click="openMetadataEditor()">
                 {{ t('metadata') }}
             </UiButton>
         </div>

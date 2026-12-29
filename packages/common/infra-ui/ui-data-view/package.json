@@ -3,12 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "通用数据展示控件：表格、分页、描述列表、二维码、图片预览与错误页。",
+  "description": "通用数据展示控件：分页、描述列表、二维码、图片预览与错误页。",
   "exports": {
     "./package.json": "./package.json",
     ".": "./frontend/index.ts",
-    "./table": "./frontend/table/index.ts",
-    "./table/*": "./frontend/table/*",
     "./pagination": "./frontend/pagination/Pagination.vue",
     "./pagination/Pagination.vue": "./frontend/pagination/Pagination.vue",
     "./descriptions": "./frontend/descriptions/index.ts",

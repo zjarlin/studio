@@ -41,7 +41,7 @@ const resetLogo = () => {
       <div class="grid place-items-center w-72px h-72px flex-shrink-0 border-1px border-solid border-[var(--el-border-color-lighter)] rounded-12px bg-[var(--el-fill-color-light)]">
         <AppMark :logo="settings.logo" style="--app-mark-size: 48px" />
       </div>
-      <div class="flex flex-col items-start gap-2px [&_.el-button+.el-button]:ml-0">
+      <div class="flex flex-col items-start gap-2px [&_.bui-button+.bui-button]:ml-0 [&_.el-button+.el-button]:ml-0">
         <input
           ref="fileInput"
           type="file"

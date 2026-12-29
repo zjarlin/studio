@@ -171,13 +171,16 @@ html[data-ui-style='blender'] body {
 /* 多行文本只有外层 wrapper 这一道边框：内层 textarea 若再画边框，就出现两层框。 */
 textarea.bui-input__inner {
   box-sizing: border-box;
-  min-height: 48px;
-  height: 100%;
+  min-height: var(--bui-control-h);
+  /* 有 rows 时用内容高度；wrapper 没有确定高度，百分比高度会退化成 0 再被 min-height 顶回，滚动区比盒子大 */
+  height: auto;
   padding: 4px 6px;
   border: 0;
   background: transparent;
   resize: vertical;
   font: 12px/1.45 var(--bui-font);
+  line-height: 1.45;
+  overflow-y: auto;
 }
 .bui-textarea__wrapper { height: auto; min-height: var(--bui-control-h); align-items: stretch; }
 .bui-number__controls { display: flex; flex-direction: column; border-left: 1px solid var(--bui-border); align-self: stretch; }
@@ -260,9 +263,15 @@ textarea.bui-input__inner {
 .bui-slider input[type=range] { flex: 1; accent-color: var(--bui-accent); }
 .bui-slider__value { min-width: 38px; color: var(--bui-muted); font: 11px/1 ui-monospace, monospace; text-align: right; }
 .bui-form { display: flex; flex-direction: column; gap: 8px; }
-.bui-form-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.bui-form-item__label { color: var(--bui-muted); font-size: 11px; line-height: 1.3; }
-.bui-form-item__content { min-width: 0; }
+/* 每个字段自己撑成一行，字段之间留 12px；内层控件（输入框 / 下拉 / 多行文本）是块级。 */
+.bui-form-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-bottom: 12px; }
+.bui-form-item:last-child { margin-bottom: 0; }
+/* 表单控件（输入框/下拉/多行文本）都是块级 flex，放进行内 span 会塌成行高，标签与控件互相压字。 */
+.bui-form-item__content { display: flex; flex-direction: column; min-width: 0; }
+.bui-form-item__content > :is(.bui-input, .bui-number, .bui-select) { width: 100%; }
+.bui-form-item__label { display: inline-flex; align-items: baseline; gap: 2px; color: var(--bui-muted); font-size: 11px; line-height: 1.3; }
+.bui-form-item__required { color: #ef8b8b; font-style: normal; line-height: 1; }
+.bui-form-item__label-text { display: inline-block; }
 .bui-form-item.is-error .bui-input__wrapper, .bui-form-item.is-error .bui-select__trigger { border-color: var(--bui-danger); }
 .bui-form-item__error { color: #ef8b8b; font-size: 11px; }
 .bui-form.is-inline { flex-direction: row; flex-wrap: wrap; align-items: end; }

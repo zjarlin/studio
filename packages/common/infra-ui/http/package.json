@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "请求层：端口契约（HOST_REQUEST_CLIENT / HOST_NETWORK_FETCH）、fetch/Eden 策略实现（认证/租户/401 刷新），以及可复用的请求配置面板。",
+  "description": "请求层：端口契约（HOST_REQUEST_CLIENT / HOST_NETWORK_FETCH）、fetch/Eden 策略实现（认证/租户/401 刷新）。",
   "exports": {
     ".": "./frontend/index.ts",
     "./contract": "./frontend/contract.ts",
@@ -13,7 +13,6 @@
     "./error-code": "./frontend/axios-client/errorCode.ts",
     "./model": "./frontend/model.mjs",
     "./messages": "./frontend/messages.ts",
-    "./AxiosConfigPanel.vue": "./frontend/AxiosConfigPanel.vue",
     "./frontend/*": "./frontend/*",
     "./package.json": "./package.json",
     "./session-client": "./frontend/session-client.mjs",
@@ -31,11 +30,7 @@
     "@zjarlin/json-kit": "workspace:*",
     "@zjarlin/platform-http-contract": "workspace:*",
     "@zjarlin/platform-logger": "workspace:*",
-    "@zjarlin/ui-overlay": "workspace:*",
-    "@zjarlin/ui-ports": "workspace:*",
-    "element-plus": "catalog:peer",
-    "qs": "^6.13.0",
-    "vue": "catalog:peer"
+    "qs": "^6.13.0"
   },
   "peerDependenciesMeta": {
     "@zjarlin/json-kit": {

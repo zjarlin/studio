@@ -8,8 +8,6 @@ import RuntimeCrudView from '@zjarlin/runtime-crud'
 import { installRuntimeCrud } from '@zjarlin/runtime-crud/install'
 import { RuntimeCrudService, type RuntimeResourceEntry } from '@zjarlin/runtime-crud/shared'
 import { HOST_PAGE_AGENT } from '@zjarlin/ui-ports/shared/page-agent.ts'
-import ElementPlus from 'element-plus'
-import zhCN from 'element-plus/es/locale/lang/zh-cn'
 import { createApp, h } from 'vue'
 import { UiSkinPlugin, currentUiSkinRegistry } from '@zjarlin/ui-overlay/ui-skin'
 import type { Registry } from '../../kernel/registry'
@@ -50,12 +48,18 @@ function pageMenuOf(entry: RuntimeResourceEntry): PageMenu | undefined {
   }
 }
 
+/**
+ * 把运行期 CRUD 视图挂到宿主壳的一个容器里。
+ *
+ * 用 `createApp` 是为了装 resolver 插件（子 app 不继承父 app 的 `app.use`），
+ * 所以皮肤注册表要显式再装一次：装的是当前激活的那一套（`currentUiSkinRegistry()`），
+ * 宿主切到 Blender 后这个新 app 拿到的也是 Blender。
+ */
 function mountRuntimeCrud(code: string, resolver: ServiceResolver) {
   return (target: HTMLElement) => {
     const app = createApp({ render: () => h(RuntimeCrudView, { resource: code }) })
     app.use(createVueDiPlugin(resolver))
     app.use(UiSkinPlugin, { registry: currentUiSkinRegistry() })
-    app.use(ElementPlus, { locale: zhCN })
     installRuntimeCrud()
     app.mount(target)
     return () => {

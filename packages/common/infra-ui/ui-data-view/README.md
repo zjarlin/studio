@@ -4,7 +4,6 @@
 
 ```ts
 import Pagination from '@zjarlin/ui-data-view/pagination'
-import { Table, TableSelectForm } from '@zjarlin/ui-data-view/table'
 import { createImageViewer } from '@zjarlin/ui-data-view/image-viewer'
 ```
 
@@ -17,4 +16,3 @@ import { createImageViewer } from '@zjarlin/ui-data-view/image-viewer'
 - [ImageViewer](./frontend/image-viewer/README.md)
 - [Pagination](./frontend/pagination/README.md)
 - [Qrcode](./frontend/qrcode/README.md)
-- [Table](./frontend/table/README.md)

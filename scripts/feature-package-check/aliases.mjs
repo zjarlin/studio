@@ -39,7 +39,6 @@ export const DEFAULT_ALIASES = [
   ['@zjarlin/ui-uploader/useUpload', 'studio/packages/common/components/ui-uploader/frontend/upload-file/src/useUpload.ts'],
   ['@zjarlin/ui-uploader/cropper', 'studio/packages/common/components/ui-uploader/frontend/cropper/index.ts'],
   ['@zjarlin/ui-uploader/', 'studio/packages/common/components/ui-uploader/frontend/'],
-  ['@zjarlin/ui-data-view/table', 'studio/packages/common/infra-ui/ui-data-view/frontend/table/index.ts'],
   ['@zjarlin/ui-data-view/pagination', 'studio/packages/common/infra-ui/ui-data-view/frontend/pagination/Pagination.vue'],
   ['@zjarlin/ui-data-view/descriptions', 'studio/packages/common/infra-ui/ui-data-view/frontend/descriptions/index.ts'],
   ['@zjarlin/ui-data-view/qrcode', 'studio/packages/common/infra-ui/ui-data-view/frontend/qrcode/Qrcode.vue'],

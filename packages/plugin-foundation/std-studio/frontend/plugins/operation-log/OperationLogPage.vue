@@ -1,6 +1,6 @@
 <template>
   <div class="p-20px bg-[var(--el-bg-color)] rounded-12px">
-    <div class="flex gap-12px items-center flex-wrap mb-12px [&_.el-input]:w-220px">
+    <div class="flex gap-12px items-center flex-wrap mb-12px [&_.bui-input,.el-input]:w-220px">
       <UiInput v-model="filters.username" clearable placeholder="操作账号" @keyup.enter="query" />
       <UiInput v-model="filters.action" clearable placeholder="操作内容" @keyup.enter="query" />
       <UiButton type="primary" :loading="loading" @click="query">查询</UiButton>

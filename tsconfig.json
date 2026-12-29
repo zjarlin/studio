@@ -159,7 +159,6 @@
       "@zjarlin/ui-uploader/cropper": ["./packages/common/components/ui-uploader/frontend/cropper/index.ts"],
       "@zjarlin/ui-uploader/*": ["./packages/common/components/ui-uploader/frontend/*"],
       "@zjarlin/ui-data-view": ["./packages/common/infra-ui/ui-data-view/frontend/index.ts"],
-      "@zjarlin/ui-data-view/table": ["./packages/common/infra-ui/ui-data-view/frontend/table/index.ts"],
       "@zjarlin/ui-data-view/pagination": ["./packages/common/infra-ui/ui-data-view/frontend/pagination/Pagination.vue"],
       "@zjarlin/ui-data-view/descriptions": ["./packages/common/infra-ui/ui-data-view/frontend/descriptions/index.ts"],
       "@zjarlin/ui-data-view/qrcode": ["./packages/common/infra-ui/ui-data-view/frontend/qrcode/Qrcode.vue"],

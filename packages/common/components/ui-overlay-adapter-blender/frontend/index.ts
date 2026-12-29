@@ -41,6 +41,18 @@ function normalizeIconAttrs(attrs: Record<string, unknown>): Record<string, unkn
     ['prefix-icon', 'prefixIcon'],
     ['suffixIcon', 'suffixIcon'],
     ['suffix-icon', 'suffixIcon'],
+    ['clearIcon', 'clearIcon'],
+    ['clear-icon', 'clearIcon'],
+    ['iconLeft', 'iconLeft'],
+    ['icon-left', 'iconLeft'],
+    ['iconRight', 'iconRight'],
+    ['icon-right', 'iconRight'],
+    ['loadingIcon', 'loadingIcon'],
+    ['loading-icon', 'loadingIcon'],
+    ['activeIcon', 'activeIcon'],
+    ['active-icon', 'activeIcon'],
+    ['inactiveIcon', 'inactiveIcon'],
+    ['inactive-icon', 'inactiveIcon'],
   ] as const) {
     if (typeof normalized[source] === 'string') {
       normalized[target] = iconComponent(normalized[source])

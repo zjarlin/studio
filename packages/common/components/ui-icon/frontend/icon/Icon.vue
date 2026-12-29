@@ -10,6 +10,8 @@ import { resolveIcon, toIconKey } from './icons'
 // `vite-plugin-purge-icons` 生成，没装该插件的宿主连类型都解析不到（本应用
 // 前端构建 #57 的 TS2307 即由此而来）。渲染实现由宿主绑定到 `HOST_ICON_RENDERER`,
 // 组件从唯一的 Inversify 容器取 —— 与字典、鉴权、验证码、视口同一套端口约定。
+// 根节点继承 attrs：class / title / aria-* 才能落到 `.ui-icon` 上。之前只把 `$attrs.class`
+// 转发到内层 `<span>`，`title`（上移/下移）与 `aria-label` 全丢，图标按钮成了无提示的空位。
 defineOptions({ name: 'Icon' })
 
 const props = withDefaults(
@@ -96,12 +98,12 @@ watch(
 </script>
 
 <template>
-  <span class="ui-icon" :style="{ color, fontSize: `${size}px`, height: '1em' }">
+  <span class="ui-icon" :style="{ color, fontSize: `${size}px`, height: '1em' }" v-bind="$attrs">
     <svg v-if="isLocal" :class="getSvgClass">
       <use :xlink:href="symbolId" />
     </svg>
 
-    <span v-else ref="elRef" :class="$attrs.class" :style="getIconifyStyle">
+    <span v-else ref="elRef" style="display: inline-flex; align-items: center; justify-content: center" :style="getIconifyStyle">
       <component :is="localIcon" v-if="localIcon" :class="getSvgClass" />
       <span v-else :class="getSvgClass" :data-icon="symbolId"></span>
     </span>

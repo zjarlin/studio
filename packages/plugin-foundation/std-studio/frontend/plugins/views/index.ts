@@ -2,7 +2,6 @@ import { ref, watch, type Ref } from 'vue'
 import { UiSkinPlugin, currentUiSkinRegistry } from '@zjarlin/ui-overlay/ui-skin'
 import { createApp } from 'vue'
 import type { Context } from '@deepseek-ai/cordis'
-import ElementPlus from 'element-plus'
 import type { Registry } from '../../kernel/registry'
 import type { Session } from '../auth'
 import ViewManagement from './ViewManagement.vue'
@@ -100,7 +99,6 @@ export function openRoleViewsDialog(views: ViewsService, registry: Registry, rol
     },
   })
   app.use(UiSkinPlugin, { registry: currentUiSkinRegistry() })
-  app.use(ElementPlus)
   app.mount(mount)
 }
 
@@ -115,7 +113,6 @@ export function openRolePermissionsDialog(role: RoleRef, onSaved?: () => void) {
     },
   })
   app.use(UiSkinPlugin, { registry: currentUiSkinRegistry() })
-  app.use(ElementPlus)
   app.mount(mount)
 }
 

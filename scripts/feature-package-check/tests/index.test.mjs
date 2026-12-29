@@ -137,14 +137,14 @@ test('依赖声明：用了 UI 功能包却没写进 package.json', () => {
   goodPackage(root, 'iot/iot-alert', '@zjarlin/iot-alert')
   write(root, 'studio/packages/common/infra-ui/ui-data-view/package.json', JSON.stringify({
     name: '@zjarlin/ui-data-view',
-    exports: { './table': './frontend/table/index.ts' },
+    exports: { './qrcode': './frontend/qrcode/Qrcode.vue' },
     files: ['package.json', 'frontend']
   }))
-  write(root, 'studio/packages/common/infra-ui/ui-data-view/frontend/table/index.ts', 'export const Table = String\n')
+  write(root, 'studio/packages/common/infra-ui/ui-data-view/frontend/qrcode/Qrcode.vue', '<template><div /></template>\n')
   write(
     root,
     'studio/packages/biz/iot/iot-alert/frontend/views/iot/alert/form.vue',
-    "import { Table } from '@zjarlin/ui-data-view/table'\n<template><div /></template>"
+    "import Qrcode from '@zjarlin/ui-data-view/qrcode'\n<template><Qrcode /></template>"
   )
   const { problems } = checkFeaturePackages(root)
   assert.ok(problems.some((p) => /使用了 @zjarlin\/ui-data-view/.test(p)), problems.join('\n'))

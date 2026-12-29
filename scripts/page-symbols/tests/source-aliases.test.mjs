@@ -90,9 +90,9 @@ test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标'
     write(path.join(root, 'studio/package.json'), JSON.stringify({ name: 'studio', private: true, workspaces: ['packages/*/*', 'packages/*/*/*'] }))
     write(path.join(root, 'studio/packages/common/infra-ui/ui-data-view/package.json'), JSON.stringify({
       name: '@zjarlin/ui-data-view',
-      exports: { './table': './frontend/table/index.ts' },
+      exports: { './qrcode': './frontend/qrcode/index.ts' },
     }))
-    write(path.join(root, 'studio/packages/common/infra-ui/ui-data-view/frontend/table/index.ts'), 'export const t = String\n')
+    write(path.join(root, 'studio/packages/common/infra-ui/ui-data-view/frontend/qrcode/index.ts'), 'export const t = String\n')
     write(path.join(root, 'studio/packages/other/ui-data-view/package.json'), JSON.stringify({ name: '@scope/not-listed' }))
     write(path.join(root, 'studio/packages/other/ui-data-view/src/index.ts'), 'export const value = true\n')
     write(path.join(root, 'studio/packages/biz/iot/iot-device/tsconfig.json'), JSON.stringify({
@@ -108,7 +108,7 @@ test('workspace 别名只解析已声明包且拒绝缺失导出与越界目标'
     write(path.join(root, 'studio/packages/biz/iot/iot-device/frontend/page.ts'), 'export const page = true\n')
     const resolver = createSourceAliasResolver(root, { ts })
     const sourceFile = 'studio/packages/biz/iot/iot-device/frontend/page.ts'
-    assert.equal(resolver.resolve('@zjarlin/ui-data-view/table', sourceFile), 'studio/packages/common/infra-ui/ui-data-view/frontend/table/index.ts')
+    assert.equal(resolver.resolve('@zjarlin/ui-data-view/qrcode', sourceFile), 'studio/packages/common/infra-ui/ui-data-view/frontend/qrcode/index.ts')
     assert.equal(resolver.resolve('@zjarlin/ui-data-view/features/missing', sourceFile), null)
     assert.equal(resolver.resolve('@missing/value', sourceFile), null)
     assert.equal(resolver.resolve('@escape/value', sourceFile), null)

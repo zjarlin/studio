@@ -83,7 +83,7 @@ const open = ref(false)
 ## 各组件关键契约（写代码前按需查）
 
 **BuiButton**
-- props：`type`（`''|primary|success|warning|danger|info`）、`size`（`small|default|large`）、`text`、`link`、`plain`、`round`、`circle`、`loading`、`disabled`、`icon`（Component）、`nativeType`。
+- props：`type`（`''|primary|success|warning|danger|info`）、`size`（`small|default|large`）、`text`、`link`、`plain`、`round`、`circle`、`loading`、`disabled`、`icon`（Component 或图标名字符串，如 `'ep:arrow-up'`，字符串会走 `BuiIconBase` 的名字解析）、`nativeType`。
 - emits：`click(event)`。`loading` 时禁用并显示内置 loading 图标。
 
 **BuiInput**
@@ -142,7 +142,7 @@ const open = ref(false)
 - `BuiDropdown`：`trigger`（默认 `hover`）、`disabled`、`splitButton`、`type`、`maxHeight`；emits `command`、`visibleChange`。菜单 Teleport 到 body + position fixed。
 - `BuiDropdownItem`：`command`、`disabled`、`divided`、`icon`；点击触发 `command` 事件。
 **BuiPopconfirm**：`title`、`confirmButtonText`、`cancelButtonText`、`width`、`placement`、`disabled`；emits `confirm`、`cancel`。
-**BuiIcon**：`name`（内置名，如 `search`、`plus`、`delete`）、`size`、`color`；或默认 slot 自定义 icon。
+**BuiIcon**：`name` / `icon`（内置名如 `search`、`plus`、`delete`，也接受 `ep:arrow-up` 这类 iconify 全名，解析不到回落 `plus`）、`size`、`color`；或默认 slot 自定义 icon。
 **兼容组件（`compat.ts`）**：`BuiCard`（`#header/#default/#footer`）、`BuiProgress`（`percentage/status/textInside/strokeWidth/showText`）、`BuiBacktop`、`BuiImageViewer`、`BuiButtonGroup`、`BuiScrollbar`、`BuiSplitter`、`BuiSplitterPanel`、`BuiCollapseTransition`（透传 div，无动效逻辑）。
 
 ## 命令式 API 用法
