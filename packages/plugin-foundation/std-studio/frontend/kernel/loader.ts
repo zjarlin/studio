@@ -6,7 +6,9 @@ import { nextTick, ref } from 'vue'
 import { z } from 'zod'
 import {
   createPluginDevFetch,
+  devEntryUrl,
   loadPluginDev,
+  makeDevStampClock,
   pluginDevDependencies,
   pluginDevQuery,
   readPluginDevOrigin,
@@ -57,6 +59,7 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
   const started: { id: string; fiber: Fiber; declared: string[] }[] = []
   let revision = ''
   let restoreFetch: (() => void) | undefined
+  const nextDevStamp = makeDevStampClock()
 
   function clearDevFetch() {
     restoreFetch?.()
@@ -74,20 +77,38 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
     }
   }
 
+  /**
+   * 调试模式下的「加载会话」：每次真正加载（含页面加载/管理员点重载）生成一个新戳，
+   * 市场 15s 轮询只复用当前会话，不再重新拉入口，避免每轮都重挂插件、丢掉页面状态。
+   */
+  let devSession: { key: string; stamp: number } | undefined
+
+  /** 调试会话的模块戳：同一 dev 来源在一次「加载周期」内复用，避免 15s 轮询反复重挂插件。 */
+  function devStampFor(dev: ActivePluginDev): number {
+    const key = `${dev.origin}|${dev.id}|${dev.entry}`
+    if (devSession?.key !== key) {
+      devSession = { key, stamp: nextDevStamp() }
+    }
+    return devSession.stamp
+  }
+
   async function resolveDev(): Promise<{ requested: boolean; dev?: ActivePluginDev; error?: string }> {
     const requested = new URL(location.href).searchParams.has(pluginDevQuery)
     if (!requested) {
+      devSession = undefined
       return { requested: false }
     }
     try {
       const origin = readPluginDevOrigin(location.href)
       if (!origin) {
+        devSession = undefined
         return { requested: false }
       }
       if (!canUseDev()) {
         throw Error('仅管理员可以启用插件源码调试')
       }
-      return { requested: true, dev: await loadPluginDev(origin) }
+      const dev = await loadPluginDev(origin)
+      return { requested: true, dev: { ...dev, stamp: devStampFor(dev) } }
     } catch (error) {
       return { requested: true, error: String(error) }
     }
@@ -117,7 +138,7 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
     const next = JSON.stringify({
       mode: resolved.requested ? 'dev' : 'binary',
       binary: selected.map((item) => [item.id, item.sha256]),
-      dev: dev ? { ...dev, entry: new URL(dev.entry, dev.origin).href } : null,
+      dev: dev ? { ...dev, entry: new URL(dev.entry, dev.origin).href, stamp: dev.stamp ?? null } : null,
       devError: devError ?? null,
     })
     // 调试描述拉取失败（devError）不能当成“内容没变”：它说明这次没拿到 dev 描述，
@@ -145,7 +166,9 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
             globalThis.fetch = nativeFetch
           }
         }
-        sources.push({ id: dev.id, url: new URL(dev.entry, dev.origin).href })
+        // 入口 URL 带时间戳：插件入口里 import 的共享包（studio 的 ui-overlay-adapter-blender 等）
+        // 会被浏览器按 URL 缓存成旧模块实例；换戳让整张模块图重新求值，避免「改了代码还是旧行为」。
+        sources.push({ id: dev.id, url: devEntryUrl(dev.entry, dev.origin, dev.stamp) })
       }
       for (const source of sources) {
         try {
@@ -173,11 +196,20 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
       // 失败的前端入口不能把当前摘要记成“已加载”。市场会定时刷新清单，
       // 下一次刷新应重新尝试拉取/挂载失败插件（例如制品刚上传后浏览器
       // 短暂网络错误）。否则 revision 命中后永远不会重试，只能手工刷新整页。
-      revision = [...errors.value.keys()].some((key) => key !== 'plugin-dev') ? '' : next
+      const failed = [...errors.value.keys()].some((key) => key !== 'plugin-dev')
+      if (failed && dev) {
+        // 失败后要重试，就不能沿用旧戳：下一轮会带着新戳重新拉入口，否则拿回的还是这份坏模块图。
+        devSession = undefined
+      }
+      revision = failed ? '' : next
     } finally {
       loading.value = false
     }
   }
   ctx.effect(() => clear)
-  return { update, loading, errors }
+  /** 丢弃调试会话：下次 update 会给入口换一个新 `?v=`，让浏览器重新加载整张模块图。 */
+  function invalidateDevSession(): void {
+    devSession = undefined
+  }
+  return { update, loading, errors, invalidateDevSession }
 }

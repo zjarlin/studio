@@ -116,6 +116,8 @@ html[data-ui-style='blender'] body {
 .bui-input, .bui-number, .bui-select, .bui-date, .bui-cascader { box-sizing: border-box; display: inline-flex; width: 100%; min-width: 0; font: 12px/1 var(--bui-font); }
 .bui-cascader { position: relative; }
 .bui-cascader__trigger { box-sizing: border-box; position: relative; display: flex; flex: 1 1 auto; align-items: center; gap: 4px; width: 100%; min-width: 0; min-height: var(--bui-control-h); padding: 0 22px 0 8px; border: 1px solid var(--bui-border); border-radius: var(--bui-radius); background: var(--bui-widget); color: var(--bui-text); font: 12px/1 var(--bui-font); cursor: pointer; }
+.light .bui-form-item__tag.is-required { color: var(--bui-danger); background: #fbeaea; }
+.light .bui-form-item__tag.is-optional { color: var(--bui-muted); background: #efefef; }
 .light .bui-cascader__trigger { background: #fff; }
 .bui-cascader__trigger:focus-visible, .bui-cascader.is-open .bui-cascader__trigger { border-color: var(--bui-accent-hover); outline: 1px solid var(--bui-accent-hover); outline-offset: 0; }
 .bui-cascader__trigger.is-disabled { opacity: .5; cursor: not-allowed; }
@@ -183,6 +185,12 @@ textarea.bui-input__inner {
   overflow-y: auto;
 }
 .bui-textarea__wrapper { height: auto; min-height: var(--bui-control-h); align-items: stretch; }
+/* 输入框前后附加区（#prepend/#append）：同一 wrapper 内左右分栏，中间用分隔线，外层仍是一道边框。 */
+.bui-input__addon { display: inline-flex; align-items: center; flex: 0 0 auto; align-self: stretch; padding: 0 6px; }
+.bui-input__addon > .bui-button { width: auto; height: auto; min-height: 0; align-self: stretch; padding: 0 8px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 11px; }
+.bui-input__addon > .bui-button:hover:not(:disabled) { background: var(--bui-widget-hover); }
+.bui-input__addon--prepend { padding-left: 0; margin-right: 4px; border-right: 1px solid var(--bui-border); }
+.bui-input__addon--append { padding-right: 0; margin-left: 4px; border-left: 1px solid var(--bui-border); }
 .bui-number__controls { display: flex; flex-direction: column; border-left: 1px solid var(--bui-border); align-self: stretch; }
 .bui-number__controls button { flex: 1; width: 18px; padding: 0; border: 0; background: var(--bui-widget); color: var(--bui-muted); cursor: pointer; font-size: 10px; }
 .bui-number__controls button:hover { background: var(--bui-widget-hover); color: var(--bui-text); }
@@ -231,19 +239,37 @@ textarea.bui-input__inner {
 .bui-select__check { width: 12px; color: var(--bui-accent-hover); }
 .bui-select__empty { padding: 8px; color: var(--bui-faint); text-align: center; }
 .bui-select__shadow { display: none; }
-.bui-switch { box-sizing: border-box; position: relative; display: inline-flex; align-items: center; justify-content: flex-end; width: 30px; height: 16px; padding: 0 3px; border: 1px solid var(--bui-border); border-radius: 999px; background: #161616; box-shadow: inset 0 1px 2px #0008; cursor: pointer; transition: background .12s; font: inherit; }
+.bui-switch { box-sizing: border-box; position: relative; display: inline-flex; align-items: center; justify-content: flex-start; flex: 0 0 auto; width: 30px; height: 16px; padding: 0 3px; border: 1px solid var(--bui-border); border-radius: 999px; background: #161616; box-shadow: inset 0 1px 2px #0008; cursor: pointer; transition: background .12s; font: inherit; }
 .bui-switch__label { color: #e7e7e7; font: 700 10px/1 var(--bui-font); white-space: nowrap; pointer-events: none; user-select: none; }
+/* 滑块默认贴在轨道左端（关闭），选中态用 translateX 滑到右端。
+   轨道宽度由 .bui-switch 自身决定；宽轨内嵌标签时轨道宽度与滑块行程随标签一起增长，
+   不再硬编码 54px / 32px。 */
 .bui-switch__thumb { position: absolute; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #bfbfbf; box-shadow: 0 1px 2px #0008; transition: transform .12s, background .12s; }
-.bui-switch.is-checked { background: var(--bui-accent); border-color: #22364f; justify-content: flex-start; }
-.bui-switch.is-wide { width: auto; min-width: 54px; height: 20px; padding: 0 20px 0 3px; }
-.bui-switch.is-wide.is-checked { padding: 0 3px 0 20px; }
+.bui-switch.is-checked { background: var(--bui-accent); border-color: #22364f; }
+.bui-switch.is-checked .bui-switch__thumb { background: #fff; transform: translateX(12px); }
+/* 宽轨内嵌标签：滑块永远停在轨道一端，标签占另一端；轨道宽 = 标签宽 + 两端留白，
+   滑块行程取轨道宽 - 滑块 - 两侧留白，不再写死 54/32，换语言变长也推不出轨道。 */
+.bui-switch.is-wide { width: auto; height: 20px; padding: 0 3px 0 20px; }
+.bui-switch.is-wide .bui-switch__label { order: 2; }
+.bui-switch.is-wide.is-checked { padding: 0 20px 0 3px; }
+.bui-switch.is-wide.is-checked .bui-switch__label { order: 0; margin-right: 3px; }
 .bui-switch.is-wide .bui-switch__thumb { width: 14px; height: 14px; }
-.bui-switch.is-wide.is-checked .bui-switch__thumb { transform: translateX(32px); }
-.bui-switch.is-checked .bui-switch__thumb { background: #fff; }
+/* 宽轨按内容撑开：滑块固定 14px、左右各 2px 内边距，
+   选中态从左侧 2px 位移到右侧 2px，行程 = 轨道宽 - 2 - 14 - 2 = 宽 - 18px。 */
+.bui-switch.is-wide { position: relative; }
+.bui-switch.is-wide .bui-switch__thumb { left: 2px; right: auto; }
+.bui-switch.is-wide.is-checked .bui-switch__thumb {
+  left: calc(100% - 16px);
+  right: auto;
+  transform: none;
+}
 .bui-switch:disabled { opacity: .45; cursor: not-allowed; }
 .bui-switch.is-small { width: 26px; height: 14px; }
 .bui-switch.is-small .bui-switch__thumb { width: 10px; height: 10px; }
 .bui-switch.is-small.is-checked .bui-switch__thumb { transform: translateX(12px); }
+.bui-switch.is-large { width: 38px; height: 20px; }
+.bui-switch.is-large .bui-switch__thumb { width: 16px; height: 16px; }
+.bui-switch.is-large.is-checked .bui-switch__thumb { transform: translateX(16px); }
 .bui-switch-field { display: inline-flex; align-items: center; gap: 6px; }
 .bui-switch-field__label { font: 12px var(--bui-font); color: var(--bui-muted); }
 .bui-switch-field__label.is-active { color: var(--bui-text-strong); }
@@ -269,9 +295,16 @@ textarea.bui-input__inner {
 /* 表单控件（输入框/下拉/多行文本）都是块级 flex，放进行内 span 会塌成行高，标签与控件互相压字。 */
 .bui-form-item__content { display: flex; flex-direction: column; min-width: 0; }
 .bui-form-item__content > :is(.bui-input, .bui-number, .bui-select) { width: 100%; }
-.bui-form-item__label { display: inline-flex; align-items: baseline; gap: 2px; color: var(--bui-muted); font-size: 11px; line-height: 1.3; }
+.bui-form-item__label { display: inline-flex; align-items: center; gap: 2px; color: var(--bui-muted); font-size: 11px; line-height: 1.3; }
 .bui-form-item__required { color: #ef8b8b; font-style: normal; line-height: 1; }
+.bui-form-item__tag { margin-left: 2px; padding: 0 4px; border-radius: 3px; font-size: 10px; line-height: 1.5; font-weight: 400; }
+.bui-form-item__tag.is-required { color: #f0a0a0; background: #4a2020; }
+.bui-form-item__tag.is-optional { color: var(--bui-muted); background: var(--bui-widget); }
 .bui-form-item__label-text { display: inline-block; }
+.bui-form-item__label-help { display: inline-flex; align-items: center; margin-left: 2px; color: var(--bui-muted); font-size: 11px; line-height: 1.3; }
+.bui-form-item__label-help .bui-tooltip { display: inline-flex; align-items: center; }
+.bui-form-item__label-help .bui-form-item__help-icon { width: 12px; height: 12px; }
+.bui-form-item__label-help:hover { color: var(--bui-text); }
 .bui-form-item.is-error .bui-input__wrapper, .bui-form-item.is-error .bui-select__trigger { border-color: var(--bui-danger); }
 .bui-form-item__error { color: #ef8b8b; font-size: 11px; }
 .bui-form.is-inline { flex-direction: row; flex-wrap: wrap; align-items: end; }
@@ -320,18 +353,32 @@ textarea.bui-input__inner {
 .bui-menu { display: flex; flex-direction: column; min-width: 0; color: var(--bui-text); }
 .bui-menu.is-horizontal { flex-direction: row; align-items: center; height: 100%; }
 .bui-menu__item { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 4px 8px; border: 0; background: transparent; color: var(--bui-muted); font: 12px var(--bui-font); text-align: left; cursor: pointer; }
+/* 无头导航的图标槽：普通项走 `slots.default`（图标），子菜单标题走 `slots.title`（图标 + 标题）。
+   两者都与标题同行，不换行；子菜单标题的图标框不再限制成 16px 方框，否则整段标题会被挤成竖排。
+   图标框里的图标（`.bui-icon` 的 svg / `.ui-icon`）必须固定 1em 见方，不然 svg 没有固有尺寸，
+   在 flex 里塌成 0px 宽，图标只剩一块空白。 */
+.bui-menu__icon { display: inline-flex; align-items: center; flex: none; gap: 4px; min-width: 0; line-height: inherit; color: inherit; }
+.bui-menu__icon > :is(.ui-icon, .bui-icon) { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.bui-menu__icon > .ui-icon svg, .bui-menu__icon > .ui-icon .iconify { width: 1em; height: 1em; flex: none; }
+.bui-menu__label { min-width: 0; }
 .bui-menu__item:hover { background: var(--bui-widget-hover); color: var(--bui-text); }
 .bui-menu__item.is-active { background: var(--bui-widget-selected); color: var(--bui-text-strong); }
 .bui-menu__item.is-disabled { opacity: .45; cursor: not-allowed; }
 .bui-menu__chevron { margin-left: auto; color: var(--bui-faint); font-size: 10px; }
 /* 纵向：子菜单在标题下方展开；横向：下拉浮层，fixed 以免被顶栏/页签的 overflow 裁掉或压住。 */
 .bui-menu.is-vertical .bui-menu__submenu-title { justify-content: space-between; }
+.bui-menu.is-vertical .bui-menu__submenu-title .bui-menu__icon { flex: 1 1 auto; flex-direction: row; }
+.bui-menu.is-horizontal .bui-menu__submenu-title .bui-menu__icon { flex-direction: row; }
 .bui-menu.is-vertical .bui-menu__children { display: flex; flex-direction: column; padding-left: 10px; border-left: 1px solid var(--bui-border); }
 .bui-menu.is-horizontal .bui-menu__submenu { position: relative; display: flex; align-items: stretch; height: 100%; }
 .bui-menu.is-horizontal .bui-menu__submenu-title { height: 100%; white-space: nowrap; }
 .bui-menu.is-horizontal .bui-menu__children { position: fixed; z-index: 2000; display: flex; flex-direction: column; min-width: 160px; max-height: calc(100vh - 16px); padding: 4px; overflow-y: auto; border: 1px solid var(--bui-border); border-radius: var(--bui-radius); background: var(--bui-panel); box-shadow: var(--bui-shadow); color: var(--bui-text); }
 .bui-menu.is-horizontal .bui-menu__children > .bui-menu__item { min-height: 32px; padding-inline: 10px; border-radius: 3px; }
-.bui-menu.is-horizontal .bui-menu__children .bui-menu__children { position: static; z-index: auto; min-width: 0; max-height: none; padding: 0 0 0 10px; overflow: visible; border: 0; border-left: 1px solid var(--bui-border); border-radius: 0; background: transparent; box-shadow: none; }
+/* 横向多级浮层：子菜单的 children 是浮层内嵌套的一层，不要再叠一层「浮层里的浮层」。
+   这里让二级浮层成为弹出的独立面板（相对标题左对齐），避免出现三级嵌套的层层缩进。 */
+.bui-menu.is-horizontal .bui-menu__children .bui-menu__children { position: fixed; z-index: 2000; display: flex; flex-direction: column; min-width: 160px; max-height: calc(100vh - 16px); padding: 4px; overflow-y: auto; border: 1px solid var(--bui-border); border-radius: var(--bui-radius); background: var(--bui-panel); box-shadow: var(--bui-shadow); color: var(--bui-text); }
+.bui-menu.is-horizontal .bui-menu__children .bui-menu__submenu-title { min-height: 32px; padding-inline: 10px; border-radius: 3px; }
+.bui-menu.is-horizontal .bui-menu__children .bui-menu__children > .bui-menu__item { min-height: 32px; padding-inline: 10px; border-radius: 3px; }
 .bui-menu.is-collapsed .bui-menu__label { display: none; }
 .bui-avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; overflow: hidden; border: 1px solid var(--bui-outline); border-radius: 50%; background: var(--bui-widget); color: var(--bui-text); }
 .bui-avatar > img { width: 100%; height: 100%; object-fit: cover; }

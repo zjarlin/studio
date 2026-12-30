@@ -1,6 +1,8 @@
 import { defineComponent, h, type PropType } from 'vue'
 
 const paths: Record<string, string> = {
+	circle: "M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z",
+	more: "M3 8h.01M8 8h.01M13 8h.01",
   plus: 'M8 3v10M3 8h10',
   delete: 'M3 4h10M6 4V2.8h4V4m-5.5.8.7 9.2h5.6l.7-9.2M6.4 7v5M9.6 7v5',
   refresh: 'M13 5.5A5.5 5.5 0 1 0 13.5 10M13 2v3.5H9.5',
@@ -138,6 +140,9 @@ export const RefreshLeft = icon('refresh')
 export const RefreshRight = icon('refresh')
 export const Grid = icon('grid')
 export const List = icon('list')
+export const Location = icon('aim')
+export const Circle = icon('circle')
+export const MoreFilled = icon('list')
 export const Download = icon('download')
 export const Upload = icon('upload')
 export const Search = icon('search')
@@ -174,6 +179,7 @@ export const Expand = icon('fullscreen')
 export const Fold = icon('fullscreen')
 export const MagicStick = icon('lightning')
 export const Operation = icon('setting')
+export const Paperclip = icon('link')
 export const Picture = icon('picture')
 export const Link = icon('link')
 export const Collection = icon('files')

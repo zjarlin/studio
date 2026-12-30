@@ -1,4 +1,4 @@
-import { defineComponent, h, ref, type Component, type ComponentPublicInstance } from 'vue'
+import { defineComponent, h, ref, useAttrs, useSlots, type Component, type ComponentPublicInstance } from 'vue'
 import Icon from '@zjarlin/ui-icon/Icon.vue'
 import * as Bui from './components'
 import { message as messageService, messageBox as messageBoxService, notification as notificationService } from './message'
@@ -65,10 +65,13 @@ function normalizeIconAttrs(attrs: Record<string, unknown>): Record<string, unkn
 }
 
 function adaptBui(component: Component): Component {
+  // 适配器把无头组件传进来的 props 与 attrs 一起交给 BUI 组件：
+  // 无头层的显式 props（如 UiFormItem 的 tag/showTag）不能丢，attrs 里的皮肤扩展属性还要保留。
   return defineComponent({
     name: 'BlenderAdapter',
     inheritAttrs: false,
-    setup(_, { attrs, slots, expose }) {
+    props: [],
+    setup(_props, { attrs, slots, expose }) {
       const surface = ref<ComponentPublicInstance>()
       expose(new Proxy({} as Record<string, (...args: any[]) => any>, {
         get(_target, key) {
@@ -83,6 +86,8 @@ function adaptBui(component: Component): Component {
           return typeof value === 'function' ? value.bind(source) : value
         },
       }))
+      // 关键：无头组件把 props 经 $attrs 传进来（UiFormItem 的 tag / tagType / showTag）。
+      // 适配器自己没声明这些 props，所以它们只出现在 attrs 里；这里必须原样透传 attrs（不能只传 props）。
       return () => h(component, { ...normalizeIconAttrs(attrs), ref: surface }, slots)
     },
   })

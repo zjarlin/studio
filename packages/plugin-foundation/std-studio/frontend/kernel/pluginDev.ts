@@ -4,6 +4,31 @@ import { z } from 'zod'
 export const pluginDevQuery = 'pluginDev'
 export const pluginDevEndpoint = '/__std-plugin-dev'
 
+/**
+ * 调试入口的缓存戳：`<entry>?v=<戳>`。
+ *
+ * ESM 模块按 URL 缓存实例，同一个 URL 永远不会重新求值。源码调试时插件入口和它引用的共享包
+ * （studio 的 ui-overlay-adapter-blender 等）随时会变，戳必须跟着变，浏览器才会重新拉模块。
+ * 用当前时间即可：每次页面加载/重新挂载都拿一个新戳，旧模块图不会被复用。
+ */
+export function devEntryUrl(entry: string, origin: string, stamp: number = Date.now()): string {
+  const url = new URL(entry, origin)
+  url.searchParams.set('v', String(stamp))
+  return url.href
+}
+
+/**
+ * 单调递增的模块戳：同一毫秒内连点两次重载不能给出同一个 `v`，否则 ESM 直接复用旧模块实例。
+ * 供 loader 的调试会话使用，纯函数便于测试。
+ */
+export function makeDevStampClock(now: () => number = Date.now): () => number {
+  let last = 0
+  return () => {
+    last = Math.max(now(), last + 1)
+    return last
+  }
+}
+
 export const pluginDevDescriptor = z.object({
   id: z.string().regex(/^std-plugin-[a-z0-9-]+$/),
   name: z.string(),
@@ -18,6 +43,8 @@ export type PluginDevDescriptor = z.infer<typeof pluginDevDescriptor>
 
 export interface ActivePluginDev extends PluginDevDescriptor {
   origin: string
+  /** 本次调试会话的时间戳：拼进入口 URL 的 `?v=`，让浏览器重新加载整张模块图。 */
+  stamp?: number
 }
 
 export interface PluginDependencyItem {
@@ -99,7 +126,10 @@ export function readPluginDevOrigin(href: string): string | undefined {
 }
 
 export async function loadPluginDev(origin: string, fetcher: typeof fetch = fetch): Promise<ActivePluginDev> {
-  const response = await fetcher(new URL(pluginDevEndpoint, origin), { cache: 'no-store' })
+  // 清单也带时间戳：调试服务会在开发时改 `entry` / `routes`，不能吃浏览器缓存。
+  const endpoint = new URL(pluginDevEndpoint, origin)
+  endpoint.searchParams.set('t', String(Date.now()))
+  const response = await fetcher(endpoint, { cache: 'no-store' })
   if (!response.ok) {
     throw Error(`插件调试服务返回 HTTP ${response.status}`)
   }

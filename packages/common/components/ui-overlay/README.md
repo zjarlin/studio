@@ -63,6 +63,8 @@ import { UiSkinRegistry, UiSkinPlugin, useUiSkin } from '@zjarlin/ui-overlay/ui-
 - [`ui-form`](./frontend/ui-form/README.md)
 - [`ui-form-item`](./frontend/ui-form-item/README.md)
 - [`ui-icon`](./frontend/ui-icon/README.md)
+- [`ui-icon-button`](./frontend/ui-icon-button/README.md)
+- [`ui-icon-text-button`](./frontend/ui-icon-text-button/README.md)
 - [`ui-image-viewer`](./frontend/ui-image-viewer/README.md)
 - [`ui-input`](./frontend/ui-input/README.md)
 - [`ui-input-number`](./frontend/ui-input-number/README.md)

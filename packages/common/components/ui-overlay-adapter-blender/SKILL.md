@@ -87,8 +87,9 @@ const open = ref(false)
 - emits：`click(event)`。`loading` 时禁用并显示内置 loading 图标。
 
 **BuiInput**
-- `v-model`（string|number|null）；props：`type`（`textarea` 切换多行）、`rows`、`size`、`placeholder`、`disabled`、`readonly`、`maxlength`、`min`/`max`/`step`、`clearable`、`ariaLabel`、`ariaInvalid`。
+- `v-model`（string|number|null）；props：`type`（`textarea` 切换多行）、`rows`、`size`、`placeholder`、`disabled`、`readonly`、`maxlength`、`min`/`max`/`step`、`clearable`、`ariaLabel`、`ariaInvalid`、`prependText`、`appendText`。
 - emits：`update:modelValue`、`input`、`change`、`focus`、`blur`、`clear`。expose：`focus`、`select`、`blur`、`input`。
+- 插槽：`#prepend` / `#append` 渲染在 wrapper 内左右附加区（`prependText` / `appendText` 为纯文本快捷属性）；`type="textarea"` 不渲染附加区。外层仍只有一道边框。
 
 **BuiInputNumber**
 - `v-model`（number|null）；`min`/`max`/`step`/`precision`/`controls`（默认 true）/`controlsPosition`/`size`/`disabled`/`placeholder`。
@@ -107,7 +108,7 @@ const open = ref(false)
 **BuiRadioGroup / BuiRadio / BuiRadioButton**：`BuiRadioGroup` 提供 inject 上下文并 `v-model`；`BuiRadio`/`BuiRadioButton` 用 `value` 和 `label`。
 **BuiColorPicker**：`v-model`（`#rrggbb`）、`disabled`、`showAlpha`（当前只支持 hex color input）。
 **BuiSlider**：`v-model`（number）、`min`、`max`、`step`、`disabled`、`showTooltip`。
-**BuiForm / BuiFormItem**：`BuiForm` props `model/rules/inline/labelPosition/labelWidth/size`，emit `submit`；`BuiFormItem` props `label/error/required/prop/labelWidth`。表单校验未内置 `validate` 逻辑（`FormInstance` 类型仅声明），需自行控制 `error`。
+-**BuiForm / BuiFormItem**：`BuiForm` props `model/rules/inline/labelPosition/labelWidth/size`，emit `submit`；`BuiFormItem` props `label/error/required/prop/labelWidth`；插槽 `#label` 覆盖标签文字，`#help` 在标签后渲染问号（缺省 `QuestionFilled`，外部套 `UiTooltip content=...` 或把 `<UiTooltip>` 放进 `#help`）。表单校验未内置 `validate` 逻辑（`FormInstance` 类型仅声明），需自行控制 `error`。
 
 **BuiDialog**
 - `v-model`（boolean）；`title`、`width`（默认 `520px`，number 按 px）、`top`、`appendTo`/`appendToBody`、`closeOnClickModal`、`closeOnPressEscape`、`showClose`、`lockScroll`、`destroyOnClose`、`fullscreen`。
@@ -136,7 +137,7 @@ const open = ref(false)
 **BuiRow / BuiCol**：`BuiRow` `gutter`（px gap）、`justify`、`align`；`BuiCol` `span`（1-24，默认 24）、`offset`。
 **BuiAlert**：`title`、`description`、`type`（success/warning/error/info）、`closable`、`showIcon`；emit `close`。
 **BuiTag**：`type`、`size`（small|default）。
-**BuiTooltip**：`content`、`placement`、`disabled`（纯 CSS hover 实现）。
+**BuiTooltip**：`content`、`placement`、`disabled`（纯 CSS hover/focus 实现）；默认插槽是触发器，`#content` 插槽可为富文本（无 `#reference` 插槽）。
 **BuiPopover**：`content`、`placement`、`trigger`（`click|hover`）、`width`、`visible`；支持 `#reference`、`#content` 插槽。
 **BuiDropdown / BuiDropdownMenu / BuiDropdownItem**
 - `BuiDropdown`：`trigger`（默认 `hover`）、`disabled`、`splitButton`、`type`、`maxHeight`；emits `command`、`visibleChange`。菜单 Teleport 到 body + position fixed。
@@ -186,6 +187,9 @@ registerBlenderSkin(registry)   // 注册到 @zjarlin/ui-overlay/ui-skin 的 UiS
 
 - `BuiSelect` 选项必须通过 `BuiOption` 子节点；数组数据用 `BuiSelectV2`。
 - `BuiForm` 不含校验引擎；`FormInstance` 仅是类型声明。
+- `BuiFormItem` 缺省标签只渲染 `label` 文本，`#label` 插槽可覆盖文字；`#help` 放 `<UiTooltip content="..."/>` 即渲染 `QuestionFilled` 问号并直接用该 `content` 作提示（`help` 只取文本/`content` 属性，插槽里放纯图标不渲染）。`required` 在标签前加星号；`tag` + `tagType`（`required`/`optional`）在标签后补「必填/选填」尾缀，`showTag=false` 可隐藏；空字符串标签不会显示尾缀。
+- `BuiTooltip` 不认 `#reference`：`<UiTooltip><template #reference>…` 的触发器不会渲染，要让提示挂在自定义触发器上只能把触发器写成 `UiIconButton content=...`（字符串提示）或 `UiTooltip` 默认插槽。
+- `BuiPopover` 只在 `trigger === 'click'` 时开合，`hover` 分支不生效。
 - `BuiTabs` 非激活 pane 不渲染；需要保留状态请在外部持有。
 - `BuiDatePicker` 基于原生 input，日期格式与 UX 有限；复杂日历场景自行封装。
 - `BuiTree` 无多选；`BuiPagination` 无 pageSize 选择器。

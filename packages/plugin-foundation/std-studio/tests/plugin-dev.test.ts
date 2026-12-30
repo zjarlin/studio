@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
 import {
   createPluginDevFetch,
+  devEntryUrl,
   loadPluginDev,
+  makeDevStampClock,
   matchesPluginDevRoute,
   pluginDevDependencies,
   readPluginDevOrigin,
@@ -49,6 +51,14 @@ test('读取并校验开发服务清单', async () => {
   })) as typeof fetch)
   expect(dev.id).toBe('std-plugin-scada')
   expect(new URL(dev.entry, dev.origin).href).toBe('http://192.168.31.252:5176/frontend/plugin.ts')
+  // 清单请求必须带时间戳，否则浏览器缓存的旧 entry/routes 会让调试一直指向旧模块。
+  const listed: string[] = []
+  await loadPluginDev('http://192.168.31.252:5176', (async (input: string | URL | Request) => {
+    listed.push(String(input))
+    return Response.json({ id: 'std-plugin-scada', name: 'SCADA', version: '0.2.10', entry: '/frontend/plugin.ts', routes: [] })
+  }) as typeof fetch)
+  expect(listed).toHaveLength(1)
+  expect(new URL(listed[0]!).searchParams.get('t')).toMatch(/^\d+$/)
   await expect(loadPluginDev('http://192.168.31.252:5176', (async () => new Response('not found', { status: 404 })) as typeof fetch))
     .rejects.toThrow('HTTP 404')
 })
@@ -71,6 +81,23 @@ test('调试插件只选择自身依赖的已激活前端，顺序先依赖后�
   expect(pluginDevDependencies({
     id: 'std-plugin-iot', requires: [], optional: [],
   }, items).items.map((row) => row.id)).toEqual([])
+})
+
+test('调试模块戳单调递增：同一毫秒内连取两次也不相等', () => {
+  const clock = makeDevStampClock(() => 1_700_000_000_000)
+  const first = clock()
+  const second = clock()
+  expect(second).toBeGreaterThan(first)
+  // 时间倒退也必须继续变大，否则同 URL 会复用旧模块实例。
+  const clock2 = makeDevStampClock(() => 0)
+  const a = clock2()
+  const b = clock2()
+  expect(b).toBeGreaterThan(a)
+  // 入口 URL 带戳，且戳不同则 URL 不同（ESM 按 URL 缓存模块实例）。
+  const u1 = devEntryUrl('/frontend/entry/plugin.ts', 'http://192.168.31.252:5176', first)
+  const u2 = devEntryUrl('/frontend/entry/plugin.ts', 'http://192.168.31.252:5176', second)
+  expect(u1).not.toBe(u2)
+  expect(new URL(u1).searchParams.get('v')).toBe(String(first))
 })
 
 test('必须依赖缺失或未激活时拒绝，未激活的可选依赖跳过', () => {

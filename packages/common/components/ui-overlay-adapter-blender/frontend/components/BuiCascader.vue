@@ -147,44 +147,31 @@ function isSelected(node: CascadeNode): boolean {
   return selectedPathNodes.value.includes(node)
 }
 
+/** 关键词是否命中某列的节点：只比自身标签，不比路径，父级命中凭下级标签另算。 */
+function matchesKeyword(node: CascadeNode): boolean {
+  const query = keyword.value.trim().toLowerCase()
+  return !query || labelOf(node).toLowerCase().includes(query)
+}
+
+/**
+ * 每列展示的节点：有检索词时按标签过滤，同时保留能到达命中项（子级命中）的祖先，
+ * 这样列结构不变，仍然逐级展开；命中项所在的父级自动展开。
+ */
 const columns = computed<CascadeNode[][]>(() => {
-  const result: CascadeNode[][] = [props.options]
+  const query = keyword.value.trim().toLowerCase()
+  // 每列只剔除「自身不命中且子树也没有命中」的项，命中的父级与通往命中的父级都留在列里；
+  // 没有命中时整棵树原样保留，让用户接着改关键词。
+  const hasHit = !!query && props.options.some(subtreeHasHit)
+  const keep = (node: CascadeNode) => !query || !hasHit || subtreeHasHit(node)
+  const result: CascadeNode[][] = []
   let current = props.options
-  for (const node of expanded.value) {
-    if (!current.includes(node)) break
-    const children = childrenOf(node)
+  for (const node of [...expanded.value, undefined]) {
+    result.push(current.filter(keep))
+    const children = node ? childrenOf(node) : []
     if (!children.length) break
-    result.push(children)
     current = children
   }
   return result
-})
-
-const filteredRows = computed<CascadeRow[]>(() => {
-  const query = keyword.value.trim().toLowerCase()
-  if (!query) return []
-  const rows: CascadeRow[] = []
-  const walk = (nodes: CascadeNode[], ancestors: CascadeNode[]) => {
-    for (const node of nodes) {
-      const pathNodes = [...ancestors, node]
-      const children = childrenOf(node)
-      const selectable = checkStrictly.value || children.length === 0
-      const label = pathNodes.map((item) => labelOf(item)).join(props.separator)
-      if (selectable && label.toLowerCase().includes(query)) {
-        rows.push({
-          key: JSON.stringify(pathNodes.map((item) => valueOf(item))),
-          node,
-          pathNodes,
-          label,
-          disabled: disabledOf(node),
-          selected: isSelected(node),
-        })
-      }
-      if (children.length) walk(children, pathNodes)
-    }
-  }
-  walk(props.options, [])
-  return rows
 })
 
 function position() {
@@ -245,9 +232,11 @@ function openPanel() {
   void nextTick(() => {
     position()
     revealSelected()
+    if (props.filterable) filterInput.value?.focus()
     void nextTick(() => {
       position()
       revealSelected()
+      if (props.filterable) filterInput.value?.focus()
     })
   })
 }
@@ -280,21 +269,6 @@ function hover(node: CascadeNode, level: number) {
   void nextTick(revealSelected)
 }
 
-/** 搜索结果直接选中：它可能是带子级的父级，选中后收起弹层即可（不会再展开子级）。 */
-function pickRow(row: CascadeRow) {
-  if (row.disabled) return
-  select(row.node, row.pathNodes)
-}
-
-function select(node: CascadeNode, pathNodes: CascadeNode[]) {
-  if (disabledOf(node)) return
-  const path = pathNodes.map((item) => valueOf(item))
-  const value = emitPath.value ? path : valueOf(node)
-  emit('update:modelValue', value)
-  emit('change', value)
-  closePanel()
-}
-
 /**
  * 已展开一栏后，点同一行的子节点进入下一级；再点一次父节点收回下一级。
  *
@@ -314,9 +288,9 @@ function onOptionClick(node: CascadeNode, level: number) {
   const value = emitPath.value ? path : valueOf(node)
   emit('update:modelValue', value)
   emit('change', value)
-  keyword.value = ''
   if (hasChildren) {
     // 点父级：选中它并展开它的子级；再点一次同一个父级把子级收回（返回上一级）。
+    // 检索框只归检索用：这里不清它，否则用户还在看筛选列时列会突然扩回整棵树。
     const next = expanded.value.slice(0, level)
     if (expanded.value[level] !== node) next.push(node)
     expanded.value = next
@@ -355,8 +329,33 @@ function onKeyDown(event: KeyboardEvent) {
   if (open.value && event.key === 'Escape') closePanel()
 }
 
+function subtreeHasHit(node: CascadeNode): boolean {
+  return matchesKeyword(node) || childrenOf(node).some(subtreeHasHit)
+}
+
+/**
+ * 检索时把级联列自动展开到命中项：逐列往下挑「子树里有命中项」的第一个节点，
+ * 直到那一列的节点本身就是命中项（叶子命中）。每列仍保留命中的兄弟项，
+ * 所以看到的是展开的级联，而不是摊平的搜索结果列表。
+ */
 watch(keyword, () => {
-  if (open.value) void nextTick(position)
+  if (!open.value) return
+  if (!keyword.value.trim()) return
+  const next: CascadeNode[] = []
+  let current = props.options
+  for (let level = 0; level < 32; level += 1) {
+    const column = current.filter(subtreeHasHit)
+    if (!column.length || column.some(matchesKeyword)) break
+    const parent = column.find((node) => childrenOf(node).some(subtreeHasHit))
+    if (!parent) break
+    next.push(parent)
+    current = childrenOf(parent)
+  }
+  expanded.value = next
+  void nextTick(() => {
+    position()
+    revealSelected()
+  })
 })
 
 // 值在面板打开期间被宿主改掉（如重置表单）：把新选中项滚进视野。
@@ -400,15 +399,7 @@ onBeforeUnmount(() => {
         role="listbox" @keydown.esc.stop="closePanel">
         <input v-if="filterable" ref="filterInput" v-model="keyword" class="bui-cascader__filter" type="text"
           :placeholder="placeholder" aria-label="筛选" @click.stop />
-        <div v-if="keyword.trim()" class="bui-cascader__list">
-          <div v-for="row in filteredRows" :key="row.key" class="bui-cascader__option"
-            :class="{ 'is-selected': row.selected, 'is-disabled': row.disabled }"
-            role="option" :aria-selected="row.selected" @click="pickRow(row)">
-            <span class="bui-cascader__label"><slot :data="row.node">{{ row.label }}</slot></span>
-          </div>
-          <div v-if="!filteredRows.length" class="bui-cascader__empty">无匹配数据</div>
-        </div>
-        <div v-else class="bui-cascader__columns">
+        <div class="bui-cascader__columns">
           <div v-for="(column, level) in columns" :key="level" class="bui-cascader__column" role="group">
             <div v-for="node in column" :key="String(valueOf(node))" class="bui-cascader__option"
               :class="{

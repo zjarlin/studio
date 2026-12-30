@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
   clearable?: boolean
   ariaLabel?: string
   ariaInvalid?: boolean | string
+  appendText?: string
+  prependText?: string
 }>(), {
   modelValue: '', type: 'text', rows: 3, size: 'default', placeholder: '',
   disabled: false, readonly: false, clearable: false
@@ -79,6 +81,9 @@ defineExpose({ focus, select, blur, input })
   <div :class="['bui-input', `is-${size}`, isTextarea ? 'is-textarea' : '', rootClass]"
     :style="rootStyle">
     <div class="bui-input__wrapper" :class="{ 'bui-textarea__wrapper': isTextarea }">
+      <span v-if="!isTextarea && (prependText || $slots.prepend)" class="bui-input__addon bui-input__addon--prepend">
+        <slot name="prepend">{{ prependText }}</slot>
+      </span>
       <textarea v-if="isTextarea" ref="input" v-bind="inputAttrs" class="bui-input__inner"
         :value="String(modelValue ?? '')" :rows="rows"
         :placeholder="placeholder" :disabled="disabled" :readonly="readonly" :maxlength="maxlength"
@@ -91,6 +96,9 @@ defineExpose({ focus, select, blur, input })
         @change="onChange" />
       <button v-if="clearable && modelValue !== '' && modelValue != null && !disabled" type="button"
         class="bui-button is-text is-small" aria-label="清除" title="清除" @click="onClear">×</button>
+      <span v-if="!isTextarea && (appendText || $slots.append)" class="bui-input__addon bui-input__addon--append">
+        <slot name="append">{{ appendText }}</slot>
+      </span>
     </div>
   </div>
 </template>

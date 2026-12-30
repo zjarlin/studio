@@ -8,7 +8,7 @@ import MarketGraph from './MarketGraph.vue'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
-const { data, busy, refresh, versions, activateVersion, setAutoUpdate, setRetain, loader } = service<MarketService>('std:market')
+const { data, busy, refresh, reloadPlugins, versions, activateVersion, setAutoUpdate, setRetain, loader } = service<MarketService>('std:market')
 const route = useRoute()
 const router = useRouter()
 const localTerm = ref('')
@@ -212,6 +212,9 @@ async function upload() {
     </small>
     <div class="ml-auto flex">
       <UiButton :icon="'ep:setting'" :disabled="busy" @click="openRetain">版本保留</UiButton>
+      <UiButton :icon="'ep:refresh'" :disabled="busy" title="重新加载调试中的插件模块" @click="reloadPlugins()"
+        >重新加载</UiButton
+      >
       <UiButton :icon="'ep:refresh'" :disabled="busy || data?.safe" @click="refresh('check')"
         >检查更新</UiButton
       >

@@ -22,6 +22,8 @@ export function useUiSkinComponent(name: string): UiSkinComponentHandle {
     }
     return found
   })
+  // 注意：返回值里的 component 是 computed，无头组件模板 <component :is="component"> 每次渲染都会
+  // 重新解析当前皮肤的组件对象，皮肤切换时无需重挂载。
   const surface = ref<ComponentPublicInstance>()
   const exposed = new Proxy({} as UiSkinComponentExposure, {
     get(_target, key) {

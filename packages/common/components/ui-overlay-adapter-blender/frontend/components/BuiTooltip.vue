@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { computed, ref, useId, useSlots } from 'vue'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   content?: string
   placement?: string
   disabled?: boolean
@@ -10,6 +10,8 @@ withDefaults(defineProps<{
   placement: 'top',
   disabled: false,
 })
+const slots = useSlots()
+const hasContent = computed(() => Boolean(props.content || slots.content))
 
 const open = ref(false)
 const tooltipId = `bui-tooltip-${useId()}`
@@ -36,10 +38,10 @@ defineExpose({ onOpen, hide })
   >
     <slot />
     <span
-      v-if="open && content && !disabled"
+      v-if="open && hasContent && !disabled"
       :id="tooltipId"
       class="bui-tooltip__content"
       role="tooltip"
-    >{{ content }}</span>
+    ><slot name="content">{{ content }}</slot></span>
   </span>
 </template>

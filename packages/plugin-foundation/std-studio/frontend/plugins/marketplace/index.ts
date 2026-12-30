@@ -19,6 +19,11 @@ export interface PluginVersion {
 function createMarket(ctx: Context) {
   const session = ctx.get('std:auth')! as unknown as Session
   const loader = createLoader(ctx, () => session.isAdmin.value)
+  /** 调试模式下重新加载：丢掉当前调试会话戳并立即重拉，浏览器会拿新戳重新加载整张模块图。 */
+  async function reloadPlugins() {
+    loader.invalidateDevSession()
+    await refresh()
+  }
   const data = shallowRef<Listing>()
   const busy = ref(false)
   const error = ref('')
@@ -96,7 +101,7 @@ function createMarket(ctx: Context) {
       useMessage().success(enabled ? '已打开自动更新' : '已固定当前版本')
     }
   }
-  return { data, busy, error, refresh, versions, activateVersion, setAutoUpdate, setRetain, loader, initialized }
+  return { data, busy, error, refresh, reloadPlugins, versions, activateVersion, setAutoUpdate, setRetain, loader, initialized }
 }
 export type MarketService = ReturnType<typeof createMarket>
 export default {
