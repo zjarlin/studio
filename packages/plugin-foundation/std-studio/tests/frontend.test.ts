@@ -291,6 +291,9 @@ test('全屏与后台布局复用同一 AdminLayout 实例，切运行态不重�
   // 宿主路由在 admin 与 fullscreen 间切换时只改 bare，不再换 RouterView 分支，
   // 否则插件页面会被卸载重建，进运行态就会重新加载画面工作台。
   expect(shellHost).toContain('<AdminLayout v-else-if="layout !== \'mobile\'" :bare="layout === \'fullscreen\'" />')
+  // 运行态只是标签页里的一个页面：不能因为 mode=run 就整屏盖住顶栏与标签栏。
+  expect(shellHost).not.toContain("route.query.mode === 'run'")
+  expect(adminLayout).not.toContain("route.query.mode === 'run'")
   expect(shellHost).not.toContain('<RouterView v-else-if="layout === \'fullscreen\'" />')
   expect(adminLayout).toContain('defineProps<{ bare?: boolean }>()')
   expect(adminLayout).toContain("'is-bare': props.bare")

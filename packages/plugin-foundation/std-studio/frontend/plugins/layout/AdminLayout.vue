@@ -20,7 +20,7 @@ import MenuTreeEditor from './MenuTreeEditor.vue'
 import { usePageTabs } from './usePageTabs.ts'
 import Contribution from './Contribution.vue'
 import type { NavigationItem } from '@zjarlin/navigation/menu'
-import { buildShellMenu, shellMenuPages, shellNavigationItems } from './menu'
+import { buildShellMenu, shellIconName, shellMenuPages, shellNavigationItems } from './menu'
 import type { MenuTreeNode } from './menu-admin'
 import { menuTreeOf } from './menu-admin'
 import { t } from './menuIcons'
@@ -28,7 +28,7 @@ import { applyViewOverrides, filterViewPermissions } from '../views/model'
 import type { ViewsService } from '../views'
 
 /** 导航图标名原样交给 `Icon` 解析（无头短名 / 兼容 `ep:*` / `svg-icon:*`）；空值不画。 */
-const iconFallback = (name?: string) => name?.trim() || undefined
+const iconFallback = shellIconName
 
 const route = useRoute()
 const router = useRouter()
@@ -41,14 +41,13 @@ const props = defineProps<{ bare?: boolean }>()
 const mobileMenuOpen = ref(false)
 const pending = computed(() => loader.loading.value || !data.value)
 const views = service<ViewsService>('std:views')
-const runtimeMode = computed(() => route.query.mode === 'run')
 const menuEditor = ref<{ open: (node: MenuTreeNode) => void }>()
 const session = service<Session>('std:auth')
 const effectivePages = computed(() => filterViewPermissions(
   applyViewOverrides(Array.from(pages.values()), views.overrides.value),
   views.permissions.value,
 ))
-const visiblePages = computed(() => runtimeMode.value ? effectivePages.value.filter((page) => page.id === 'scada' || page.id === 'scada-startup') : effectivePages.value)
+const visiblePages = computed(() => effectivePages.value)
 const allPages = computed(() =>
   visiblePages.value
     .filter((page) => page.slot === undefined)

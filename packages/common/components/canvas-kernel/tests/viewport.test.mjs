@@ -91,6 +91,22 @@ test('聚焦大对象按可用视口缩放，并允许调用方提高最大倍�
     assert.equal(10 * closer.scale + closer.x + 40 * closer.scale / 2, 600)
 })
 
+test('keepScale 下聚光只平移不缩放，对象仍居中于视口', () => {
+    // 整页适应视图：1440×900 页面放进 1920×1080 视口，scale 0.9、居中。
+    const view = focusCanvasView({
+        viewportWidth: 1920,
+        viewportHeight: 1080,
+        bounds: { x: 100, y: 50, width: 160, height: 80 },
+        keepScale: true,
+        scale: 0.9,
+        gap: 0,
+        maxScale: 2
+    })
+    assert.equal(view.scale, 0.9)
+    assert.equal(100 * view.scale + view.x + 160 * view.scale / 2, 1920 / 2)
+    assert.equal(50 * view.scale + view.y + 80 * view.scale / 2, 1080 / 2)
+})
+
 test('聚焦的非法视口或矩形退回单位视图', () => {
     assert.deepEqual(
         focusCanvasView({ viewportWidth: 0, viewportHeight: 800, bounds: { x: 0, y: 0, width: 10, height: 10 } }),

@@ -68,6 +68,8 @@ const folder: FinderNode = { id: 'new-1', label: '新建目录', children: [], e
 | `columnWidth` | `number`       | `220`   | 每栏宽度（px），容器放不下就横向滚动 |
 | `label`       | `string`       | `''`    | 可访问名称                           |
 | `emptyText`   | `string`       | `''`    | 空栏提示                             |
+| `loading`     | `boolean`      | `false` | 加载态：栏内显示 `loadingText` 而非 `emptyText` |
+| `loadingText` | `string`       | `加载中` | 加载态文案；宿主传入已翻译文案       |
 | `pageSize`    | `number`       | `16`    | 每栏每页条数；`0` 关闭分页           |
 | `pagerPrevLabel` | `string`    | `上一页` | 分页按钮的可访问名称（宿主给文案）   |
 | `pagerNextLabel` | `string`    | `下一页` | 同上                                 |

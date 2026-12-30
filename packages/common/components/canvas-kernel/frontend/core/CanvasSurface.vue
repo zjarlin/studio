@@ -18,7 +18,7 @@ import {
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import { CANVAS_EVENT_TYPES, toCanvasEvent, type CanvasEventType } from '../events/event-map.mjs'
 import { canvasPalette, detectCanvasTheme } from '../theme/canvas-theme.mjs'
-import type { CanvasEventPayload, CanvasSurfaceHandle } from './types.ts'
+import type { CanvasEventPayload, CanvasFocusOptions, CanvasSurfaceHandle } from './types.ts'
 import { useCanvasViewport, type CanvasViewportLayer } from './useCanvasViewport.ts'
 import { canvasViewFillsViewport, fitCanvasView, focusCanvasView } from './viewport.mjs'
 
@@ -79,6 +79,7 @@ let world: Group | undefined
 let observer: ResizeObserver | undefined
 let rebuilding = false
 let lastViewport = ''
+let lastViewportScale = 1
 let lastFilled: boolean | undefined
 // 原生缩放、平移和程序化 fit/zoom 共同驱动组件层。
 function emitViewport() {
@@ -89,6 +90,7 @@ function emitViewport() {
         y: layer.y ?? 0,
         scale: layer.scaleX ?? 1
     }
+    lastViewportScale = value.scale
     const key = `${value.x},${value.y},${value.scale}`
     if (key !== lastViewport) {
         lastViewport = key
@@ -239,14 +241,19 @@ function fill() {
 }
 
 /** 把世界坐标里的矩形聚焦到视口中央；业务层只提供几何，不重复算缩放/平移。 */
-function focus(bounds: { x: number; y: number; width: number; height: number }, options?: { gap?: number; maxScale?: number }) {
+function focus(
+    bounds: { x: number; y: number; width: number; height: number },
+    options?: CanvasFocusOptions
+) {
     if (!app?.tree || !surface.value || !surface.value.clientWidth) return
     const view = focusCanvasView({
         viewportWidth: surface.value.clientWidth,
         viewportHeight: surface.value.clientHeight,
         bounds,
         gap: options?.gap,
-        maxScale: options?.maxScale
+        maxScale: options?.maxScale,
+        keepScale: options?.keepScale,
+        scale: options?.keepScale ? lastViewportScale : undefined
     })
     app.tree.zoomLayer.set({ scaleX: view.scale, scaleY: view.scale, x: view.x, y: view.y })
     emitViewport()
@@ -380,7 +387,10 @@ const handle = {
     focus,
     zoom,
     point,
-    surface: surface.value,
+    // getter：setup 期 `surface.value` 还是 undefined，直接存值会让句柄拿到 null。
+    get surface() {
+        return surface.value
+    },
     world: worldGroup,
     render,
     dispatch,

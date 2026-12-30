@@ -26,6 +26,9 @@ export function useRenderMenuItem(
 
   const renderMenuItem = (items: NavigationItem[]): VNodeChild[] =>
     items.map((item) => {
+      // 无图标时插槽返回 undefined；不产出空节点，无头皮肤标题行的 gap 才不会空出一截。
+      const rendered = renderIcon(item)
+      const icon = rendered === undefined || rendered === null || rendered === false ? undefined : rendered
       if (!item.children?.length) {
         return (
           <UiMenuItem
@@ -35,12 +38,14 @@ export function useRenderMenuItem(
             {...dragBindings?.(item)}
           >
             {{
-              default: () => renderIcon(item),
+              default: () => icon,
               title: () => renderTitle(item)
             }}
           </UiMenuItem>
         )
       }
+      // UiSubMenu 只渲染 title 插槽，不会把 default 插槽放进标题行；有图标时必须让图标
+      // 与标题同处 title 插槽，否则图标 VNode 被丢掉，标题行就只剩文字。
       return (
         <UiSubMenu
           key={item.id}
@@ -49,7 +54,7 @@ export function useRenderMenuItem(
           {...dragBindings?.(item)}
         >
           {{
-            title: () => [renderIcon(item), renderTitle(item)],
+            title: () => [icon, renderTitle(item)],
             default: () => renderMenuItem(item.children ?? [])
           }}
         </UiSubMenu>

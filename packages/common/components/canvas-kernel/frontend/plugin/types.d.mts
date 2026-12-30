@@ -59,6 +59,8 @@ export interface SymbolNodeView {
   config?: Record<string, unknown>
   /** 宿主注入的页面数据（列表行、分类树、分页与错误），组件只读消费。 */
   data?: Record<string, unknown>
+  /** 运行态上下文：变量/函数按标识的最新值（只在图元源码引用 `ctx.标识` 时由宿主注入）。 */
+  ctx?: Record<string, unknown>
 }
 
 /** 属性贡献：驱动属性面板 schema 化渲染。 */
@@ -97,6 +99,8 @@ export interface PropertyContribution {
    * `variables` 是变量资源清单，采集历史这类「绑定到变量」的配置用它。
    */
   optionSource?: 'screens' | 'resources' | 'fields' | 'nodes' | 'tables' | 'variables'
+  /** 规则型列表：条目形状来自组件源码里这个类型标签（`@itemRules`）。 */
+  rule?: string
   /** 列表项的标题字段名；缺省取项内第一个文本字段。 */
   itemLabelKey?: string
   /** 列表项上限；缺省 50，避免配置面板写出体量失控的图纸。 */

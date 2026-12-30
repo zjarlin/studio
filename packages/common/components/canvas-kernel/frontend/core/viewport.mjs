@@ -124,6 +124,16 @@ export function focusCanvasView(options) {
     return { x: 0, y: 0, scale: 1 }
   }
   const gap = Number.isFinite(Number(options?.gap)) ? Math.max(0, Number(options.gap)) : 48
+  const requestedScale = Number(options?.scale)
+  /** 保持现有缩放（整页适应视图下聚光只平移不放大）。 */
+  if (options?.keepScale === true && requestedScale > 0 && Number.isFinite(requestedScale)) {
+    const scale = clampCanvasZoom(requestedScale)
+    return {
+      x: (viewportWidth - width * scale) / 2 - x * scale,
+      y: (viewportHeight - height * scale) / 2 - y * scale,
+      scale
+    }
+  }
   const requestedMax = Number(options?.maxScale)
   const maxScale = Number.isFinite(requestedMax)
     ? Math.min(CANVAS_ZOOM_MAX, Math.max(CANVAS_ZOOM_MIN, requestedMax))

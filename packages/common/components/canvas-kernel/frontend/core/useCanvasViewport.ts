@@ -9,9 +9,9 @@ export interface CanvasViewportLayer {
 }
 
 interface CanvasViewportOptions {
-  layer: () => CanvasViewportLayer | undefined
-  surface: () => HTMLElement | undefined
-  onViewport: () => void
+    layer: () => CanvasViewportLayer | undefined
+    surface: () => HTMLElement | undefined
+    onViewport: () => void
 }
 
 /** CanvasSurface 的浏览器视口交互：滚轮缩放、中键/Alt 拖拽平移与监听清理。 */

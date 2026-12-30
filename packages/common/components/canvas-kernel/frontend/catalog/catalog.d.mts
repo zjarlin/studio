@@ -120,6 +120,14 @@ export interface SymbolDefinition {
   component?: { key: string }
   /** 调色板不列出该图元（旧插件实现）；按 code 解析与引用回退仍然有效。 */
   paletteHidden?: boolean
+  /** 面板属性声明（模板/HTML 参数的中文名等元数据），按 `key` 对应参数 `name`。 */
+  properties?: SymbolPropertyDeclaration[]
+}
+export interface SymbolPropertyDeclaration {
+  key: string
+  label?: string
+  kind?: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding' | 'list' | 'id' | 'json'
+  default?: unknown
 }
 export interface SymbolComposition {
   version: 1

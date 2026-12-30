@@ -15,7 +15,7 @@ import { SystemPostProbe } from './support/models.ts'
  * 这里守的是另一面：**0.0.15 新给的 DML 面**（`createInsert` / `createUpdate` /
  * `createDelete` / `createMerge`）在本仓两个驱动上真能跑、语义一致。
  *
- * 判据按规格 `docs/todo/ts-grm-dml/README.md` 的第五节逐条落：
+ * 判据按规格 `docs/finished/ts-grm-dml/README.md` 的第五节逐条落：
  *
  * 1. `createUpdate(...).set(key, expr)` **能写库侧表达式**（`rev = rev + 1`）；
  * 2. `createInsert(...).rows(...)` 批量一条语句；

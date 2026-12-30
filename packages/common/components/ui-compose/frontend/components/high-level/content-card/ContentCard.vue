@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineOptions({ name: 'ContentCard' })
+defineOptions({ name: 'ContentCard', inheritAttrs: false })
 defineProps<{ compact?: boolean }>()
 </script>
 
@@ -11,6 +11,7 @@ defineProps<{ compact?: boolean }>()
     叠着写会让 compact 形态静默退回常规卡片。
   -->
   <article
+    v-bind="$attrs"
     class="content-card min-w-0 overflow-hidden border border-solid bg-surface transition-[border-color,box-shadow] duration-160 ease-[ease] motion-reduce:transition-none hover:border-primary-light-5 hover:shadow-light focus-within:border-primary-light-5 focus-within:shadow-light"
     :class="compact
       ? 'grid grid-cols-[22px_minmax(0,1fr)_auto] items-center gap-[4px] rounded-[4px] border-transparent px-[3px] py-[2px]'

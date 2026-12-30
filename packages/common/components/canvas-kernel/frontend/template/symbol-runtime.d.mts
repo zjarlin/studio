@@ -3,6 +3,13 @@ import type { PropertyContribution } from '../plugin/types.d.mts'
 
 interface SymbolParameters {
   parameters?: Array<{ name: string; type: 'number' | 'string' | 'boolean'; value: unknown }>
+  /** 参数的面板元数据（中文标签等），按 `key` 对应参数 `name`。 */
+  properties?: Array<{
+    key: string
+    label?: string
+    kind?: 'text' | 'number' | 'select' | 'color' | 'boolean' | 'binding' | 'list' | 'id' | 'json'
+    default?: unknown
+  }>
 }
 
 export interface TemplateSymbol {
@@ -27,6 +34,9 @@ export function templateScope(
 ): Record<string, unknown>
 
 export const RUNTIME_SCOPE_KEYS: string[]
+
+/** 模板里 `ctx.标识` 的引用名；没有则返回空数组。 */
+export function templateContextRefs(symbol: TemplateSymbol | undefined): string[]
 
 export function resolveSymbolParts(
   symbol: TemplateSymbol | undefined,

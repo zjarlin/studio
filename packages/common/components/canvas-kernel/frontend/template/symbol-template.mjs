@@ -8,7 +8,7 @@
 // 不支持：组件、插槽、事件、style 对象、函数调用、<script>、<g transform>。
 // 关闭标签可省略（模板不是 XML），但同名标签必须按顺序闭合。
 
-import { evaluate, identifiers } from './expression.mjs'
+import { evaluate, identifiers, contextIdentifiers } from './expression.mjs'
 import { symbolPalette } from '../theme/canvas-theme.mjs'
 
 const TAGS = new Set([
@@ -100,6 +100,7 @@ export function renderSymbolTemplate(source, scope = {}) {
 /**
  * 模板用到的自由变量，按首次出现排序；v-for 声明的局部变量不计入。
  * 编辑器用它自动生成参数表单，不需要让用户手写一份 props 声明。
+ * `ctx.标识` 走运行态上下文，不进入参数表。
  */
 export function symbolTemplateVariables(compiled) {
   const found = new Map()
@@ -143,8 +144,40 @@ function collectTextVariables(node, scope, record) {
 
 function expandIdentifiers(expression, locals, record, offset) {
   for (const name of identifiers(expression)) {
+    // `ctx` 是运行态上下文容器，不生成可编辑的 config 参数。
+    if (name === 'ctx') continue
     if (!locals.has(name)) record(name, offset)
   }
+}
+
+/**
+ * 模板里通过 `ctx.标识` 引用的运行态变量/函数（`ctx.温度` / `ctx.标签`）。
+ * 与普通模板参数分开统计：它们是宿主变量/函数清单，不是图元定义里的 config 参数。
+ * 返回标识符名列表（去重、按出现顺序）。
+ */
+export function symbolTemplateContextRefs(compiled) {
+  const names = new Set()
+  const collect = (expression) => {
+    for (const name of contextIdentifiers(expression)) names.add(name)
+  }
+  const walk = (children) => {
+    for (const node of children) {
+      if (node.type !== 'element') continue
+      for (const attr of node.attrs) {
+        if (typeof attr.value === 'string' && (attr.name.startsWith(':') || attr.name === 'v-if' || attr.name === 'v-else-if')) {
+          collect(attr.value)
+        }
+      }
+      if (node.tag === 'text') {
+        for (const child of node.children) {
+          if (child.type === 'expr') collect(child.source)
+        }
+      }
+      walk(node.children)
+    }
+  }
+  walk(compiled.root.children)
+  return [...names]
 }
 
 function forNames(expression) {

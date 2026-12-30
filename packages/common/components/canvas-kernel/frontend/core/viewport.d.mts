@@ -54,6 +54,10 @@ export interface CanvasFocusOptions {
   gap?: number
   /** 最大缩放倍数，默认 2。 */
   maxScale?: number
+  /** 保持当前缩放，只平移把对象居中（整页适应视图下聚光用）。 */
+  keepScale?: boolean
+  /** `keepScale` 时的目标缩放；缺省沿用计算出的缩放。 */
+  scale?: number
 }
 
 export function focusCanvasView(options: CanvasFocusOptions): CanvasViewport

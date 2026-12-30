@@ -306,6 +306,29 @@ body {
   #pages .bui-icon {
     font-size: 17px;
   }
+  /* 导航图标与标题必须同行。无头 `NavigationMenu` 给普通项走 `slots.default`（图标，块级
+     自定义元素），子菜单标题把图标与标题一起放进 `slots.title`（数组）：Element Plus 的
+     `el-menu-item` / `el-sub-menu__title` / `el-icon` 默认是块级容器，不改成横向 flex
+     图标就会独占一行或换到标题上方。BUI 皮肤的行排布由适配器 styles.css 承担。 */
+  .studio-shell .navigation-menu :is(.el-menu-item, .el-sub-menu__title),
+  .studio-shell .navigation-menu :is(.el-menu-item, .el-sub-menu__title) > .el-icon {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .studio-shell .navigation-menu :is(.el-menu-item, .el-sub-menu__title) > .el-icon {
+    width: auto;
+    margin: 0;
+    line-height: inherit;
+  }
+  .studio-shell .navigation-menu :is(.el-menu-item, .el-sub-menu__title) > .ui-icon {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+  }
+  .studio-shell .navigation-menu :is(.el-menu-item, .el-sub-menu__title) :is(span, a, .el-icon, .ui-icon) {
+    white-space: nowrap;
+  }
   .page-tab {
     border: 1px solid var(--el-border-color-lighter);
     box-sizing: border-box;

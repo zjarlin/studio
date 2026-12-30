@@ -86,7 +86,7 @@ function validateDefinition(value, ancestors) {
   if (value.name !== undefined && (typeof value.name !== 'string' || !value.name.trim() || value.name.length > 80)) {
     throw new Error('图元名称无效')
   }
-  const maxSize = value.composition === undefined ? 1024 : 8192
+  const maxSize = 8192
   if (!finite(value.width, 16, maxSize) || !finite(value.height, 16, maxSize) || !Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > 128) {
     throw new Error('图元尺寸或部件数量无效')
   }
@@ -172,7 +172,40 @@ function validateDefinition(value, ancestors) {
     ...(component ? { component } : {}),
     ...(composition ? { composition } : {}),
     ...(value.assetVersion !== undefined ? { assetVersion: validateAssetVersion(value.assetVersion) } : {}),
+    ...(value.properties !== undefined ? { properties: validateSymbolProperties(value.properties) } : {}),
   }
+}
+
+const SYMBOL_PROPERTY_KINDS = new Set(['text', 'number', 'select', 'color', 'boolean', 'binding', 'list', 'id', 'json'])
+
+/**
+ * 图元声明的面板属性（`properties`）：模板/HTML 参数的中文名等元数据，
+ * 与 `template.parameters` 按 `key` 对应；只校验面板用得到的形状，不复制模板参数的类型校验。
+ */
+function validateSymbolProperties(value) {
+  if (!Array.isArray(value) || value.length > 64) {
+    throw new Error('图元属性声明无效')
+  }
+  const keys = new Set()
+  return value.map((property) => {
+    if (!property || typeof property !== 'object' || Array.isArray(property) || !identifier(property.key)) {
+      throw new Error('图元属性键无效')
+    }
+    if (keys.has(property.key)) throw new Error('图元属性键重复')
+    keys.add(property.key)
+    if (property.label !== undefined && (typeof property.label !== 'string' || !property.label.trim() || property.label.length > 80)) {
+      throw new Error('图元属性标签无效')
+    }
+    if (property.kind !== undefined && !SYMBOL_PROPERTY_KINDS.has(property.kind)) {
+      throw new Error('图元属性类型无效')
+    }
+    return {
+      key: property.key,
+      ...(property.label !== undefined ? { label: property.label } : {}),
+      ...(property.kind !== undefined ? { kind: property.kind } : {}),
+      ...(property.default !== undefined ? { default: property.default } : {})
+    }
+  })
 }
 
 /** 组件键：只允许标识符形状，指向宿主在构建期注册的组件，不承载任何源码。 */
@@ -190,7 +223,22 @@ function validateSymbolComponent(value) {
   return { key: value.key }
 }
 
-const TEMPLATE_PARAMETER_TYPES = new Set(['number', 'string', 'boolean'])
+const TEMPLATE_PARAMETER_TYPES = new Set(['number', 'string', 'boolean', 'array'])
+
+/** 模板 / HTML 参数的默认值校验：标量按类型，数组要求元素是有界纯 JSON 且整体不超过 32K 字符。 */
+function validTemplateParameter(parameter) {
+  if (parameter.type === 'number') return typeof parameter.value === 'number' && Number.isFinite(parameter.value)
+  if (parameter.type === 'boolean') return typeof parameter.value === 'boolean'
+  if (parameter.type === 'array') {
+    if (!Array.isArray(parameter.value)) return false
+    try {
+      return JSON.stringify(parameter.value).length <= 32 * 1024
+    } catch {
+      return false
+    }
+  }
+  return typeof parameter.value === 'string' && parameter.value.length <= 2000
+}
 
 /**
  * 图元的模板声明：源码 + 参数默认值。这里只校验形状，语法与求值仍由
@@ -217,13 +265,7 @@ function validateSymbolTemplate(value) {
     if (!TEMPLATE_PARAMETER_TYPES.has(parameter.type)) {
       throw new Error('图元模板参数类型无效')
     }
-    const valid =
-      parameter.type === 'number'
-        ? typeof parameter.value === 'number' && Number.isFinite(parameter.value)
-        : parameter.type === 'boolean'
-          ? typeof parameter.value === 'boolean'
-          : typeof parameter.value === 'string' && parameter.value.length <= 2000
-    if (!valid) throw new Error('图元模板参数默认值与类型不一致')
+    if (!validTemplateParameter(parameter)) throw new Error('图元模板参数默认值与类型不一致')
     return { name: parameter.name, type: parameter.type, value: parameter.value }
   })
   return { source, parameters: normalized }
@@ -271,13 +313,7 @@ function validateSymbolHtml(value) {
     if (!TEMPLATE_PARAMETER_TYPES.has(parameter.type)) {
       throw new Error('图元 HTML 参数类型无效')
     }
-    const valid =
-      parameter.type === 'number'
-        ? typeof parameter.value === 'number' && Number.isFinite(parameter.value)
-        : parameter.type === 'boolean'
-          ? typeof parameter.value === 'boolean'
-          : typeof parameter.value === 'string' && parameter.value.length <= 2000
-    if (!valid) throw new Error('图元 HTML 参数默认值与类型不一致')
+    if (!validTemplateParameter(parameter)) throw new Error('图元 HTML 参数默认值与类型不一致')
     return { name: parameter.name, type: parameter.type, value: parameter.value }
   })
   if (value.vueSource !== undefined && typeof value.vueSource !== 'string') throw new Error('Vue 源码无效')

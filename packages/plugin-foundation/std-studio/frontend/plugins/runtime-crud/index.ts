@@ -13,7 +13,7 @@ import { UiSkinPlugin, currentUiSkinRegistry } from '@zjarlin/ui-overlay/ui-skin
 import type { Registry } from '../../kernel/registry'
 import { createRequestClient } from './client.ts'
 import { ShellRuntimeCrudService } from './service.ts'
-import { PARENT_SEGMENT_NAMES } from '../layout/menu'
+import { parentChainOfPath } from '../layout/menu'
 
 function normalizePath(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -33,10 +33,7 @@ function pageMenuOf(entry: RuntimeResourceEntry): PageMenu | undefined {
     : parentPath
       ? `${parentPath}/${explicit || `lc_${entry.code}`}`.replace(/\/+/g, '/')
       : explicit
-  const parentNames = parentPath
-    ?.split('/')
-    .filter(Boolean)
-    .map(segment => PARENT_SEGMENT_NAMES[segment] ?? segment)
+  const parentNames = parentPath ? parentChainOfPath(parentPath) : undefined
   const permission = 'permission' in menu && typeof menu.permission === 'string' ? menu.permission : undefined
   return {
     ...(parentNames?.length ? { parentName: parentNames.length === 1 ? parentNames[0] : parentNames } : {}),

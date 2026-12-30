@@ -3,7 +3,7 @@ const directoryIcons = new Map(
   Object.entries({
     系统管理: 'set-up',
     日志管理: 'document',
-    RBAC: 'user',
+    组织权限: 'users',
     基础设施: 'monitor',
     业务管理: 'connection',
     物联网: 'data-line',

@@ -201,6 +201,17 @@ function primary(state, scope) {
   throw new Error(`表达式无法解析：${token.value ?? token}`)
 }
 
+/**
+ * 模板表达式里 `ctx.标识` 引用的运行态名字（`ctx.温度` / `ctx.标签`）。
+ * 只做静态扫描：按出现的顺序去重返回，不改表达式求值。
+ */
+export function contextIdentifiers(source) {
+  const names = new Set()
+  const re = /ctx\.([\p{L}_$][\p{L}\p{N}_$]*)/gu
+  for (const match of String(source).matchAll(re)) names.add(match[1])
+  return [...names]
+}
+
 function lex(source) {
   const tokens = []
   let i = 0
@@ -225,8 +236,9 @@ function lex(source) {
       i = j + 1
       continue
     }
-    if (/[A-Za-z_$]/.test(ch)) {
-      const match = /^[A-Za-z_$][\w$]*/.exec(source.slice(i))
+    // 标识符允许中文：变量/函数标识就是 `ctx.温度` 这样写的，词法不认中文会整段求值失败。
+    if (/[\p{L}_$]/u.test(ch)) {
+      const match = /^[\p{L}_$][\p{L}\p{N}_$]*/u.exec(source.slice(i))
       tokens.push({ type: 'ident', value: match[0] })
       i += match[0].length
       continue

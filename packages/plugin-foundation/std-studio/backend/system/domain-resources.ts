@@ -14,11 +14,11 @@ import pages from './pages.json'
 export type PageKind = keyof typeof pages
 
 const menus: Readonly<Record<PageKind, Record<string, unknown>>> = {
-  dept: { name: '部门管理', path: 'dept', parentPath: '/system', icon: 'user', sort: 10, visible: true },
-  role: { name: '角色管理', path: 'role', parentPath: '/system', icon: 'user', sort: 20, visible: true },
-  post: { name: '岗位管理', path: 'post', parentPath: '/system', icon: 'postcard', sort: 30, visible: true },
-  tenant: { name: '租户管理', path: 'tenant', parentPath: '/system', icon: 'office-building', sort: 40, visible: true },
-  tenant_package: { name: '租户套餐', path: 'tenant-package', parentPath: '/system', icon: 'grid', sort: 50, visible: true },
+  dept: { name: '部门管理', path: 'dept', parentPath: '/system/organization', parentName: '组织权限', icon: 'user', sort: 10, visible: true },
+  role: { name: '角色管理', path: 'role', parentPath: '/system/organization', parentName: '组织权限', icon: 'user', sort: 20, visible: true },
+  post: { name: '岗位管理', path: 'post', parentPath: '/system/organization', parentName: '组织权限', icon: 'postcard', sort: 30, visible: true },
+  tenant: { name: '租户管理', path: 'tenant', parentPath: '/system/organization', parentName: '组织权限', icon: 'office-building', sort: 40, visible: true },
+  tenant_package: { name: '租户套餐', path: 'tenant-package', parentPath: '/system/organization', parentName: '组织权限', icon: 'grid', sort: 50, visible: true },
 }
 
 /** 日志资源的历史编码，只在清登记表残留时用，不再有任何页面/接口。 */

@@ -40,7 +40,7 @@ const emit = defineEmits<{
       @click="emit('select', item)"
       @contextmenu="(event: MouseEvent) => emit('contextmenu', item, event)"
     >
-      <UiIcon :size="16">
+      <UiIcon v-if="iconFor(item.icon)" :size="16">
         <Icon :icon="iconFor(item.icon)" />
       </UiIcon>
       <span class="app-menu-rail__label">{{ item.label }}</span>

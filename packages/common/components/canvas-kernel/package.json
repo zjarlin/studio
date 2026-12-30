@@ -34,6 +34,7 @@
     "./core/html-router-bridge": "./frontend/core/html-router-bridge.ts",
     "./core/html-storage": "./frontend/core/html-storage.ts",
     "./core/CanvasSurface.vue": "./frontend/core/CanvasSurface.vue",
+    "./core/viewport": "./frontend/core/viewport.mjs",
     "./core/ComponentLayer.vue": "./frontend/core/ComponentLayer.vue",
     "./layout/dag-layout": "./frontend/layout/dag-layout.mjs"
   },

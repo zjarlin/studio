@@ -1,6 +1,6 @@
 import { applyViewOverrides, type ViewOverride } from '../views/model'
 import type { Entry } from '../../kernel/registry'
-import { PARENT_SEGMENT_NAMES } from './menu'
+import { parentChainOfPath } from './menu'
 
 /**
  * 菜单树右键编辑：把「注册表条目 + 视图覆盖」投影成可编辑的树，再把编辑结果写回 `studio_view` 覆盖表。
@@ -40,10 +40,17 @@ function parentNamesOf(entry: Entry): string[] {
     const names = declared.map((name) => String(name).trim()).filter(Boolean)
     if (names.length > 0) return names
   }
-  if (typeof declared === 'string' && declared.trim() !== '') return [declared.trim()]
-  const parent = entry.menu?.parent?.replace(/^\/+|\/+$/g, '')
+  if (typeof declared === 'string' && declared.trim() !== '') {
+    const parent = entry.menu?.parent
+    if (parent) {
+      const chain = parentChainOfPath(parent)
+      return chain.length > 0 ? chain : [declared.trim()]
+    }
+    return [declared.trim()]
+  }
+  const parent = entry.menu?.parent
   if (!parent) return []
-  return parent.split('/').map((segment) => PARENT_SEGMENT_NAMES[segment] ?? segment)
+  return parentChainOfPath(parent)
 }
 
 /**

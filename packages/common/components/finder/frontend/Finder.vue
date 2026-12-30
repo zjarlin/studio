@@ -42,6 +42,14 @@ const props = withDefaults(
     /** 空栏提示；宿主传入已翻译文案。 */
     emptyText?: string
     /**
+     * 列表还在加载：栏内显示 `loadingText` 而不是 `emptyText`。
+     *
+     * 加载态和「（空）」是两回事：数据没到货就画空目录，用户会以为清单是空的。
+     */
+    loading?: boolean
+    /** 加载态文案；宿主传入已翻译文案。 */
+    loadingText?: string
+    /**
      * 每栏每页条数；`0` 关闭分页（一栏铺到底，靠纵向滚动）。
      *
      * 默认开：图元 579 条、模型 99 条时一栏就是几万像素高，栏底的分页条根本看不见，
@@ -69,6 +77,8 @@ const props = withDefaults(
     columnWidth: 220,
     label: '',
     emptyText: '',
+    loading: false,
+    loadingText: '加载中',
     pageSize: FINDER_PAGE_SIZE,
     pagerPrevLabel: '上一页',
     pagerNextLabel: '下一页',
@@ -400,7 +410,16 @@ defineExpose({ focusFirst, selectedPath: innerPath, goUp })
               <Icon name="ep:arrow-right" />
             </UiIcon>
           </li>
-          <li v-if="!column.items.length" class="finder__empty" role="presentation">
+          <li
+            v-if="loading"
+            class="finder__empty finder__empty--loading"
+            role="status"
+            aria-busy="true"
+          >
+            <span class="finder__spinner" aria-hidden="true" />
+            <span>{{ loadingText }}</span>
+          </li>
+          <li v-else-if="!column.items.length && !loading" class="finder__empty" role="presentation">
             {{ emptyText }}
           </li>
           <!-- 筛选后条目可能一页都放不下：那是「没有匹配」，不是「空目录」，两句要分开。 -->
@@ -635,5 +654,29 @@ defineExpose({ focusFirst, selectedPath: innerPath, goUp })
   padding: 8px;
   color: var(--el-text-color-placeholder);
   font-size: 12px;
+}
+/* 加载态与空态同一位：栏内占剩余高度居中，不额外拉出一条独立区块。 */
+.finder__empty--loading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+}
+.finder__spinner {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--el-border-color-lighter);
+  border-top-color: var(--el-color-primary);
+  border-radius: 50%;
+  animation: finder-spin 0.8s linear infinite;
+}
+@keyframes finder-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 </style>

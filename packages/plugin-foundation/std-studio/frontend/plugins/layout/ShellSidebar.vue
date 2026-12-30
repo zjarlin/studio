@@ -52,7 +52,7 @@ const emit = defineEmits<{
         @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"
       >
         <template #icon="{ item }">
-          <UiIcon :size="16">
+          <UiIcon v-if="props.iconFor(item.icon)" :size="16">
             <Icon :icon="props.iconFor(item.icon)" />
           </UiIcon>
         </template>

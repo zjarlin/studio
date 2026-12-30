@@ -12,7 +12,7 @@ import UserMenu from './UserMenu.vue'
 import ShellIcon from './ShellIcon.vue'
 import Contribution from './Contribution.vue'
 import ShellBrand from './ShellBrand.vue'
-import { flattenShellMenu, type ShellMenuItem } from './menu'
+import { flattenShellMenu, shellIconName, type ShellMenuItem } from './menu'
 import { PageAgent, providePageAgent, type PageAgentService } from '@zjarlin/system-agent/components/page-agent'
 const props = defineProps<{
   menu: ShellMenuItem[]
@@ -139,7 +139,7 @@ async function toggleFullscreen() {
     navigation-label="工作台导航"
     toggle-label="切换菜单"
     menu-id="pages"
-    :icon-for="(name?: string) => name || undefined"
+    :icon-for="shellIconName"
     @toggle-menu="emit('toggleMenu')"
     @select="selectMenu"
     @contextmenu="(item: NavigationItem, event: MouseEvent) => emit('contextmenu', item, event)"

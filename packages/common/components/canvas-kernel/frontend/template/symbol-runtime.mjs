@@ -5,7 +5,7 @@
 // 两种定义写法：`template` 求值成 SVG parts（画布直接画），`html` 求值成 HTML 片段
 // （宿主排版后截快照）。二者共用同一份参数与节点覆盖，选择一个即可，不允许同时存在。
 
-import { compileSymbolTemplate, renderSymbolParts } from './symbol-template.mjs'
+import { compileSymbolTemplate, renderSymbolParts, symbolTemplateContextRefs } from './symbol-template.mjs'
 import { chartSymbolParts } from './chart-symbol.mjs'
 import {
   HTML_SYMBOL_RUNTIME_DEFAULTS,
@@ -36,6 +36,17 @@ export function templateScope(symbol, config) {
  */
 export const RUNTIME_SCOPE_KEYS = ['value', 'quality', 'state', 'label', 'fillFraction']
 
+/** 模板里 `ctx.标识` 的引用列表；图元没有写 `ctx.x` 时不产生任何额外依赖。 */
+export function templateContextRefs(symbol) {
+  const source = symbol?.template?.source
+  if (typeof source !== 'string' || !source.trim()) return []
+  try {
+    return symbolTemplateContextRefs(compileSymbolTemplate(source))
+  } catch {
+    return []
+  }
+}
+
 function runtimeScope(symbol, config, runtime) {
   const scope = templateScope(symbol, config)
   for (const key of RUNTIME_SCOPE_KEYS) {
@@ -49,6 +60,11 @@ function runtimeScope(symbol, config, runtime) {
       if (key && !(key in scope)) scope[key] = value
     }
   }
+  // 运行态 ctx：图元模板里写 `ctx.温度` 直接读到宿主推送的变量/函数快照。
+  // 设计态没有 runtimeContext：ctx 仍然存在（空对象），模板可以先写 `ctx.温度 ?? 0` 直接拿到图元。
+  scope.ctx = runtime?.runtimeContext && typeof runtime.runtimeContext === 'object'
+    ? runtime.runtimeContext
+    : {}
   return scope
 }
 
@@ -157,16 +173,24 @@ export function templateProperties(symbol) {
       (parameter) => !(symbol?.template?.parameters ?? []).some((known) => known?.name === parameter?.name)
     )
   ]
+  // 图元可以用 `properties` 声明参数的中文名等面板元数据；参数名只是变量标识符，不该直接当标签显示。
+  const declared = new Map(
+    (Array.isArray(symbol?.properties) ? symbol.properties : [])
+      .filter((item) => item && typeof item.key === 'string')
+      .map((item) => [item.key, item])
+  )
   return parameters
     .filter((parameter) => typeof parameter?.name === 'string' && parameter.name)
     .map((parameter) => {
       const kind =
-        parameter.type === 'boolean' ? 'boolean' : parameter.type === 'string' ? 'text' : 'number'
+        parameter.type === 'boolean' ? 'boolean' : parameter.type === 'string' ? 'text' : parameter.type === 'array' ? 'json' : 'number'
+      const extra = declared.get(parameter.name)
       return {
+        ...(extra ?? {}),
         key: parameter.name,
-        label: parameter.name,
-        kind,
-        default: parameter.value
+        label: extra?.label ?? parameter.name,
+        kind: extra?.kind ?? kind,
+        default: extra?.default !== undefined ? extra.default : parameter.value
       }
     })
 }

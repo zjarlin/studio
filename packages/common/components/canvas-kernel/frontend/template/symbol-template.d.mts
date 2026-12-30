@@ -30,6 +30,8 @@ export interface SymbolTemplateVariable {
   usages: number[]
 }
 export function symbolTemplateVariables(compiled: CompiledSymbolTemplate): SymbolTemplateVariable[]
+/** 模板里 `ctx.标识` 引用的运行态变量/函数名（去重、按出现顺序）。 */
+export function symbolTemplateContextRefs(compiled: CompiledSymbolTemplate): string[]
 
 export interface SymbolTemplateDefinitionInput {
   code: string

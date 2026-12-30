@@ -43,7 +43,13 @@ export function buildShellMenu(entries: readonly Entry[]): ShellMenuItem[] {
       prefix = `${prefix}/${name}`
       let directory = level.find((item) => item.key === `dir:${prefix}` && item.children !== undefined)
       if (directory === undefined) {
-        directory = { key: `dir:${prefix}`, title: name, order: page.order, children: [] }
+        directory = {
+          key: `dir:${prefix}`,
+          title: name,
+          ...(name === PERMISSION_DIRECTORY_NAME ? { icon: directoryIconFor(PERMISSION_DIRECTORY_NAME) } : {}),
+          order: page.order,
+          children: [],
+        }
         level.push(directory)
       }
       directory.order = Math.min(directory.order, page.order)
@@ -63,6 +69,9 @@ export function flattenShellMenu(items: readonly ShellMenuItem[]): ShellMenuPage
 /**
  * 菜单目录链：优先 `parentName`，否则沿 `parent` 路径从 `PARENT_SEGMENT_NAMES` 取中文名。
  * 只看路径最后一段会把 `/system` 变成「system」，菜单多出一层英文目录。
+ *
+ * `parentName` 是字符串时同时给了 `parent`（如 `/system/organization`），前面的目录段
+ * （`系统管理`）不能丢：返回整条父路径链，再把声明名当成最深目录。
  */
 function parentNamesOf(entry: Entry): readonly string[] {
   const declared = entry.menu?.parentName
@@ -70,10 +79,16 @@ function parentNamesOf(entry: Entry): readonly string[] {
     const names = declared.map((name) => String(name).trim()).filter(Boolean)
     if (names.length > 0) return names
   }
-  if (typeof declared === 'string' && declared.trim() !== '') return [declared.trim()]
-  const parent = entry.menu?.parent?.replace(/^\/+|\/+$/g, '')
+  const parent = entry.menu?.parent
+  if (typeof declared === 'string' && declared.trim() !== '') {
+    if (parent) {
+      const chain = parentChainOfPath(parent)
+      if (chain.length > 0) return chain
+    }
+    return [declared.trim()]
+  }
   if (!parent) return []
-  return parent.split('/').map((segment) => PARENT_SEGMENT_NAMES[segment] ?? segment)
+  return parentChainOfPath(parent)
 }
 
 /** 菜单路径段 → 目录中文名；运行时资源与视图树共用同一套段名。 */
@@ -89,9 +104,43 @@ export const PARENT_SEGMENT_NAMES: Record<string, string> = {
   mail: '邮件管理',
   sms: '短信管理',
   notify: '站内信管理',
-  organization: 'RBAC',
+  organization: '组织权限',
   tenant: '租户管理',
 }
+
+/**
+ * 菜单路径段组合 → 目录中文名（多段优先于单段）。
+ *
+ * `/system/organization` 只给单段表会得到「系统管理 / organization」两级目录，
+ * 用户要的是「系统管理」下的一级目录「组织权限」；因此按整条路径先查这张表。
+ */
+export const PARENT_PATH_NAMES: Record<string, string> = {
+  '/system/organization': '组织权限',
+}
+
+/** 「系统管理」下的权限分组目录名：部门/角色/岗位/租户/租户套餐都挂在这里。 */
+export const PERMISSION_DIRECTORY_NAME = '组织权限'
+
+/** 目录路径 → 目录中文名：整条路径优先（如 `/system/organization`），再按最后一段查单段表；未登记的段原样返回。 */
+export function directoryNameOfPath(path: string): string {
+  if (PARENT_PATH_NAMES[path]) return PARENT_PATH_NAMES[path]
+  const segment = path.replace(/^\/+|\/+$/g, '').split('/').pop() ?? ''
+  return PARENT_SEGMENT_NAMES[segment] ?? path
+}
+
+/** 逐段把父路径翻成目录链：取每段的前缀去查整条路径表，再回落到单段表。 */
+export function parentChainOfPath(parent: string): string[] {
+  const segments = parent.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean)
+  if (segments.length === 0) return []
+  let prefix = ''
+  return segments.map((segment) => {
+    prefix = `${prefix}/${segment}`
+    return directoryNameOfPath(prefix)
+  })
+}
+
+/** 菜单图标名规整：无头短名原样交给 `Icon`；空值不画（调用方各自有兜底）。 */
+export const shellIconName = (name?: string) => name?.trim() || undefined
 
 function sortNodes(nodes: ShellMenuItem[]): void {
   nodes.sort((left, right) => left.order - right.order || left.title.localeCompare(right.title, 'zh-CN') || left.key.localeCompare(right.key))

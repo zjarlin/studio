@@ -30,6 +30,10 @@ export interface CanvasFocusBounds {
 export interface CanvasFocusOptions {
   gap?: number
   maxScale?: number
+  /** 保持当前缩放，只平移把对象带到视口中央（整页适应视图下聚光用）。 */
+  keepScale?: boolean
+  /** `keepScale` 时的目标缩放；缺省取当前视口缩放。 */
+  scale?: number
 }
 
 export interface CanvasSurfaceHandle {

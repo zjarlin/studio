@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { validateSymbolDefinition } from '../frontend/catalog/catalog.mjs'
+import { templateProperties } from '../frontend/template/symbol-runtime.mjs'
 // 图元的几何已种入数据库（iot-scada 的 V20261117_010000 起四批迁移）：
 // 这里校验的就是「库里的那一份」—— 真跑 SQLite 迁移链读出来，源码树里没有 JSON 副本。
 import { loadSymbolBatch } from '../frontend/catalog/symbol-database.mjs'
@@ -22,6 +23,72 @@ test('组件图元只保存组件键，不保存源码', () => {
   assert.deepEqual(validated.component, { key: 'process-value-display' })
   assert.equal(validated.html, undefined)
   assert.equal(validated.template, undefined)
+})
+
+test('模板参数 array 类型与 8192 尺寸上限均通过，非法数组与越界尺寸被拒', () => {
+  const ok = validateSymbolDefinition({
+    ...base,
+    template: {
+      source: '<rect x="0" y="0" width="8" height="8"/>',
+      parameters: [{ name: 'rows', type: 'array', value: [{ label: 'a', pct: 50 }] }]
+    }
+  })
+  assert.equal(ok.template.parameters[0].type, 'array')
+  assert.throws(
+    () => validateSymbolDefinition({ ...base, template: { source: '<rect/>', parameters: [{ name: 'rows', type: 'array', value: 'x' }] } }),
+    /参数默认值与类型不一致/
+  )
+  assert.throws(
+    () => validateSymbolDefinition({ ...base, template: { source: '<rect/>', parameters: [{ name: 'rows', type: 'array', value: [{ x: 'y'.repeat(40000) }] }] } }),
+    /参数默认值与类型不一致/
+  )
+  assert.equal(validateSymbolDefinition({ ...base, width: 1920, height: 226 }).width, 1920)
+  assert.throws(() => validateSymbolDefinition({ ...base, width: 8193 }), /尺寸或部件数量无效/)
+  assert.throws(() => validateSymbolDefinition({ ...base, width: 15 }), /尺寸或部件数量无效/)
+})
+
+test('属性面板把 array 型模板参数当作 json 控件，标量参数保持原有 kind', () => {
+  const symbol = {
+    ...base,
+    template: {
+      source: '<rect x="0" y="0" width="8" height="8"/>',
+      parameters: [
+        { name: 'rows', type: 'array', value: [{ label: 'a', pct: 50 }] },
+        { name: 'title', type: 'string', value: '标题' },
+        { name: 'count', type: 'number', value: 3 },
+        { name: 'on', type: 'boolean', value: true }
+      ]
+    }
+  }
+  const kinds = Object.fromEntries(templateProperties(symbol).map((item) => [item.key, item.kind]))
+  assert.deepEqual(kinds, { rows: 'json', title: 'text', count: 'number', on: 'boolean' })
+  assert.deepEqual(templateProperties(symbol).find((item) => item.key === 'rows')?.default, [{ label: 'a', pct: 50 }])
+})
+
+test('图元声明的 properties 中文标签经校验保留，并成为模板参数的属性面板标签', () => {
+  const symbol = validateSymbolDefinition({
+    ...base,
+    template: {
+      source: '<rect x="0" y="0" width="8" height="8"/>',
+      parameters: [
+        { name: 'label', type: 'string', value: '流量' },
+        { name: 'value', type: 'number', value: 68.5 }
+      ]
+    },
+    properties: [
+      { key: 'label', label: '变量名称', kind: 'text', default: '流量' },
+      { key: 'value', label: '示数', kind: 'number', default: 68.5 }
+    ]
+  })
+  const byKey = Object.fromEntries(templateProperties(symbol).map((item) => [item.key, item]))
+  assert.equal(byKey.label.label, '变量名称')
+  assert.equal(byKey.value.label, '示数')
+  // 未声明中文名的参数仍回落到参数名。
+  assert.equal(templateProperties({ ...base, template: { source: '<rect/>', parameters: [{ name: 'count', type: 'number', value: 3 }] } })[0].label, 'count')
+  assert.throws(() => validateSymbolDefinition({ ...base, properties: [{ key: 'bad key' }] }), /图元属性键无效/)
+  assert.throws(() => validateSymbolDefinition({ ...base, properties: [{ key: 'a' }, { key: 'a' }] }), /图元属性键重复/)
+  assert.throws(() => validateSymbolDefinition({ ...base, properties: [{ key: 'a', label: ' ' }] }), /图元属性标签无效/)
+  assert.throws(() => validateSymbolDefinition({ ...base, properties: [{ key: 'a', kind: 'wat' }] }), /图元属性类型无效/)
 })
 
 test('组件键必须是字母开头的标识符', () => {

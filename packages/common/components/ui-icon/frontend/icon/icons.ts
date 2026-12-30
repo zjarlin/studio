@@ -43,3 +43,6 @@ export const resolveIcon = (name: string): Component | undefined => {
 
 /** 本地图标表是否包含该无头短名；`ep:*` 等兼容名先规整。 */
 export const hasLocalIcon = (name: string): boolean => localIcons.has(toIconKey(name))
+
+/** 作为可渲染的组件：无头短名使命中本地图标；找不到时退回有名字的图标组件。 */
+export const iconComponentOf = (name: string): Component | string => resolveIcon(name) ?? name
