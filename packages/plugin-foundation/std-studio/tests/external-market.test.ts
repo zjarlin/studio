@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import { zipSync, strToU8 } from 'fflate'
 import {openDatabase} from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import {bunSqliteDriver} from '@zjarlin/tgm-ext/bun-sqlite'
+import {postgresDriver} from '@zjarlin/tgm-ext/postgres'
 import { verifyArtifact } from '../backend/model/artifact.ts'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { ExternalMarket } from '../backend/service/external-market.ts'
@@ -35,7 +36,7 @@ test('制品拒绝重复、宽泛或无所属插件的操作授权声明',()=>{
 })
 
 test('插件授权跟随注册路由的制品，升级撤回声明或卸载时清理归属',async()=>{
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const root = new Context()
   const routes = new PluginRoutes()
   root.provide('std:http',{register:(path:string,handle:Parameters<PluginRoutes['register']>[1])=>routes.register(path,handle)})
@@ -65,7 +66,7 @@ test('插件授权跟随注册路由的制品，升级撤回声明或卸载时�
 })
 
 test('资源跟随版本和启用状态，禁止读取清单和后端入口', async () => {
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const market = new ExternalMarket(new Context(),new ArtifactRepository(db),undefined)
   const {bytes,row} = pack('1.0.0',false,{'assets/model.glb':strToU8('model')})
   await market.start()
@@ -102,7 +103,7 @@ test('不接受越界路径、错误摘要、入口冒名', async () => {
 })
 
 test('自动更新后已下发版本的旧内容寻址分块继续可读，停用后停止读取',async()=>{
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const market = new ExternalMarket(new Context(),new ArtifactRepository(db),undefined)
   const old = pack('1.0.0',false,{'assets/model.glb':strToU8('old')})
   const next = pack('1.1.0',false,{'assets/model.glb':strToU8('new')})
@@ -126,7 +127,7 @@ test('自动更新后已下发版本的旧内容寻址分块继续可读，停�
 })
 
 test('停用跟新与卸载停止跟随',async()=>{
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const repo = new ArtifactRepository(db)
   const market = new ExternalMarket(new Context(), repo)
   await market.start()
@@ -143,7 +144,7 @@ test('停用跟新与卸载停止跟随',async()=>{
 })
 
 test('上传只入库，安装后升级，同版本不可覆盖', async () => {
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const repo = new ArtifactRepository(db)
   const market = new ExternalMarket(new Context(), repo, undefined)
   await market.start()
@@ -163,7 +164,7 @@ test('上传只入库，安装后升级，同版本不可覆盖', async () => {
 })
 
 test('强依赖自动安装最新稳定版，可选依赖不下载', async () => {
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const files = new Map<string, Buffer>()
   const releases = ['main','required','optional'].flatMap(key => ['1.0.0','1.10.0','1.9.0'].map(version => {
     const id = `std-plugin-${key}`
@@ -192,7 +193,7 @@ test('强依赖自动安装最新稳定版，可选依赖不下载', async () =>
 
 
 test('历史版本可切换并固定，重复操作幂等', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const repo = new ArtifactRepository(db)
   const market = new ExternalMarket(new Context(), repo)
   const v1 = pack('1.0.0')
@@ -234,7 +235,7 @@ test('历史版本可切换并固定，重复操作幂等', async () => {
 })
 
 test('自动更新开关打开后升级，关闭后固定且重启仍生效', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const repo = new ArtifactRepository(db)
   const market = new ExternalMarket(new Context(), repo)
   await market.start()
@@ -281,7 +282,7 @@ test('自动更新开关打开后升级，关闭后固定且重启仍生效', as
 })
 
 test('插件日志来源由制品作用域绑定，不能冒用其他插件 id', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', {postgresDriver, bunSqliteDriver})
   const root = new Context()
   const routes = new PluginRoutes()
   const registered: Array<{ owner: string; title: string }> = []

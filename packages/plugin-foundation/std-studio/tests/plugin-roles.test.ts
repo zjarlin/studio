@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { openDatabase, type HostDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { PluginRoles } from '../backend/system/plugin-roles.ts'
 import { Tenants } from '../backend/system/tenants.ts'
@@ -13,7 +14,7 @@ async function fixture(connection:string,run:(db:HostDatabase,roles:PluginRoles,
   if (connection!=='sqlite::memory:' && !/^postgres(?:ql)?:\/\/.+\/studio_test_plugin_roles_\d+$/.test(connection)) {
     throw Error('插件角色测试必须使用独立临时数据库')
   }
-  const db = await openDatabase(connection,runtime)
+  const db = await openDatabase(connection, { postgresDriver, bunSqliteDriver })
   try {
     if (db.dialect==='postgres' && (await db.query('SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() LIMIT 1')).length) {
       throw Error('插件角色测试库必须为空')

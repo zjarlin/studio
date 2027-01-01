@@ -9,6 +9,8 @@ const route = useRoute()
 const registry = service<Registry>('std:layout')
 const views = service<ViewsService>('std:views')
 const page = computed(() => findPageByPath(registry.pages, route.path))
+/** 同一路径重新注册（源码调试热更新）时递增的版本：组件据此重挂，而不是复用旧实例。 */
+const revision = computed(() => (page.value ? registry.revisions.get(page.value.id) ?? 0 : 0))
 const allowed = computed(() => {
   const permitted = views.permissions.value
   if (permitted === null || permitted === undefined) return true
@@ -16,7 +18,7 @@ const allowed = computed(() => {
 })
 </script>
 <template>
-  <section v-if="page && allowed" :key="page.id" :id="page.id ? 'page' : 'market'">
+  <section v-if="page && allowed" :key="`${page.id}\u0000${revision}`" :id="page.id ? 'page' : 'market'">
     <Contribution :entry="page" />
   </section>
   <UiEmpty v-else-if="page" description="当前角色没有该视图的权限"><RouterLink to="/">返回首页</RouterLink></UiEmpty>

@@ -18,6 +18,8 @@ import { Plc4x, loadDriverSource } from '../index.ts'
 import type { PlcDriver, PlcDriverDescriptor } from '../index.ts'
 import type { PlcHealth, PlcTag } from '../../shared/index.ts'
 import type {
+  DeviceAddressScanOptions,
+  DeviceAddressScanResult,
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,
@@ -179,6 +181,11 @@ export class ClientRuntime {
     return this.runtime.supportsFrames(connection)
   }
 
+  /** 该连接是否声明了地址扫描能力；不建链。 */
+  supportsAddressScan(connection: DeviceConnectionLike): boolean {
+    return this.runtime.supportsAddressScan(connection)
+  }
+
   /** 某连接当前会话是否仍可用；没有会话或已断开时返回 false。 */
   isConnected(connection: DeviceConnectionLike): boolean {
     return this.runtime.isConnected(connection)
@@ -223,6 +230,13 @@ export class ClientRuntime {
     options?: DeviceEventTypeBrowseOptions,
   ): Promise<DeviceEventTypeNode> {
     return await this.runtime.browseEventTypes(connection, options)
+  }
+
+  async scanAddresses(
+    connection: DeviceConnectionLike,
+    options?: DeviceAddressScanOptions,
+  ): Promise<DeviceAddressScanResult> {
+    return await this.runtime.scanAddresses(connection, options)
   }
 
   async subscribeFrames(

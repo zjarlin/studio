@@ -22,6 +22,7 @@ import {
 } from "../shared/uri.ts"
 import { PlcConnectionImpl } from "./connection.ts"
 import type { PlcClient, PlcConnection, PlcDriver, PlcDriverDescriptor } from "./contract.ts"
+import type { DeviceAddressScanOptions, DeviceAddressScanResult } from "../shared/device/contract.ts"
 import { openRegisteredPlcClient } from "./push-client.ts"
 import type { PlcLogFields, PlcLogLevel, PlcLogger } from "./log.ts"
 import { DriverRegistry, describeDriver } from "./registry.ts"
@@ -305,8 +306,28 @@ export class Plc4x extends Service {
     return connection
   }
 
+  /** 自动寻址：只读探测一条连接或 URI；一次性连接用完即关。 */
+  async scanAddresses(
+    source: string | PlcConnectOptionsInput,
+    options: DeviceAddressScanOptions = {},
+  ): Promise<DeviceAddressScanResult> {
+    const connection = typeof source === "string"
+      ? this.createFromConnectionString(source)
+      : this.create(source)
+    try {
+      return await connection.scanAddresses(options)
+    } finally {
+      if (typeof source === "string" || !this.connections.has(connection.id)) {
+        await connection.close()
+      }
+    }
+  }
+
   /** 不建链、只装配：给「先登记、按需连」的场景（测试替身也走这条）。 */
-  create(source: string | PlcConnectOptionsInput, tags?: readonly PlcTag[]): PlcConnection {
+  create(
+    source: string | PlcConnectOptionsInput,
+    tags?: readonly PlcTag[],
+  ): PlcConnection {
     const resolved = this.resolve(source, tags)
     const existing = this.connections.get(resolved.id)
     if (existing !== undefined) return existing
@@ -590,6 +611,7 @@ export function apply(ctx: Context, config: Plc4xConfig): void {
 
 export default { name, provide, Config, apply }
 
+export type { DeviceAddressScanEntry, DeviceAddressScanOptions, DeviceAddressScanResult, DeviceAddressScanStatus, DeviceAddressScanner } from "../shared/device/contract.ts"
 export type {
   PlcCapabilities,
   PlcClient,

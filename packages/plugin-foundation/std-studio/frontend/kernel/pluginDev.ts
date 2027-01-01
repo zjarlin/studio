@@ -5,20 +5,22 @@ export const pluginDevQuery = 'pluginDev'
 export const pluginDevEndpoint = '/__std-plugin-dev'
 
 /**
- * 调试入口的缓存戳：`<entry>?v=<戳>`。
+ * 调试入口的缓存戳：`<entry>?t=<戳>&import`。
  *
- * ESM 模块按 URL 缓存实例，同一个 URL 永远不会重新求值。源码调试时插件入口和它引用的共享包
- * （studio 的 ui-overlay-adapter-blender 等）随时会变，戳必须跟着变，浏览器才会重新拉模块。
- * 用当前时间即可：每次页面加载/重新挂载都拿一个新戳，旧模块图不会被复用。
+ * 用 Vite 认的 `t`（immutable/版本戳）：Vite 只把 `t` 当自己的缓存/转换版本戳，
+ * 其他查询串会被忽略；入口改 `t` 后，子模块继承的 `?t=` 也一起更新。
  */
 export function devEntryUrl(entry: string, origin: string, stamp: number = Date.now()): string {
   const url = new URL(entry, origin)
-  url.searchParams.set('v', String(stamp))
+  url.searchParams.set('t', String(stamp))
+  // Vite 的 importAnalysis 对入口模块注入 `import.meta.hot = createHotContext(import.meta.url)`；
+  // 只有 `?import` 查询串才会让 `import.meta.url` 带上它，HMR 图里才认得出这条入口。
+  url.searchParams.set('import', '')
   return url.href
 }
 
 /**
- * 单调递增的模块戳：同一毫秒内连点两次重载不能给出同一个 `v`，否则 ESM 直接复用旧模块实例。
+ * 单调递增的模块戳：同一毫秒内连点两次重载不能给出同一个 `t`，否则 ESM 直接复用旧模块实例。
  * 供 loader 的调试会话使用，纯函数便于测试。
  */
 export function makeDevStampClock(now: () => number = Date.now): () => number {
@@ -43,7 +45,7 @@ export type PluginDevDescriptor = z.infer<typeof pluginDevDescriptor>
 
 export interface ActivePluginDev extends PluginDevDescriptor {
   origin: string
-  /** 本次调试会话的时间戳：拼进入口 URL 的 `?v=`，让浏览器重新加载整张模块图。 */
+  /** 本次调试会话的时间戳：拼进入口 URL 的 `?t=`，让浏览器重新加载整张模块图。 */
   stamp?: number
 }
 
@@ -56,7 +58,31 @@ export interface PluginDependencyItem {
 }
 
 /**
+ * 调试目标自身是否可用：
+ * - 未安装：仍按源码调试（本地 Vite 还没上传制品时也能调）；
+ * - 已安装但被市场停用：拒绝，不能让 `pluginDev` 绕过停用把页面挂回来。
+ */
+export interface PluginDevTargetState {
+  id: string
+  name: string
+  installed: boolean
+  enabled: boolean
+}
+
+export function pluginDevDisabledReason(
+  root: { id: string },
+  items: readonly PluginDevTargetState[],
+): string | undefined {
+  const self = items.find((item) => item.id === root.id)
+  if (self && self.installed && !self.enabled) {
+    return `插件「${self.name}」已停用，启用后才能继续源码调试`
+  }
+  return undefined
+}
+
+/**
  * 计算调试插件的依赖闭包：
+ * - 调试目标被停用时整体拒绝；
  * - `requires` 必须是已激活插件，缺失时不加载调试插件；
  * - `optional` 只在该插件已激活时加载；
  * - 依赖的依赖继续按同一规则展开，返回顺序满足先依赖后依赖方。
@@ -123,6 +149,10 @@ export function readPluginDevOrigin(href: string): string | undefined {
     throw Error('pluginDev 必须与宿主同主机或位于回环地址')
   }
   return target.origin
+}
+
+export function pluginDevHmrEntryUrl(origin: string): string {
+  return `${origin.replace(/\/+$/, '')}/@vite/client`
 }
 
 export async function loadPluginDev(origin: string, fetcher: typeof fetch = fetch): Promise<ActivePluginDev> {

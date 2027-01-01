@@ -48,7 +48,8 @@ const paths: Record<string, string> = {
   magnet: 'M4 3v5a4 4 0 0 0 8 0V3h-3v5a1 1 0 0 1-2 0V3zm0 3h3m2 0h3',
   coin: 'M8 13.5A5.5 5.5 0 1 0 8 2.5a5.5 5.5 0 0 0 0 11Zm0-3v-5m-1.8 2.5h3.6',
   zoomIn: 'M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm3.5-1.5L14 14M5 7h4M7 5v4',
-  zoomOut: 'M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm3.5-1.5L14 14M5 7h4'
+  zoomOut: 'M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm3.5-1.5L14 14M5 7h4',
+  clock: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12Zm0-9v3.5l2.5 1.5'
 }
 
 const aliases: Record<string, string> = {
@@ -63,7 +64,7 @@ const aliases: Record<string, string> = {
   Postcard: 'document', Coin: 'coin', Document: 'document', Bell: 'bell', VideoPause: 'pause', VideoPlay: 'play', Grid: 'grid',
   Monitor: 'monitor', Setting: 'setting', Search: 'search', Download: 'download', Upload: 'upload', Plus: 'plus', Refresh: 'refresh',
   Connection: 'connection', Operation: 'setting', MagicStick: 'lightning', Expand: 'fullscreen', Fold: 'fullscreen', SetUp: 'setting',
-  Odometer: 'aim', PictureFilled: 'picture', View: 'monitor'
+  Odometer: 'aim', PictureFilled: 'picture', View: 'monitor', Clock: 'clock'
 }
 
 const fallbackIconName = Object.keys(paths)[0] ?? 'plus'
@@ -167,6 +168,7 @@ export const StarFilled = icon('star')
 export const Aim = icon('aim')
 export const Cpu = icon('cpu')
 export const Odometer = icon('aim')
+export const Clock = icon('clock')
 export const Box = icon('box')
 export const CopyDocument = icon('copy')
 export const Files = icon('files')

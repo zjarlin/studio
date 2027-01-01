@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { Context } from '@deepseek-ai/cordis'
 import { zipSync, strToU8 } from 'fflate'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { ExternalMarket } from '../backend/service/external-market.ts'
 
@@ -22,7 +23,7 @@ function pack(version: string) {
 }
 
 async function setup() {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   const market = new ExternalMarket(new Context(), new ArtifactRepository(db), false)
   await market.start()
   return { db, market }

@@ -35,6 +35,14 @@ export { PLC_ERROR_CODES, PlcError, isTransportLoss, toPlcError } from "./errors
 export type { PlcHealth, PlcHealthStatus } from "./health.ts"
 export type { SerialPortInfo } from "./serial.ts"
 export type {
+  DeviceAddressScanEntry,
+  DeviceAddressScanOptions,
+  DeviceAddressScanResult,
+  DeviceAddressScanStatus,
+  DeviceAddressScanner,
+} from "./device/contract.ts"
+export { supportsAddressScan } from "./device/contract.ts"
+export type {
   ModbusAreaName,
   ModbusAreaSpec,
   ModbusDialect,

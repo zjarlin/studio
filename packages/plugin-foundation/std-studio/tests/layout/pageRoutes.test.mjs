@@ -74,3 +74,13 @@ test('页面卸载后路由随之移除并回到未注册状态', async () => {
     expect(router.currentRoute.value.name).toBe('not-found')
   } finally { sync.dispose() }
 })
+
+test('同一 id 重新注册（源码调试热更新）不抛错，并递增 revisions 让页面重挂', () => {
+  const registry = createRegistry()
+  const page = { id: 'scada', title: '画面工作台', menu: { path: '/scada' }, mount() {} }
+  registry.register('page', page)
+  expect(registry.revisions.get('scada')).toBe(1)
+  registry.register('page', { ...page, title: '画面工作台（新）' })
+  expect(registry.revisions.get('scada')).toBe(2)
+  expect(registry.pages.get('scada').title).toBe('画面工作台（新）')
+})

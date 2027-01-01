@@ -3,13 +3,12 @@ import { connect } from 'node:net'
 
 import { InboundTcpServer } from '../../backend/inbound/index.ts'
 import {
+  GATEWAY_ADAPTERS,
   bytesOfHex, checksum8, CtrlMonFrameDecoder, decodeCtrlMonFrame, decodeHxFrame, encodeCtrlMonControl,
   encodeHxControl, hexOf, HxFrameDecoder, mapHxInfo,
 } from '../../shared/gateway/index.ts'
 
-function hex(bytes: Uint8Array): string {
-  return hexOf(bytes)
-}
+const hex = hexOf
 
 describe('HX100/HX103 帧', () => {
   test('心跳样例校验通过并取出网关号', () => {
@@ -154,6 +153,50 @@ describe('HX100/HX103 帧', () => {
   })
 })
 
+describe('厂家策略 GATEWAY_ADAPTERS', () => {
+  test('慧消与九盛各自一套策略，解码产物带 protocolKey 且回写正确', () => {
+    const hx = GATEWAY_ADAPTERS.HX
+    const ctrl = GATEWAY_ADAPTERS.CTRL_MON
+    const hxFrame = decodeHxFrame(bytesOfHex('7A7A03D950A1FB18040B080D261E')).replies
+    expect(hx.decode(bytesOfHex('7A7A03D950A1FB18040B080D261E')).signals[0]?.protocolKey).toBe('HX')
+    expect(hxFrame).toHaveLength(0)
+    const ctrlHeartbeat = bytesOfHex('82 E9 03')
+    const ctrlDecoded = ctrl.decode(ctrlHeartbeat)
+    expect(ctrlDecoded.signals[0]?.protocolKey).toBe('CTRL_MON')
+    expect(hex(ctrlDecoded.replies[0]!)).toBe('83e903')
+  })
+
+  test('同一策略的每条连接分帧器互相独立，坏帧不串到下一连接', () => {
+    const adapter = GATEWAY_ADAPTERS.HX
+    const first = adapter.createFrameDecoder()
+    const second = adapter.createFrameDecoder()
+    first.push(bytesOfHex('7A7A03D950A1FB18040B08'))
+    expect(first.push(bytesOfHex('0D261E'))).toHaveLength(1)
+    expect(second.push(bytesOfHex('7A7A03D950A1FB18040B080D261E'))).toHaveLength(1)
+  })
+
+  test('统一动作映射到各厂家命令码；不支持的动作和缺设备号直接报错', () => {
+    const hxStart = GATEWAY_ADAPTERS.HX.encodeControl({
+      action: 'start', secondaryCode: '001001-004', vendorType: 0x4c, hostNo: 1, loopNo: 1, addrNo: 4, diskNo: 1,
+    })
+    expect(hex(hxStart)).toBe('9f9f9f0500010010044c010104017f')
+    const ctrlStop = GATEWAY_ADAPTERS.CTRL_MON.encodeControl({
+      action: 'stop', deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222,
+    })
+    expect(hex(ctrlStop)).toBe('05e9030101de')
+    const ctrlMulti = GATEWAY_ADAPTERS.CTRL_MON.encodeControl({
+      action: 'start', deviceNo: 1001, hostNo: 1, diskNo: 2, lineNo: 6,
+    })
+    expect(hex(ctrlMulti)).toBe('0ae903010206')
+    expect(() => GATEWAY_ADAPTERS.HX.encodeControl({ action: 'shield', secondaryCode: '001001-004' }))
+      .toThrow('慧消协议不支持动作 shield')
+    expect(() => GATEWAY_ADAPTERS.CTRL_MON.encodeControl({ action: 'reset', hostNo: 1 }))
+      .toThrow('九盛控制需要设备号')
+    expect(GATEWAY_ADAPTERS.HX.encodeClock?.(new Date(2024, 3, 11, 8, 13, 38))).toBeDefined()
+    expect(GATEWAY_ADAPTERS.CTRL_MON.encodeClock).toBeUndefined()
+  })
+})
+
 describe('控制器监控短帧', () => {
   test('事件上传 0 回路 88 号火警', () => {
     const frame = new Uint8Array(67)
@@ -170,15 +213,19 @@ describe('控制器监控短帧', () => {
   })
 
   test('下行短帧与截图一致', () => {
-    expect(hex(encodeCtrlMonControl({ command: 2, deviceNo: 1001, hostNo: 1 }))).toBe('02e903010101')
-    expect(hex(encodeCtrlMonControl({ command: 3, deviceNo: 1001, hostNo: 1 }))).toBe('03e903010101')
-    expect(hex(encodeCtrlMonControl({ command: 4, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }))).toBe('04e9030101de')
-    expect(hex(encodeCtrlMonControl({ command: 5, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }))).toBe('05e9030101de')
-    expect(hex(encodeCtrlMonControl({ command: 6, deviceNo: 1, hostNo: 1, mode: 2 }))).toBe('0601000102')
-    expect(hex(encodeCtrlMonControl({ command: 7, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }))).toBe('07e9030101de')
-    expect(hex(encodeCtrlMonControl({ command: 8, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }))).toBe('08e9030101de')
-    expect(hex(encodeCtrlMonControl({ command: 10, deviceNo: 1001, hostNo: 1, diskNo: 2, lineNo: 6 }))).toBe('0ae903010206')
-    expect(hex(encodeCtrlMonControl({ command: 11, deviceNo: 1001, hostNo: 1, diskNo: 2, lineNo: 6 }))).toBe('0be903010206')
+    const cases: Array<[Parameters<typeof encodeCtrlMonControl>[0], string]> = [
+      [{ command: 2, deviceNo: 1001, hostNo: 1 }, '02e903010101'],
+      [{ command: 3, deviceNo: 1001, hostNo: 1 }, '03e903010101'],
+      [{ command: 4, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }, '04e9030101de'],
+      [{ command: 5, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }, '05e9030101de'],
+      [{ command: 6, deviceNo: 1, hostNo: 1, mode: 2 }, '0601000102'],
+      [{ command: 7, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }, '07e9030101de'],
+      [{ command: 8, deviceNo: 1001, hostNo: 1, loopNo: 1, addrNo: 222 }, '08e9030101de'],
+      [{ command: 10, deviceNo: 1001, hostNo: 1, diskNo: 2, lineNo: 6 }, '0ae903010206'],
+      [{ command: 11, deviceNo: 1001, hostNo: 1, diskNo: 2, lineNo: 6 }, '0be903010206'],
+    ]
+    for (const [input, expected] of cases) expect(hex(encodeCtrlMonControl(input))).toBe(expected)
+    expect(() => encodeCtrlMonControl({ command: 99, deviceNo: 1001 })).toThrow('未知控制命令 99')
   })
 
   test('心跳回 131，半帧等待后再拼出事件', () => {
@@ -197,7 +244,9 @@ describe('控制器监控短帧', () => {
   test('九盛故障事件码 80~88 / 恢复码 100~108 映射到统一属性', () => {
     const decodeCode = (code: number) => {
       const frame = new Uint8Array([139, 0xe9, 0x03, code & 0xff, (code >> 8) & 0xff])
-      return decodeCtrlMonFrame(frame).signals[0]
+      const signal = decodeCtrlMonFrame(frame).signals[0]
+      if (signal === undefined) throw new Error(`事件码 ${code} 未产出信号`)
+      return signal
     }
     expect(decodeCode(80).event).toBe('FAULT')
     expect(decodeCode(80).hostAttributes).toEqual({ general_fault: 1 })

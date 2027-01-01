@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { CacheJobStore } from '../backend/system/job-store.ts'
 import type { JobSnapshot } from '@zjarlin/system-job/shared'
 
@@ -30,7 +31,7 @@ function snapshot(id: string, overrides: Partial<JobSnapshot> = {}): JobSnapshot
 }
 
 async function openStore() {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   const store = new CacheJobStore(db)
   await store.init()
   return { db, store }

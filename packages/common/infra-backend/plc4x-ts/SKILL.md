@@ -222,6 +222,43 @@ readingWithEngineering(reading, point)
 ```
 
 ```ts
+// 消防网关：现场网关拨入，平台监听。网关不是 PlcDriver，不进 SCADA 设备/点表。
+import { InboundTcpServer } from "@zjarlin/plc4x-ts/inbound"
+import { GATEWAY_ADAPTERS, pointStatusOf } from "@zjarlin/plc4x-ts/gateway"
+
+const server = new InboundTcpServer({
+  port: 4196,
+  // 每条连接新建一个分帧器，粘包/拆包状态不会串连接
+  createDecoder: () => GATEWAY_ADAPTERS.HX.createFrameDecoder(),
+  onFrame(connection, frame) {
+    const { signals, replies } = GATEWAY_ADAPTERS.HX.decode(frame)
+    for (const signal of signals) {
+      signal.protocolKey // "HX" | "CTRL_MON"
+      signal.event       // FIRE / FAULT / FEEDBACK / HEARTBEAT …
+      signal.phase       // OCCUR / RECOVER / STATUS
+      pointStatusOf(signal.event, signal.phase) // fire / fault / idle …
+      signal.pointKey    // 慧消：二次码原文；九盛：`主机-回路-地址`
+    }
+    for (const reply of replies) void connection.write(reply) // 如九盛心跳回 131
+  },
+})
+await server.listen()
+```
+
+```ts
+import { GATEWAY_ADAPTERS } from "@zjarlin/plc4x-ts/gateway"
+
+// 业务层只填统一动作，命令码由各厂家实现各自翻译
+const hxControl = GATEWAY_ADAPTERS.HX.encodeControl({
+  action: "start", secondaryCode: "001001-004", vendorType: 0x4c, hostNo: 1, loopNo: 1, addrNo: 4, panelKind: "loop",
+})
+const ctrlControl = GATEWAY_ADAPTERS.CTRL_MON.encodeControl({
+  action: "start", deviceNo: 1001, hostNo: 1, diskNo: 2, lineNo: 6, // 多线盘走 10/11，带 loopNo/addrNo 走 4/5
+})
+GATEWAY_ADAPTERS.HX.encodeClock?.(new Date()) // 九盛没有独立校时帧（undefined），改在设备信息帧 decode 时自动回写 138
+```
+
+```ts
 import { createTransport } from "@zjarlin/plc4x-ts/backend"
 import { TraceTransport, hexDump, probeTcp } from "@zjarlin/plc4x-ts/debug"
 

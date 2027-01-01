@@ -59,11 +59,25 @@ function normalizeRoutePath(value: string): string {
 export function createRegistry() {
   const pages = shallowReactive(new Map<string, Entry>())
   const slots = shallowReactive(new Map<string, Entry>())
+  /**
+   * 条目版本号：同一 `id` 重新注册（源码调试里插件入口热更新会重跑 `registerPage`）
+   * 时递增，页面组件据此重挂。只改 `pages` 的 map 值不会触发 `v-if` 之外的变化。
+   */
+  const revisions = shallowReactive(new Map<string, number>())
+  function bump(key: string) {
+    revisions.set(key, (revisions.get(key) ?? 0) + 1)
+  }
   function register(kind: 'page' | 'slot', item: Entry) {
     const list = kind === 'page' ? pages : slots
     const key = kind === 'page' ? item.id : `${item.slot}:${item.id}`
     if (list.has(key)) {
-      throw Error(`重复注册：${key}`)
+      // 同一插件热更新重注册：旧 entry 的清理还在排队时不能直接抛错，
+      // 直接用新 entry 覆盖并递增版本号。
+      list.set(key, item)
+      bump(key)
+      return () => {
+        if (list.get(key) === item) list.delete(key)
+      }
     }
     if (kind === 'page') {
       const path = resolvePagePath(item)
@@ -73,11 +87,12 @@ export function createRegistry() {
       }
     }
     list.set(key, item)
+    bump(key)
     return () => {
       if (list.get(key) === item) list.delete(key)
     }
   }
-  return { pages, slots, register }
+  return { pages, slots, revisions, register }
 }
 export type Registry = ReturnType<typeof createRegistry>
 export const contextKey: InjectionKey<Context> = Symbol('studio')

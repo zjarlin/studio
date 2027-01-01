@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { Organization } from '../backend/system/organization.ts'
 
 async function setup() {
@@ -8,7 +9,7 @@ async function setup() {
   if (url !== 'sqlite::memory:' && !/^\/studio_org_\d+$/.test(new URL(url).pathname)) {
     throw Error('仅允许使用独立组织测试库')
   }
-  const db = await openDatabase(url,runtime)
+  const db = await openDatabase(url, { postgresDriver, bunSqliteDriver })
   const org = new Organization(db)
   await org.init()
   const tenant = crypto.randomUUID()

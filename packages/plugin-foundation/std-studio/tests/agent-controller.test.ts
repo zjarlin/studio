@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { openDatabase, type HostDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import {
   AgentToolStore,
   PiAgentChatEngine,
@@ -39,7 +40,7 @@ class FakeRuntime implements PiChatRuntime {
 
 async function fixture() {
   const dir = mkdtempSync(path.join(tmpdir(), 'std-studio-agent-'))
-  const db: HostDatabase = await openDatabase(`sqlite:${path.join(dir, 'studio.sqlite')}`, runtime)
+  const db: HostDatabase = await openDatabase(`sqlite:${path.join(dir, 'studio.sqlite')}`, { postgresDriver, bunSqliteDriver })
   const prompts = new PagePromptStore(db)
   await prompts.init()
   const piConfig = new PiConfigStore(db)

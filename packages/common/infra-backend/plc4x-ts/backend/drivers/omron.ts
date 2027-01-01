@@ -16,6 +16,9 @@ import { FrameBuilder } from "../frame.ts"
 import type { FrameParser, PlcTransportKind } from "../transport.ts"
 import { PLC_WORD_MAX_BIT, type PlcDataType } from "../../shared/types.ts"
 import type { PlcParameterSpec } from "../../shared/uri.ts"
+import type { DeviceAddressScanOptions } from "../../shared/device/contract.ts"
+import { runAddressScan, type AddressCandidate, type AddressScanSource } from "./address-scan.ts"
+import { PLC_DEVICE_AREAS } from "../../shared/plc-areas.ts"
 import { optionalInt } from "./param.ts"
 
 /**
@@ -164,6 +167,9 @@ const OMRON_CAPABILITIES: PlcCapabilities = {
   bitRead: true,
   bitWrite: true,
   maxBytesPerRequest: 960,
+  addressScan: true,
+  enumerable: true,
+  exhaustive: true,
 }
 
 /** 读一个 BE 32 位。FINS/TCP 的长度字段与大端节点号都用得到。 */
@@ -742,7 +748,49 @@ export function createOmronDriver(options: OmronFinsOptions): PlcDriver {
       }
       return new OmronFinsSession(context, sessionOptions)
     },
+    scanAddresses(session: PlcSession, scanOptions: DeviceAddressScanOptions) {
+      return scanOmronAddresses(session, scanOptions, options.protocol)
+    },
   }
+}
+
+/** 欧姆龙 FINS 扫描：0x1102/0x1103 是设备明确的地址越界。 */
+function scanOmronAddresses(
+  session: PlcSession,
+  options: DeviceAddressScanOptions,
+  protocol: string,
+) {
+  const source: AddressScanSource = {
+    protocol,
+    enumerable: true,
+    exhaustive: true,
+    candidates() {
+      const out: AddressCandidate[] = []
+      for (const area of PLC_DEVICE_AREAS.omron) {
+        if (area.aliasOf !== undefined) continue
+        const bit = area.boolOnly === true
+        for (let offset = 0; offset <= Math.min(PLC_AREA_LIMITS.omron.max, 32); offset += 1) {
+          out.push({ address: `${area.value}${offset}`, bytes: bit ? 1 : 2, bit })
+        }
+      }
+      return out
+    },
+    async read(candidate) {
+      const address = parseOmronAddress(candidate.address, {}, protocol)
+      return await session.read({ address, bytes: candidate.bytes, bit: candidate.bit })
+    },
+    classify(error) {
+      if (error instanceof PlcError && error.code === "DEVICE_ERROR") {
+        const detail = error.detail as { endCode?: number } | undefined
+        if (detail?.endCode === 0x1102 || detail?.endCode === 0x1103) return "not-found"
+      }
+      if (error instanceof PlcError && (error.code === "TIMEOUT" || error.code === "CONNECTION_LOST" || error.code === "NOT_CONNECTED" || error.code === "PROTOCOL_ERROR")) {
+        return "unknown"
+      }
+      return "error"
+    },
+  }
+  return runAddressScan(source, options)
 }
 
 /**

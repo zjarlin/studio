@@ -1,4 +1,7 @@
-/** 厂家协议归一后的信号。业务插件只消费这份形状，不解析原始帧。 */
+/**
+ * 消防网关各厂家协议共用的归一信号形状。业务插件只消费这份数据，不解析原始帧。
+ * 厂家差异只在 protocolKey 与映射码表里，信号字段是同一套。
+ */
 
 export type GatewayProtocolKey = 'HX' | 'CTRL_MON'
 
@@ -25,6 +28,13 @@ export type FireEventType =
   | 'EVENT'
 
 export type EventPhase = 'OCCUR' | 'RECOVER' | 'STATUS'
+
+/** 厂家码表映射到统一事件的最小结果。 */
+export interface EventMapping {
+  readonly event: FireEventType
+  readonly phase: EventPhase
+  readonly alarm: boolean
+}
 
 export interface GatewaySignal {
   readonly protocolKey: GatewayProtocolKey

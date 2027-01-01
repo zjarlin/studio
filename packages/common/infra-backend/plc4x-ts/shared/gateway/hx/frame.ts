@@ -1,44 +1,18 @@
-import type { InboundFrameDecoder } from '../inbound/index.ts'
-import { asciiUntilZero, bytesOfHex, checksum8, decodeBinaryTime, decodeText, hexOf } from './bytes.ts'
+/**
+ * 慧消 HX100（上行）/ HX103（反控）私有协议：定长帧、帧头 7A7A/7B7B/9F9F、checksum8。
+ */
+
+import type { InboundFrameDecoder } from '../../inbound/index.ts'
+import type { GatewayAdapter, GatewayControlInput } from '../common/adapter.ts'
+import { ByteQueue } from '../common/byte-queue.ts'
+import { asciiUntilZero, checksum8, decodeBinaryTime, decodeText, hexOf } from '../common/bytes.ts'
+import type { GatewayDecodeResult, GatewaySignal } from '../common/signal.ts'
 import { mapHxInfo, mapHxType } from './maps.ts'
-import type { GatewayDecodeResult, GatewaySignal } from './signal.ts'
 
 const HEARTBEAT_LENGTH = 14
 const ALARM_LENGTH = 59
 const CONTROL_LENGTH = 15
-
-class ByteQueue {
-  private buffer = new Uint8Array(0)
-
-  push(chunk: Uint8Array): void {
-    const next = new Uint8Array(this.buffer.length + chunk.length)
-    next.set(this.buffer, 0)
-    next.set(chunk, this.buffer.length)
-    this.buffer = next
-  }
-
-  get size(): number {
-    return this.buffer.length
-  }
-
-  peek(length: number): Uint8Array {
-    return this.buffer.subarray(0, Math.min(length, this.buffer.length))
-  }
-
-  take(length: number): Uint8Array {
-    const frame = this.buffer.slice(0, length)
-    this.buffer = this.buffer.slice(length)
-    return frame
-  }
-
-  drop(length: number): void {
-    this.buffer = this.buffer.slice(length)
-  }
-
-  clear(): void {
-    this.buffer = new Uint8Array(0)
-  }
-}
+const CLOCK_LENGTH = 10
 
 /** HX100/HX103 定长帧分帧器。校验失败丢 1 字节重新同步。 */
 export class HxFrameDecoder implements InboundFrameDecoder {
@@ -48,8 +22,7 @@ export class HxFrameDecoder implements InboundFrameDecoder {
     this.queue.push(chunk)
     const frames: Uint8Array[] = []
     while (this.queue.size >= 2) {
-      const head = this.queue.peek(4)
-      const length = hxFrameLength(head, this.queue.size)
+      const length = hxFrameLength(this.queue.peek(4), this.queue.size)
       if (length === 'wait') break
       if (length === undefined) {
         this.queue.drop(1)
@@ -152,7 +125,7 @@ export function encodeSecondaryCode(display: string): Uint8Array {
   return out
 }
 
-/** 慧消 HX103 控制盘类型：帧最后一字节。01 回路板、02 总线盘、03 多线盘。 */
+/** HX103 控制盘类型：帧最后一字节。01 回路板、02 总线盘、03 多线盘。 */
 export type HxPanelKind = 'loop' | 'bus_panel' | 'multi_panel'
 
 export const HX_PANEL_KIND_BYTE: Readonly<Record<HxPanelKind, number>> = {
@@ -162,6 +135,7 @@ export const HX_PANEL_KIND_BYTE: Readonly<Record<HxPanelKind, number>> = {
 }
 
 export interface HxControlInput {
+  /** HX103 命令码：01 消音、02 复位、03 自动允许、04 自动禁止、05 启动、06 停止。 */
   readonly command: number
   readonly secondaryCode?: string
   readonly vendorType?: number
@@ -209,8 +183,9 @@ export function encodeHxControl(input: HxControlInput): Uint8Array {
   return frame
 }
 
+/** 8E8E8E + 时间 6B + 7F。 */
 export function encodeHxClock(date: Date): Uint8Array {
-  const frame = new Uint8Array(10)
+  const frame = new Uint8Array(CLOCK_LENGTH)
   frame[0] = 0x8e
   frame[1] = 0x8e
   frame[2] = 0x8e
@@ -226,6 +201,37 @@ export function encodeHxClock(date: Date): Uint8Array {
   return frame
 }
 
-export function hxBytes(text: string): Uint8Array {
-  return bytesOfHex(text)
+const HX_COMMAND_BY_ACTION: Readonly<Record<GatewayControlInput['action'], number>> = {
+  silence: 1,
+  reset: 2,
+  auto_allow: 3,
+  auto_forbid: 4,
+  start: 5,
+  stop: 6,
+  shield: 0,
+  unshield: 0,
+  set_mode: 0,
+}
+
+/** 慧消策略：平台监听，网关做客户端。 */
+export const hxGatewayAdapter: GatewayAdapter = {
+  protocolKey: 'HX',
+  createFrameDecoder: () => new HxFrameDecoder(),
+  decode: decodeHxFrame,
+  encodeControl(input) {
+    const command = HX_COMMAND_BY_ACTION[input.action]
+    if (command === 0) throw new Error(`慧消协议不支持动作 ${input.action}`)
+    return encodeHxControl({
+      command,
+      secondaryCode: input.secondaryCode,
+      vendorType: input.vendorType,
+      hostNo: input.hostNo,
+      loopNo: input.loopNo,
+      addrNo: input.addrNo,
+      panelKind: input.panelKind,
+      panelNo: input.panelNo,
+      keyNo: input.keyNo,
+    })
+  },
+  encodeClock: encodeHxClock,
 }

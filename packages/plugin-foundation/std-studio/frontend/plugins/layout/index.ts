@@ -32,7 +32,7 @@ export default {
       const stop = watch(
         () =>
           Array.from(registry.pages.values())
-            .map((entry) => `${entry.id}\u0000${resolvePagePath(entry)}`)
+            .map((entry) => `${entry.id}\u0000${resolvePagePath(entry)}\u0000${registry.revisions.get(entry.id) ?? 0}`)
             .join('\n'),
         () => routeSync.sync(),
         { immediate: true },

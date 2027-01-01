@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
 import { createDatabaseTransfer } from '@zjarlin/database-transfer'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 
 test('宿主 SQLite 端口可完成含外键的数据库快照导出与覆盖恢复', async () => {
-    const db = await openDatabase('sqlite::memory:', runtime)
+    const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
     try {
         await db.query('CREATE TABLE sample(id INTEGER PRIMARY KEY, name TEXT, payload BLOB)')
         await db.query(`

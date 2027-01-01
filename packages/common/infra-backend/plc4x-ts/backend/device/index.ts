@@ -24,6 +24,7 @@ export {
   type PlcDeviceConnectionOptions,
 } from './plc-adapter.ts'
 export {
+  supportsAddressScan,
   supportsEventTypeBrowse,
   supportsEvents,
   supportsFrames,
@@ -31,6 +32,8 @@ export {
   supportsWriteAck,
 } from '../../shared/device/index.ts'
 export type {
+  DeviceAddressScanOptions,
+  DeviceAddressScanResult,
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,

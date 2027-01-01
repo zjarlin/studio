@@ -284,6 +284,44 @@ test('空正文/非 JSON 响应报出来源与状态，不再把 JSON 解析异�
   }
 })
 
+test('Blender 壳层主色取页面主题色，不拿深色主题的浅蓝强调色当激活页签底色', () => {
+  const shellCss = readFileSync(new URL('../frontend/shell.css', import.meta.url), 'utf8')
+  const block = shellCss.match(/html\[data-ui-style='blender'\]\s*\{([^}]*)\}/)?.[1] ?? ''
+  // --bui-accent / --bui-accent-hover 在深色主题下是 #4772b3/#5688d0；
+  // 直接当 --el-color-primary 会让激活页签的亮蓝字与 12% 蓝底同色系撞车。
+  expect(block).toMatch(/--el-color-primary:\s*var\(--el-color-primary-base/)
+  expect(block).not.toMatch(/--el-color-primary:\s*var\(--bui-accent/)
+  const theme = block.match(/--el-color-primary-light-\d:\s*[^}]+/g) ?? []
+  expect(theme.length).toBeGreaterThan(0)
+  for (const declaration of theme) {
+    expect(declaration).toContain('var(--el-color-primary)')
+    expect(declaration).toContain('var(--bui-bg)')
+  }
+})
+
+test('Blender 皮肤下 --el-color-primary 的基变量有默认值，非法主题色会回落而不是写空', () => {
+  const shellCss = readFileSync(new URL('../frontend/shell.css', import.meta.url), 'utf8')
+  const themeSource = readFileSync(new URL('../frontend/plugins/theme/index.ts', import.meta.url), 'utf8')
+  const baseDeclaration = shellCss.match(/--el-color-primary-base:\s*([^;]+)/)
+  expect(baseDeclaration?.[1]?.trim()).toBe('#2876ef')
+  // 主题插件对非法 themeColor 必须落回默认色，不能写空串——写空会让 var(--el-color-primary-base) 失效。
+  const hexCheck = themeSource.match(/const hexColor = (\/[^/\n]+\/[a-z]*)/)
+  expect(hexCheck).not.toBeNull()
+  const flag = hexCheck![1].lastIndexOf('/')
+  const hexColor = new RegExp(hexCheck![1].slice(1, flag), hexCheck![1].slice(flag + 1))
+  const start = themeSource.indexOf("setProperty(\n          '--el-color-primary-base',\n")
+  if (start < 0) throw new Error('theme/index.ts 里找不到 --el-color-primary-base 的写入')
+  const body = themeSource.slice(start).split('\n')[2] ?? ''
+  const expression = body.replace(/,\s*$/, '')
+  if (!expression) throw new Error('theme/index.ts 里 --el-color-primary-base 的写入表达式为空')
+  const pick = new Function('settings', 'hexColor', 'DEFAULT_THEME_COLOR', `return ${expression}`) as (settings: { themeColor: string }, hex: RegExp, fallback: string) => string
+  const defaultColor = '#2876ef'
+  const valid = pick({ themeColor: '#123abc' }, hexColor, defaultColor)
+  const invalid = ['', 'red', '#12', '#12345', '#gggggg'].map((themeColor) => pick({ themeColor }, hexColor, defaultColor))
+  expect(valid).toBe('#123abc')
+  expect(invalid.every((value) => value === defaultColor)).toBe(true)
+})
+
 test('全屏与后台布局复用同一 AdminLayout 实例，切运行态不重挂页面', () => {
   const shellHost = readFileSync(new URL('../frontend/plugins/layout/ShellHost.vue', import.meta.url), 'utf8')
   const adminLayout = readFileSync(new URL('../frontend/plugins/layout/AdminLayout.vue', import.meta.url), 'utf8')

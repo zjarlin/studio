@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { Accounts } from '../backend/service/accounts.ts'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { PluginRoutes } from '../backend/service/routes.ts'
@@ -9,7 +10,7 @@ import { systemServices } from '../backend/system/index.ts'
 import pages from '../backend/system/pages.json'
 
 test('管理页面只允许管理员访问，角色停用撤销会话，卸载注销路由',async () => {
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     await new ArtifactRepository(db).initialize()
     const ctx = new Context()

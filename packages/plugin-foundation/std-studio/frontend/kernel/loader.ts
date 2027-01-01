@@ -10,6 +10,8 @@ import {
   loadPluginDev,
   makeDevStampClock,
   pluginDevDependencies,
+  pluginDevDisabledReason,
+  pluginDevHmrEntryUrl,
   pluginDevQuery,
   readPluginDevOrigin,
   type ActivePluginDev,
@@ -60,6 +62,32 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
   let revision = ''
   let restoreFetch: (() => void) | undefined
   const nextDevStamp = makeDevStampClock()
+  /** 调试模式的 Vite HMR 客户端清理函数；断开后重连由下一次加载重新挂。 */
+  let devHmrDispose: (() => void) | undefined
+
+  /**
+   * 连接调试服务的 Vite 客户端。宿主页不是 Vite 自身构建的，不引 `@vite/client`
+   * 就永远收不到 `update` 事件：改 `.vue` / `.ts` 只会静默推空。
+   * 连接失败只告警，不影响插件加载。
+   */
+  function connectDevHmr(origin: string) {
+    let disposed = false
+    import(/* @vite-ignore */ pluginDevHmrEntryUrl(origin))
+      .then(() => {
+        if (disposed) return
+        devHmrDispose = () => {
+          disposed = true
+        }
+      })
+      .catch((error) => {
+        console.warn('[std-studio] 插件源码调试的 Vite HMR 客户端加载失败，改为手动刷新：', error)
+      })
+  }
+
+  function clearDevHmr() {
+    devHmrDispose?.()
+    devHmrDispose = undefined
+  }
 
   function clearDevFetch() {
     restoreFetch?.()
@@ -70,6 +98,7 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
     revision = ''
     errors.value.clear()
     started.length = 0
+    clearDevHmr()
     clearDevFetch()
     for (const fiber of fibers.splice(0).reverse()) {
       await fiber.dispose()
@@ -121,13 +150,22 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
     let selected: Item[]
     if (resolved.requested) {
       if (dev) {
-        const closure = pluginDevDependencies(dev, items)
-        if (closure.missingRequired.length) {
-          devError = `缺少必须依赖：${closure.missingRequired.join('、')}`
+        // 调试插件同样受市场「停用」约束：停用后不能再靠 `pluginDev` 把页面挂回来，
+        // 否则停用操作看起来不生效（菜单还在、路由还能进）。
+        const disabled = pluginDevDisabledReason(dev, items)
+        if (disabled) {
+          devError = disabled
           selected = []
           dev = undefined
         } else {
-          selected = closure.items
+          const closure = pluginDevDependencies(dev, items)
+          if (closure.missingRequired.length) {
+            devError = `缺少必须依赖：${closure.missingRequired.join('、')}`
+            selected = []
+            dev = undefined
+          } else {
+            selected = closure.items
+          }
         }
       } else {
         selected = []
@@ -166,8 +204,10 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
             globalThis.fetch = nativeFetch
           }
         }
-        // 入口 URL 带时间戳：插件入口里 import 的共享包（studio 的 ui-overlay-adapter-blender 等）
-        // 会被浏览器按 URL 缓存成旧模块实例；换戳让整张模块图重新求值，避免「改了代码还是旧行为」。
+        connectDevHmr(dev.origin)
+        // 和 Vite 自己的 HTML 入口一样，把入口模块登记到 HMR 图里：
+        // `?import` 与 `?t=` 一起进 import.meta.url，改到没有 accept 的模块时 Vite 才能
+        // 顺着依赖链找到入口并触发整图刷新，而不是推一个没人处理的 update 事件。
         sources.push({ id: dev.id, url: devEntryUrl(dev.entry, dev.origin, dev.stamp) })
       }
       for (const source of sources) {
@@ -207,7 +247,7 @@ export function createLoader(ctx: Context, canUseDev: () => boolean = () => true
     }
   }
   ctx.effect(() => clear)
-  /** 丢弃调试会话：下次 update 会给入口换一个新 `?v=`，让浏览器重新加载整张模块图。 */
+  /** 丢弃调试会话：下次 update 会给入口换一个新 `?t=`，让浏览器重新加载整张模块图。 */
   function invalidateDevSession(): void {
     devSession = undefined
   }

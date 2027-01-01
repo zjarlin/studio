@@ -7,6 +7,7 @@ import type { PlcHealth } from "../shared/health.ts"
 import type { PlcSample } from "../shared/quality.ts"
 import type { PlcTag } from "../shared/tag.ts"
 import type { PlcDataType, PlcScalar } from "../shared/types.ts"
+import type { DeviceAddressScanOptions, DeviceAddressScanResult } from "../shared/device/contract.ts"
 import type { PlcLogger } from "./log.ts"
 import type { PlcTransport, PlcTransportKind } from "./transport.ts"
 
@@ -18,6 +19,12 @@ export interface PlcCapabilities {
   readonly bitWrite: boolean
   /** 单次报文最多多少字节。驱动内部按它分批，不要指望设备宽容。 */
   readonly maxBytesPerRequest: number
+  /** 是否支持自动寻址（只读探测有限地址空间）。 */
+  readonly addressScan?: boolean
+  /** 该协议是否存在可枚举的有限地址空间；字符串地址型协议为 false。 */
+  readonly enumerable?: boolean
+  /** 被协议明确拒绝的地址能否判定为“不存在”；不确定的协议为 false。 */
+  readonly exhaustive?: boolean
 }
 
 /**
@@ -181,6 +188,16 @@ export interface PlcDriver {
    */
   readonly supportsAuth?: boolean
   createSession(context: PlcSessionContext): PlcSession
+  /**
+   * 协议侧地址扫描适配层。只读探测；结果语义由协议自己判定。
+   *
+   * 缺省实现由连接层走批量读；没有可枚举地址空间的驱动不要声明
+   * `capabilities.addressScan`，连接层会明确拒绝。
+   */
+  scanAddresses?(
+    session: PlcSession,
+    options: DeviceAddressScanOptions,
+  ): Promise<DeviceAddressScanResult>
 }
 
 export type PlcConnectionState = "idle" | "connecting" | "ready" | "degraded" | "closed"
@@ -293,4 +310,6 @@ export interface PlcConnection extends PlcClient {
    * 而是把这一批全部标成 `quality: 'bad'`，由调用方决定是否逐项重试。
    */
   writeMany(entries: readonly PlcWriteEntry[]): Promise<PlcSample[]>
+  /** 自动寻址：只读探测，按协议能力生成候选地址。 */
+  scanAddresses(options?: DeviceAddressScanOptions): Promise<DeviceAddressScanResult>
 }

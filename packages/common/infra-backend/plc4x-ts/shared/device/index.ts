@@ -1,5 +1,6 @@
 /** 协议层纯半边：类型定义，浏览器也能 import（不碰 mqtt / opcua / node:*）。 */
 export {
+  supportsAddressScan,
   supportsEventTypeBrowse,
   supportsEvents,
   supportsFrames,
@@ -7,6 +8,11 @@ export {
   supportsWriteAck,
 } from './contract.ts'
 export type {
+  DeviceAddressScanEntry,
+  DeviceAddressScanOptions,
+  DeviceAddressScanResult,
+  DeviceAddressScanStatus,
+  DeviceAddressScanner,
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,

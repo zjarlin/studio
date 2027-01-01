@@ -2,6 +2,7 @@
  * 消防远控网关协议。编解码是纯函数，放在 shared；这里只给 Node 侧一个稳定入口。
  */
 export {
+  GATEWAY_ADAPTERS,
   HxFrameDecoder,
   decodeHxFrame,
   encodeHxControl,
@@ -18,6 +19,9 @@ export {
   bytesOfHex,
 } from '../../shared/gateway/index.ts'
 export type {
+  GatewayAdapter,
+  GatewayControlAction,
+  GatewayControlInput,
   GatewayProtocolKey,
   GatewaySignal,
   GatewayDecodeResult,

@@ -1,9 +1,13 @@
-import type { InboundFrameDecoder } from '../inbound/index.ts'
-import {
-  asciiUntilZero, decodeBinaryTime, decodeText, encodeBinaryTime, hexOf, readU16Le, writeU16Le,
-} from './bytes.ts'
+/**
+ * 九盛“控制器监控”私有协议：命令码 + 参数的短帧，多字节小端，无包头、无长度、无校验。
+ */
+
+import type { InboundFrameDecoder } from '../../inbound/index.ts'
+import type { GatewayAdapter, GatewayControlInput } from '../common/adapter.ts'
+import { ByteQueue } from '../common/byte-queue.ts'
+import { asciiUntilZero, decodeBinaryTime, decodeText, encodeBinaryTime, hexOf, readU16Le, writeU16Le } from '../common/bytes.ts'
+import type { GatewayDecodeResult, GatewaySignal } from '../common/signal.ts'
 import { ctrlHostAttributes, mapCtrlEvent, mapCtrlType } from './maps.ts'
-import type { GatewayDecodeResult, GatewaySignal } from './signal.ts'
 
 /** 命令码 → 整帧长度。未列出的命令无法定长切帧。 */
 export const CTRL_MON_FRAME_LENGTH: Readonly<Record<number, number>> = {
@@ -36,40 +40,7 @@ export const CTRL_MON_FRAME_LENGTH: Readonly<Record<number, number>> = {
   139: 5,
 }
 
-class ByteQueue {
-  private buffer = new Uint8Array(0)
-
-  push(chunk: Uint8Array): void {
-    const next = new Uint8Array(this.buffer.length + chunk.length)
-    next.set(this.buffer, 0)
-    next.set(chunk, this.buffer.length)
-    this.buffer = next
-  }
-
-  get size(): number {
-    return this.buffer.length
-  }
-
-  peek(length: number): number {
-    return this.buffer[0] ?? 0
-  }
-
-  take(length: number): Uint8Array {
-    const frame = this.buffer.slice(0, length)
-    this.buffer = this.buffer.slice(length)
-    return frame
-  }
-
-  drop(length: number): void {
-    this.buffer = this.buffer.slice(length)
-  }
-
-  clear(): void {
-    this.buffer = new Uint8Array(0)
-  }
-}
-
-/** B 厂家按命令码定长分帧。未知命令丢 1 字节。 */
+/** 九盛按命令码定长分帧。未知命令丢 1 字节。 */
 export class CtrlMonFrameDecoder implements InboundFrameDecoder {
   private readonly queue = new ByteQueue()
 
@@ -77,7 +48,7 @@ export class CtrlMonFrameDecoder implements InboundFrameDecoder {
     this.queue.push(chunk)
     const frames: Uint8Array[] = []
     while (this.queue.size > 0) {
-      const length = CTRL_MON_FRAME_LENGTH[this.queue.peek(1)]
+      const length = CTRL_MON_FRAME_LENGTH[this.queue.peek(1)[0] ?? 0]
       if (length === undefined) {
         this.queue.drop(1)
         continue
@@ -256,4 +227,39 @@ export function encodeCtrlMonControl(input: CtrlMonControlInput): Uint8Array {
     frame[3] = input.hostNo ?? 1
   }
   return frame
+}
+
+/** 九盛动作 → 命令码。`set_mode` 用 6；启动/停止按是否带盘号区分回路设备与多线盘。 */
+function ctrlCommandOf(input: GatewayControlInput, multiPanel: boolean): number {
+  switch (input.action) {
+    case 'silence': return 3
+    case 'reset': return 2
+    case 'start': return multiPanel ? 10 : 4
+    case 'stop': return multiPanel ? 11 : 5
+    case 'set_mode': return 6
+    case 'shield': return 7
+    case 'unshield': return 8
+    case 'auto_allow': return 12
+    case 'auto_forbid': return 13
+  }
+}
+
+/** 九盛策略：网关拨入，平台监听，上下行同一条连接。 */
+export const ctrlMonGatewayAdapter: GatewayAdapter = {
+  protocolKey: 'CTRL_MON',
+  createFrameDecoder: () => new CtrlMonFrameDecoder(),
+  decode: decodeCtrlMonFrame,
+  encodeControl(input) {
+    if (input.deviceNo === undefined) throw new Error('九盛控制需要设备号')
+    return encodeCtrlMonControl({
+      command: ctrlCommandOf(input, input.diskNo !== undefined),
+      deviceNo: input.deviceNo,
+      hostNo: input.hostNo,
+      loopNo: input.loopNo,
+      addrNo: input.addrNo,
+      mode: input.mode,
+      diskNo: input.diskNo ?? input.panelNo,
+      lineNo: input.lineNo ?? input.keyNo,
+    })
+  },
 }

@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { readIdentity } from '../scripts/legacy/identity-source.ts'
 
 test('删列前后都保留负编号、详情页权限与空可见性，拒绝悬挂菜单', async () => {
-  const source = await openDatabase('sqlite::memory:',runtime)
+  const source = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     await source.query('CREATE TABLE system_users(id INTEGER PRIMARY KEY,tenant_id INTEGER,username TEXT,status INTEGER)')
     await source.query("INSERT INTO system_users VALUES(1,7,'worker',1)")

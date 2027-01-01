@@ -1,6 +1,12 @@
 import type { PlcAddress, PlcAddressDefaults } from "../shared/address.ts"
 import type { PlcHealth, PlcHealthStatus } from "../shared/health.ts"
 import { isPlcDataFormat, type PlcDataFormat } from "../shared/byte-order.ts"
+import type {
+  DeviceAddressScanOptions,
+  DeviceAddressScanResult,
+  DeviceSession,
+} from "../shared/device/contract.ts"
+import { supportsAddressScan } from "../shared/device/contract.ts"
 import { PlcError, isTransportLoss, toPlcError } from "../shared/errors.ts"
 import type { PlcUriAuth } from "../shared/uri.ts"
 import type { PlcSample } from "../shared/quality.ts"
@@ -12,6 +18,8 @@ import {
   tagLength,
   type PlcTag,
 } from "../shared/tag.ts"
+import { modbusScanSource, runAddressScan, type AddressScanSource } from "./drivers/address-scan.ts"
+import { parseModbusAddress } from "./drivers/modbus/address.ts"
 import type { PlcDataType, PlcScalar } from "../shared/types.ts"
 import type {
   PlcAddressUnit,
@@ -512,6 +520,66 @@ export class PlcConnectionImpl implements PlcConnection {
       address = advanceAddress(address, slice, resolved.bit, bitsPerUnit)
     }
     return { resolved, requests }
+  }
+
+  /** 自动寻址：只读探测，默认交给驱动的协议适配层。 */
+  async scanAddresses(options: DeviceAddressScanOptions = {}): Promise<DeviceAddressScanResult> {
+    if (this.driver.capabilities.addressScan !== true) {
+      throw new PlcError({
+        code: "UNSUPPORTED_OPERATION",
+        message: `${this.protocol} 驱动不支持地址扫描`,
+        detail: { protocol: this.protocol },
+      })
+    }
+    if (options.signal?.aborted === true) {
+      const error = new Error("地址扫描已取消")
+      error.name = "AbortError"
+      throw error
+    }
+    const scan = this.driver.scanAddresses
+    if (this.protocol.startsWith("modbus-")) {
+      return await this.transact(async (session) => {
+        return await runAddressScan(this.modbusScanSource(session), options)
+      })
+    }
+    if (scan !== undefined) {
+      return await this.transact(async (session) => {
+        return await scan.call(this.driver, session, options)
+      })
+    }
+    return await this.transact(async (session) => {
+      const sessionLike = session as unknown as DeviceSession
+      if (supportsAddressScan(sessionLike)) {
+        return await sessionLike.scanAddresses(options)
+      }
+      throw new PlcError({
+        code: "UNSUPPORTED_OPERATION",
+        message: `${this.protocol} 驱动没有地址扫描实现`,
+        detail: { protocol: this.protocol },
+      })
+    })
+  }
+
+  /** Modbus 兜底扫描源：不依赖驱动是否实现 `scanAddresses`。 */
+  private modbusScanSource(session: PlcSession): AddressScanSource {
+    return modbusScanSource(
+      this.protocol,
+      async (candidate) => {
+        const address = parseModbusAddress(candidate.address, this.defaults, this.protocol)
+        return await session.read({ address, bytes: candidate.bytes, bit: candidate.bit })
+      },
+      async (candidates) => {
+        const requests = candidates.map((candidate) => ({
+          address: parseModbusAddress(candidate.address, this.defaults, this.protocol),
+          bytes: candidate.bytes,
+          bit: candidate.bit,
+        }))
+        if (session.readMany === undefined) {
+          return requests.map(() => new PlcError({ code: "PROTOCOL_ERROR", message: "Modbus 会话不支持批量读" }))
+        }
+        return await session.readMany(requests)
+      },
+    )
   }
 
   /** 逐点读回退：批量失败时保住「逐点独立成败」，每段仍在一次 lock 内串行。 */

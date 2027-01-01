@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { openDatabase, type HostDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { Accounts } from '../backend/service/accounts.ts'
 import { systemServices } from '../backend/system/index.ts'
@@ -17,7 +18,7 @@ const memory = 'sqlite::memory:'
 async function openEmpty(url:string) {
   if (url !== memory && !/^postgres(ql)?:\/\//.test(url)) { throw Error('只支持内存库或临时 PostgreSQL 库') }
   if (url !== memory && !/^\/studio_[a-z_]+\d+$/.test(new URL(url).pathname)) { throw Error('请指定临时测试库') }
-  const db = await openDatabase(url,runtime)
+  const db = await openDatabase(url, { postgresDriver, bunSqliteDriver })
   try {
     if (db.dialect === 'postgres' && (await db.query('SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() LIMIT 1')).length) {
       throw Error('测试数据库必须为空')

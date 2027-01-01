@@ -11,7 +11,7 @@ function prepare() {
   if (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw Error('PORT 必须是 1 到 65535 的整数。请修改 .env 或取消 PORT 设置。')
   }
-  const files = ['bun.lock', 'bunfig.toml', 'vite.config.ts', 'scripts/tgm-runtime.mjs', 'scripts/dev.ts', 'index.html', 'backend/index.ts',
+  const files = ['bun.lock', 'bunfig.toml', 'vite.config.ts', 'scripts/dev.ts', 'index.html', 'backend/index.ts',
     ...pkg.devFiles,
     ...pkg.workspaces.map(dir => join(dir, 'package.json')),
     ...Object.values(pkg.dependencies).filter(v => v.startsWith('file:')).map(v => v.slice(5))]

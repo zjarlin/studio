@@ -16,6 +16,9 @@ import { FrameBuilder, asciiToBytes, bytesToAscii, fromHexUpper, toHexUpper } fr
 import type { FrameParser, PlcTransportKind } from "../transport.ts"
 import type { PlcDataType } from "../../shared/types.ts"
 import type { PlcParameterSpec } from "../../shared/uri.ts"
+import type { DeviceAddressScanOptions } from "../../shared/device/contract.ts"
+import { runAddressScan, type AddressCandidate, type AddressScanSource } from "./address-scan.ts"
+import { PLC_DEVICE_AREAS } from "../../shared/plc-areas.ts"
 import { intParam } from "./param.ts"
 
 /**
@@ -125,6 +128,9 @@ const MELSEC_CAPABILITIES: PlcCapabilities = {
   bitRead: true,
   bitWrite: true,
   maxBytesPerRequest: 960,
+  addressScan: true,
+  enumerable: true,
+  exhaustive: true,
 }
 
 /**
@@ -658,7 +664,48 @@ export function createMelsecDriver(options: MelsecDriverOptions): PlcDriver {
         defaultStation: intParam(params["station"], 0),
       })
     },
+    scanAddresses(session: PlcSession, scanOptions: DeviceAddressScanOptions) {
+      return scanMelsecAddresses(session, scanOptions, options.protocol)
+    },
   }
+}
+
+/** 三菱 MC 扫描：只用协议明确结束码判缺失。 */
+function scanMelsecAddresses(
+  session: PlcSession,
+  options: DeviceAddressScanOptions,
+  protocol: string,
+) {
+  const source: AddressScanSource = {
+    protocol,
+    enumerable: true,
+    exhaustive: true,
+    candidates() {
+      const out: AddressCandidate[] = []
+      for (const area of PLC_DEVICE_AREAS.melsec) {
+        const bit = area.boolOnly === true
+        for (let offset = 0; offset <= Math.min(PLC_AREA_LIMITS.melsec.max, 32); offset += 1) {
+          out.push({ address: `${area.value}${offset}`, bytes: bit ? 1 : 2, bit })
+        }
+      }
+      return out
+    },
+    async read(candidate) {
+      const address = parseMelsecAddress(candidate.address, {}, protocol)
+      return await session.read({ address, bytes: candidate.bytes, bit: candidate.bit })
+    },
+    classify(error) {
+      if (error instanceof PlcError && error.code === "DEVICE_ERROR") {
+        const detail = error.detail as { endCode?: number } | undefined
+        return detail?.endCode === 0xc051 || detail?.endCode === 0xc059 ? "not-found" : "error"
+      }
+      if (error instanceof PlcError && (error.code === "TIMEOUT" || error.code === "CONNECTION_LOST" || error.code === "NOT_CONNECTED" || error.code === "PROTOCOL_ERROR")) {
+        return "unknown"
+      }
+      return "error"
+    },
+  }
+  return runAddressScan(source, options)
 }
 
 /** 三菱 MC 的四个入口。TCP/UDP 默认端口都是 6000（MC 协议的惯例端口）。 */

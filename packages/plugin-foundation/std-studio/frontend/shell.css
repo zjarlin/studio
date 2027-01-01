@@ -31,12 +31,22 @@ html:not(.dark) {
   --el-text-color-primary: #192842;
   --el-text-color-regular: #536078;
 }
+html:root {
+  /* 页面主题色（applySettings 给 --el-color-primary 的取值）：壳层亮/暗主题与 Blender 皮肤都从这里取主色。 */
+  --el-color-primary-base: #2876ef;
+}
 /* 切到 Blender 皮肤时，壳层的 --el-* 由皮肤样式对到 BUI 层级色（见 styles.css）；这里只保证
-   浅色皮肤选择器不会把上一条覆盖回去。 */
+   浅色皮肤选择器不会把上一条覆盖回去。强调色与四个浅阶仍读页面主题色（applyTheme 写入），
+   不跟 --bui-accent（深色主题里是浅蓝，和亮蓝页签底色撞）。 */
 html[data-ui-style='blender'] {
   --el-bg-color-page: var(--bui-bg);
   --el-text-color-primary: var(--bui-text-strong);
   --el-text-color-regular: var(--bui-text);
+  --el-color-primary: var(--el-color-primary-base, #2876ef);
+  --el-color-primary-light-5: color-mix(in srgb, var(--el-color-primary) 50%, var(--bui-bg));
+  --el-color-primary-light-7: color-mix(in srgb, var(--el-color-primary) 30%, var(--bui-bg));
+  --el-color-primary-light-8: color-mix(in srgb, var(--el-color-primary) 20%, var(--bui-bg));
+  --el-color-primary-light-9: color-mix(in srgb, var(--el-color-primary) 10%, var(--bui-bg));
 }
 body {
   margin: 0;

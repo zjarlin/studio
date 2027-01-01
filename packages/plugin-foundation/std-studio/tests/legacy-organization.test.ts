@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { openDatabase, type HostDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { Organization } from '../backend/system/organization.ts'
 import { Tenants } from '../backend/system/tenants.ts'
@@ -17,7 +18,7 @@ async function openEmpty(url: string) {
   if (url !== memory && !/^\/studio_[a-z_]+\d+$/.test(new URL(url).pathname)) {
     throw Error('迁移测试只允许使用独立临时数据库')
   }
-  const db = await openDatabase(url, runtime)
+  const db = await openDatabase(url, { postgresDriver, bunSqliteDriver })
   try {
     if (db.dialect === 'postgres') {
       const tables = await db.query('SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() LIMIT 1')

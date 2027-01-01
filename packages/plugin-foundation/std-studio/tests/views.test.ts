@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { Views } from '../backend/system/views.ts'
 
 test('视图覆盖与角色视图权限持久化', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     const views = new Views(db)
     await views.init()

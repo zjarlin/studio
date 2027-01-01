@@ -7,6 +7,7 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import 'virtual:uno.css'
 import './plugins/layout/styles/components.css'
 import { configureMessages } from '@zjarlin/i18n/messages'
+import { createVueI18n } from '@zjarlin/i18n/vue'
 import './shell.css'
 import App from './App.vue'
 import { contextKey } from './kernel/registry'
@@ -40,7 +41,9 @@ export async function mountStudio(root: Context, devToolsReady?: Promise<unknown
   window.addEventListener('contextmenu', onContextMenu, { capture: true })
   root.effect(() => () => window.removeEventListener('contextmenu', onContextMenu, { capture: true }))
   const navigation = root.get('std:router')!
-  const app = createApp(App).provide(contextKey, root).use(navigation).use(ElementPlus, { locale: zhCN })
+  const { i18n, port: i18nPort } = createVueI18n({ locale: 'zh-CN' })
+  root.provide('host:i18n', i18nPort)
+  const app = createApp(App).provide(contextKey, root).use(navigation).use(i18n).use(ElementPlus, { locale: zhCN })
   const skins = root.get('std:ui-skins')
   if (skins) {
     registerElementPlusSkin(skins)

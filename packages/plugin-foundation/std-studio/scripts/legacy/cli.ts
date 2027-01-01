@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { openDatabase, type HostDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 
 export type Options = {sourceTenant:string;targetTenant:string;apply?:string}
 type Migration = (source:HostDatabase,target:HostDatabase,options:Options) => Promise<unknown>
@@ -8,7 +9,7 @@ type Migration = (source:HostDatabase,target:HostDatabase,options:Options) => Pr
 async function connect(key:string) {
   const url = process.env[key]
   if (!url || (url.startsWith('sqlite:') && !existsSync(url.slice(7)))) { throw Error(`请检查 ${key}，数据库文件必须已存在`) }
-  return openDatabase(url,runtime)
+  return openDatabase(url, { postgresDriver, bunSqliteDriver })
 }
 
 async function main(migrate:Migration) {

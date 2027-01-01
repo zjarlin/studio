@@ -17,5 +17,6 @@ import { installPageComponents } from '@zjarlin/ui-compose/page-components'
 - [ContentCard](./frontend/components/high-level/content-card/README.md)
 - [ContentWrap](./frontend/components/high-level/content-wrap/README.md)
 - [DetailWorkspacePanel](./frontend/components/high-level/detail-workspace-panel/README.md)
+- [MatrixPage](./frontend/components/high-level/matrix-page/README.md)
 - [SectionList](./frontend/components/high-level/section-list/README.md)
 - [SplitPane](./frontend/components/high-level/split-pane/README.md)

@@ -10,6 +10,8 @@
 import type { PlcConnection } from '../index.ts'
 import type { PlcSample, PlcTag } from '../../shared/index.ts'
 import type {
+  DeviceAddressScanOptions,
+  DeviceAddressScanResult,
   DeviceClient,
   DeviceConnectionLike,
   DeviceReading,
@@ -17,7 +19,9 @@ import type {
 } from '../../shared/device/contract.ts'
 
 /** `PlcConnection` 的活动面（`Plc4x.create*()` 的返回都满足）。 */
-export type PlcConnectionLike = Pick<PlcConnection, 'readMany' | 'write' | 'close' | 'registerTags' | 'state'>
+export type PlcConnectionLike = Pick<PlcConnection, 'readMany' | 'write' | 'close' | 'registerTags' | 'state'> & {
+  readonly scanAddresses?: PlcConnection['scanAddresses']
+}
 
 /**
  * 一问一答连接的注入面。
@@ -108,6 +112,14 @@ export class PlcDeviceSession implements DeviceSession {
     await this.plc.close()
   }
 
+  async scanAddresses(options: DeviceAddressScanOptions = {}): Promise<DeviceAddressScanResult> {
+    this.ensureOpen()
+    if (this.plc.scanAddresses === undefined) {
+      throw new Error(`协议 ${this.connection.driverId || this.connection.protocolCode} 不支持地址扫描`)
+    }
+    return await this.plc.scanAddresses(options)
+  }
+
   private ensureOpen(): void {
     if (this.closed) throw new Error(`设备会话 ${this.connection.id ?? this.connection.name} 已关闭`)
   }
@@ -135,6 +147,7 @@ export function createPlcDeviceClient(
 ): DeviceClient {
   return {
     driverIds,
+    supportsAddressScan: true,
     createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession {
       return new PlcDeviceSession(connection, open(connection, timeoutMs), options)
     },

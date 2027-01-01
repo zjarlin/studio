@@ -7,6 +7,11 @@ class FakeClock {
   timers = new Map()
   listeners = new Set()
   sequence = 0
+  nowMs = 0
+
+  now() {
+    return this.nowMs
+  }
 
   setTimer(fn, ms) {
     const id = ++this.sequence
@@ -152,6 +157,42 @@ test('enabled 关闭时不取数，手动刷新仍复用同一节奏', async () 
   polling.dispose()
 })
 
+test('回调耗时从间隔里扣除，不把请求耗时叠加到节拍', async () => {
+  const clock = new FakeClock()
+  let calls = 0
+  const polling = createVisibilityPolling({
+    callback: async () => {
+      calls += 1
+      clock.nowMs += 400
+    },
+    intervalMs: 1000,
+    clock
+  })
+
+  polling.start()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(calls, 1)
+  assert.equal([...clock.timers.values()][0].ms, 600)
+
+  // 反例：请求耗时超过采集间隔时立即排下一轮，不能被减成负数。
+  clock.timers.clear()
+  clock.nowMs += 800
+  const slow = createVisibilityPolling({
+    callback: async () => {
+      clock.nowMs += 1500
+    },
+    intervalMs: 1000,
+    clock
+  })
+  slow.start()
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal([...clock.timers.values()][0].ms, 0)
+  polling.dispose()
+  slow.dispose()
+})
+
 test('immediate=false 时首轮也等一个间隔', () => {
   const clock = new FakeClock()
   let calls = 0
@@ -170,3 +211,4 @@ test('immediate=false 时首轮也等一个间隔', () => {
   assert.equal(calls, 1)
   polling.dispose()
 })
+

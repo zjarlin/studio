@@ -15,6 +15,7 @@
  * 到 None），由各协议的 DeviceSession.connect() 自己保证，本运行时不介入。
  */
 import {
+  supportsAddressScan,
   supportsEventTypeBrowse,
   supportsEvents,
   supportsFrames,
@@ -23,6 +24,8 @@ import {
 } from '../../shared/device/contract.ts'
 import type { DeviceEventSubscriptionHandle } from '../../shared/device/contract.ts'
 import type {
+  DeviceAddressScanOptions,
+  DeviceAddressScanResult,
   DeviceClient,
   DeviceConnectionLike,
   DeviceEvent,
@@ -150,6 +153,11 @@ export class DeviceClientRuntime {
   /** 该连接是否声明了事件类型浏览能力；同样不建链。 */
   supportsEventTypeBrowse(connection: DeviceConnectionLike): boolean {
     return this.clientOf(connection)?.supportsEventTypeBrowse === true
+  }
+
+  /** 该连接是否声明了地址扫描能力；同样不建链。 */
+  supportsAddressScan(connection: DeviceConnectionLike): boolean {
+    return this.clientOf(connection)?.supportsAddressScan === true
   }
 
   /** 某连接当前会话是否仍可用；没有会话或已断开时返回 false。 */
@@ -344,6 +352,24 @@ export class DeviceClientRuntime {
       throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持浏览事件类型`)
     }
     return await session.browseEventTypes(options)
+  }
+
+  /**
+   * 地址扫描。能力判断放在 `ensure()` 之前，理由同事件类型浏览：
+   * 不支持的协议不应因为一次扫描请求而先建一条无用会话。
+   */
+  async scanAddresses(
+    connection: DeviceConnectionLike,
+    options: DeviceAddressScanOptions = {},
+  ): Promise<DeviceAddressScanResult> {
+    if (!this.supportsAddressScan(connection)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持地址扫描`)
+    }
+    const session = await this.ensure(connection, [])
+    if (!supportsAddressScan(session)) {
+      throw new Error(`协议 ${connection.driverId || connection.protocolCode} 不支持地址扫描`)
+    }
+    return await session.scanAddresses(options)
   }
 
   /**

@@ -14,6 +14,8 @@
     "./detail-workspace-panel": "./frontend/components/high-level/detail-workspace-panel/DetailWorkspacePanel.vue",
     "./detail-workspace-panel/registry": "./frontend/components/high-level/detail-workspace-panel/registry.ts",
     "./detail-workspace-panel/registry.ts": "./frontend/components/high-level/detail-workspace-panel/registry.ts",
+    "./matrix-page": "./frontend/components/high-level/matrix-page/MatrixPage.vue",
+    "./matrix-page/logic": "./frontend/components/high-level/matrix-page/matrix-page.mjs",
     "./section-list": "./frontend/components/high-level/section-list/SectionList.vue",
     "./split-pane": "./frontend/components/high-level/split-pane/SplitPane.vue",
     "./page-components": "./frontend/page-components.ts",

@@ -1,28 +1,31 @@
 export async function openDatabase(url, runtime) {
-  const { postgresDriver, bunSqliteDriver, bindSqlPlaceholders } = runtime
+  const { postgresDriver, bunSqliteDriver } = runtime
   const sqlite = url.startsWith('sqlite:') && url.length > 7
   if (!sqlite && !/^postgres(ql)?:\/\//.test(url)) throw Error('请配置 sqlite:<路径> 或 PostgreSQL URL')
-  const connection = sqlite ? bunSqliteDriver.connect({ location: url.slice(7) }) : postgresDriver.connect({ url })
+  const options = sqlite ? { location: url.slice(7) } : { url }
+  const db = sqlite ? bunSqliteDriver.connect(options) : postgresDriver.connect(options)
   const adapter = session => ({
     async query(sql, values = []) {
-      const { text, params } = bindSqlPlaceholders(sql, values, connection.placeholder)
-      return (await session.query(text, params)).rows
+      const result = await session.query(sql, values)
+      return result.rows
     },
   })
+  const connection = {
+    ...adapter(db),
+    dialect: db.dialect,
+    transaction: fn => db.transaction(session => fn(adapter(session))),
+    close: () => db.close(),
+  }
   try {
-    await connection.ping()
-    return {
-      ...adapter(connection), dialect: sqlite ? 'sqlite' : 'postgres',
-      transaction: fn => connection.transaction(session => fn(adapter(session))),
-      close: () => connection.close(),
-    }
+    await db.query('SELECT 1')
+    return connection
   } catch (error) {
     await connection.close()
     throw error
   }
 }
 
-/** 没有 tgm-ext 运行包时直接打开 SQLite 资源库；只依赖标准 SQL，读取时按需懒加载。 */
+/** 直接打开只读 SQLite 资源库；只依赖标准 SQL，读取时按需懒加载。 */
 export async function openSqlite(path) {
   const { Database } = await import('bun:sqlite')
   const sqlite = new Database(path, { readonly: true })

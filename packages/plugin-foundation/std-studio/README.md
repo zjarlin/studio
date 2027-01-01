@@ -109,7 +109,7 @@ bash tests/integration/restore.sh "$IMAGE_ID" "$SNAPSHOT_PATH" "$SNAPSHOT_SHA256
 
 ## 实例市场
 
-插件仓库执行 bun make 后 bun run deploy，或者在本机市场上传同一 .stdplug。底座通过 plugin-sdk/host 和私有 tgm-ext 运行包连接目标库，runtime_plugin_artifact 保存清单、版本、SHA-256 和 ZIP 二进制，runtime_plugin_installation 指向生效摘要。无需外部索引或 Git 凭据。仅接收可信制品，不接受 SQL 迁移文件。
+插件仓库执行 bun make 后 bun run deploy，或者在本机市场上传同一 .stdplug。底座通过 plugin-sdk/host 连接目标库，驱动来自宿主依赖的 @zjarlin/tgm-ext，runtime_plugin_artifact 保存清单、版本、SHA-256 和 ZIP 二进制，runtime_plugin_installation 指向生效摘要。无需外部索引或 Git 凭据。仅接收可信制品，不接受 SQL 迁移文件。
 
 首次手动安装，强依赖从本库选最新正式版，可选依赖不安装。已安装插件默认自动更新；插件市场的自动更新开关关闭后固定当前版本，上传不会替换，再次打开会立即切到本库最新版。停用仍更新但不启动，卸载保留制品和数据。激活失败恢复旧版，不回滚业务副作用。检查更新只读取本库。
 

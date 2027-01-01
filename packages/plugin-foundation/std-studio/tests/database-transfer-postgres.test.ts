@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
 import { createDatabaseTransfer } from '@zjarlin/database-transfer'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 
 const postgresUrl = process.env.STD_TEST_DATABASE_URL ?? ''
 
 test.skipIf(!postgresUrl)('PostgreSQL 真库完成 JSON、数组、外键和 identity 序列往返', async () => {
-    const db = await openDatabase(postgresUrl, runtime)
+    const db = await openDatabase(postgresUrl, { postgresDriver, bunSqliteDriver })
     try {
         await db.query('DROP SCHEMA IF EXISTS database_transfer_test CASCADE')
         await db.query('CREATE SCHEMA database_transfer_test')

@@ -6,7 +6,13 @@ import {
   type PlcAddressDefaults,
 } from "../../shared/address.ts"
 import { PlcError, toPlcError } from "../../shared/errors.ts"
-import { S7_ADDRESS_LIMITS } from "../../shared/plc-point-areas.ts"
+import { S7_ADDRESS_LIMITS, S7_POINT_AREAS } from "../../shared/plc-point-areas.ts"
+import type { DeviceAddressScanOptions } from "../../shared/device/contract.ts"
+import {
+  runAddressScan,
+  type AddressCandidate,
+  type AddressScanSource,
+} from "./address-scan.ts"
 import type { PlcDataType } from "../../shared/types.ts"
 import { intParam } from "./param.ts"
 import type {
@@ -88,6 +94,9 @@ const SIEMENS_CAPABILITIES: PlcCapabilities = {
   bitRead: true,
   bitWrite: true,
   maxBytesPerRequest: 222,
+  addressScan: true,
+  enumerable: true,
+  exhaustive: true,
 }
 
 const S7_FUNCTION_READ = 0x04
@@ -1061,7 +1070,64 @@ export function createSiemensDriver(options: SiemensDriverOptions): PlcDriver {
         pduSize: Number.isNaN(pduSize) ? undefined : pduSize,
       })
     },
+    scanAddresses(session: PlcSession, scanOptions: DeviceAddressScanOptions) {
+      return scanSiemensAddresses(session, scanOptions, options.protocol)
+    },
   }
+}
+
+/** S7 扫描：DB 块、位偏移范围来自 `shared/plc-point-areas.ts`。 */
+function scanSiemensAddresses(
+  session: PlcSession,
+  options: DeviceAddressScanOptions,
+  protocol: string,
+) {
+  const source: AddressScanSource = {
+    protocol,
+    enumerable: true,
+    exhaustive: true,
+    candidates() {
+      const out: AddressCandidate[] = []
+      const areas = S7_POINT_AREAS
+      for (const area of areas) {
+        if (area === "DB") {
+          const maxBlock = Math.min(S7_ADDRESS_LIMITS.maxBlock, S7_ADDRESS_LIMITS.minBlock + 16)
+          for (let block = S7_ADDRESS_LIMITS.minBlock; block < maxBlock; block += 1) {
+            for (let offset = 0; offset <= Math.min(S7_ADDRESS_LIMITS.maxOffset, 32); offset += 2) {
+              out.push({
+                address: `DB${block}.${offset}`,
+                label: `DB${block}.DBW${offset}`,
+                bytes: 2,
+                bit: false,
+              })
+            }
+          }
+          continue
+        }
+        for (let offset = 0; offset <= Math.min(S7_ADDRESS_LIMITS.maxOffset, 32); offset += 2) {
+          out.push({ address: `${area}${offset}`, label: `${area}${offset}`, bytes: 2, bit: false })
+        }
+      }
+      return out
+    },
+    async read(candidate) {
+      const address = parseSiemensAddress(candidate.address, {}, "S1200", protocol)
+      return await session.read({ address, bytes: candidate.bytes, bit: candidate.bit })
+    },
+    classify(error) {
+      const info = toPlcError(error, "PROTOCOL_ERROR")
+      if (info.code === "DEVICE_ERROR") {
+        const detail = info.detail as { returnCode?: number } | undefined
+        if (detail?.returnCode === 0x0a) return "not-found"
+        return "error"
+      }
+      if (info.code === "TIMEOUT" || info.code === "CONNECTION_LOST" || info.code === "NOT_CONNECTED" || info.code === "PROTOCOL_ERROR") {
+        return "unknown"
+      }
+      return "error"
+    },
+  }
+  return runAddressScan(source, options)
 }
 
 export const siemensDrivers: readonly PlcDriver[] = [

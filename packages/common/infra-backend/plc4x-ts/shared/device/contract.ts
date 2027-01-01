@@ -56,6 +56,8 @@ export interface DeviceClient {
   readonly supportsEventTypeBrowse?: boolean
   /** 该客户端创建的会话是否支持原始帧流；缺省 false。 */
   readonly supportsFrames?: boolean
+  /** 该客户端创建的会话是否支持地址扫描；缺省 false。 */
+  readonly supportsAddressScan?: boolean
   createSession(connection: DeviceConnectionLike, timeoutMs: number): DeviceSession
 }
 
@@ -274,4 +276,64 @@ export interface DeviceFrameSubscription {
 /** 类型守卫：会话是否支持原始帧流。 */
 export function supportsFrames(session: DeviceSession): session is DeviceSession & DeviceFrameSource {
   return typeof (session as DeviceSession & Partial<DeviceFrameSource>).frames === 'function'
+}
+
+/** 地址扫描的可选范围；缺省由协议给出安全上限。 */
+export interface DeviceAddressScanOptions {
+  /** 只扫描这些地址（例如 `holding:0`、`DB1.DBW0`）；缺省由适配器按协议能力生成。 */
+  readonly addresses?: readonly string[]
+  /** 命中时可接受的读数类型；缺省由适配器按协议决定。 */
+  readonly dataType?: string
+  /** 最多探测多少个候选地址。 */
+  readonly maxCandidates?: number
+  /** 整次扫描最多发多少条设备请求。 */
+  readonly maxRequests?: number
+  /** 连续多少个候选被明确判为不存在后提前停止。 */
+  readonly stopAfterMisses?: number
+  /** 取消信号；触发后应尽快返回已确认的结果。 */
+  readonly signal?: AbortSignal
+}
+
+/** 一次探测的状态。 */
+export type DeviceAddressScanStatus = "found" | "not-found" | "unknown" | "error" | "skipped"
+
+/** 一个地址的探测结果。 */
+export interface DeviceAddressScanEntry {
+  /** 驱动/协议认的地址原文。 */
+  readonly address: string
+  /** 给界面使用的地址文本（Modbus 类可给 `40001` 形式）。 */
+  readonly label?: string
+  readonly status: DeviceAddressScanStatus
+  /** 命中时的读数；未命中或不确定时缺省。 */
+  readonly value?: unknown
+  /** 错误码或判定依据（如 `Modbus 异常 2`、`TIMEOUT`）。 */
+  readonly reason?: string
+}
+
+/** 地址扫描结果。`complete=false` 表示达到预算或取消，只确认了部分候选。 */
+export interface DeviceAddressScanResult {
+  readonly protocol: string
+  /** 取值域是否有限且已完整遍历。字符串型地址（tag 名、MQTT 主题）永远不是 true。 */
+  readonly enumerable: boolean
+  /** 是否扫描到了全部候选。 */
+  readonly complete: boolean
+  /** 这一协议能否通过“挨个试”确认地址不存在。 */
+  readonly exhaustive: boolean
+  readonly entries: readonly DeviceAddressScanEntry[]
+  readonly found: number
+  readonly tested: number
+  readonly stoppedBy?: "budget" | "misses" | "aborted" | "end"
+  readonly message?: string
+}
+
+/** 可选能力：地址扫描。与读/写分开，避免不支持扫描的协议出现空方法。 */
+export interface DeviceAddressScanner {
+  scanAddresses(options?: DeviceAddressScanOptions): Promise<DeviceAddressScanResult>
+}
+
+/** 类型守卫：会话是否支持地址扫描。 */
+export function supportsAddressScan(
+  session: DeviceSession,
+): session is DeviceSession & DeviceAddressScanner {
+  return typeof (session as DeviceSession & Partial<DeviceAddressScanner>).scanAddresses === 'function'
 }

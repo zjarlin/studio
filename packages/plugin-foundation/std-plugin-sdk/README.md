@@ -101,6 +101,6 @@ if (key === 'POST web-serial/samples') return skipOperationLog(Response.json(sam
 
 在不提交的 .env 配置 STD_STUDIO_URL 和 STD_STUDIO_PASSWORD，或用环境变量注入。推荐 HTTPS，HTTP 只用于可信内网。SDK 用管理员会话向目标底座上传已经制作的文件并核对回执，回执确认入库后删除本地 `.stdplug`，失败时保留；不直接连接现场数据库。首次入库后在市场点击安装；已安装版本自动升级。离线交付同一份文件，强依赖的包也要随附。
 
-独立开发使用 STD_DEV_DATABASE_URL，支持 sqlite:.local/dev.sqlite（默认）或 postgresql://user:password@host:5432/dev。请使用隔离开发库。生产使用底座注入的 std:db，不读取开发库配置。私有 tgm-ext 运行包仅供开发宿主使用，不装入插件制品。
+独立开发使用 STD_DEV_DATABASE_URL，支持 sqlite:.local/dev.sqlite（默认）或 postgresql://user:password@host:5432/dev。请使用隔离开发库。生产使用底座注入的 std:db，不读取开发库配置。tgm-ext 驱动由宿主传入，不装入插件制品。
 
-插件 scripts.make 使用 bun run build && bun run std-plugin-pack dist --project；scripts.deploy 使用 bun run std-plugin-deploy。私有运行包由维护者执行 bun scripts/runtime.ts <tgm-ext 包目录> <输出文件.mjs> 构建，传入 /host 的 openDatabase(url, runtime)，不随公共 SDK 发布。
+插件 scripts.make 使用 bun run build && bun run std-plugin-pack dist --project；scripts.deploy 使用 bun run std-plugin-deploy。/host 的 openDatabase(url, runtime) 由调用方传入 tgm-ext 的 postgresDriver / bunSqliteDriver，驱动留在宿主侧，SDK 不打包数据库驱动。

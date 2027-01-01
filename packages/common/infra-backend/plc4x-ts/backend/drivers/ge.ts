@@ -14,6 +14,9 @@ import { scalarByteWidth } from "../byte-transform.ts"
 import { PLC_AREA_LIMITS } from "../../shared/plc-areas.ts"
 import { FrameBuilder, FrameReader } from "../frame.ts"
 import type { PlcDataType } from "../../shared/types.ts"
+import type { DeviceAddressScanOptions } from "../../shared/device/contract.ts"
+import { runAddressScan, type AddressCandidate, type AddressScanSource } from "./address-scan.ts"
+import { PLC_DEVICE_AREAS } from "../../shared/plc-areas.ts"
 
 /**
  * GE SRTP（Service Request Transport Protocol，即 Ethernet Global Data 之外的
@@ -370,6 +373,9 @@ const GE_CAPABILITIES: PlcCapabilities = {
   bitWrite: true,
   /** SRTP 的长度字段是 16 位，但现场设备普遍按 1KB 左右封顶；超过由连接层切段。 */
   maxBytesPerRequest: 1024,
+  addressScan: true,
+  enumerable: true,
+  exhaustive: true,
 }
 
 export function createGeDriver(port = 18245): PlcDriver {
@@ -396,7 +402,45 @@ export function createGeDriver(port = 18245): PlcDriver {
     createSession(context: PlcSessionContext): PlcSession {
       return new GeSrtpSession(context)
     },
+    scanAddresses(session: PlcSession, scanOptions: DeviceAddressScanOptions) {
+      return scanGeAddresses(session, scanOptions)
+    },
   }
+}
+
+/** GE SRTP 扫描：非 0 状态码里只有“地址无效”的明确状态才判缺失。 */
+function scanGeAddresses(session: PlcSession, options: DeviceAddressScanOptions) {
+  const source: AddressScanSource = {
+    protocol: "ge-srtp",
+    enumerable: true,
+    exhaustive: true,
+    candidates() {
+      const out: AddressCandidate[] = []
+      for (const area of PLC_DEVICE_AREAS.ge) {
+        if (area.aliasOf !== undefined) continue
+        const bit = area.boolOnly === true
+        for (let offset = 1; offset <= Math.min(PLC_AREA_LIMITS.ge.max, 33); offset += 1) {
+          out.push({ address: `${area.value}${offset}`, bytes: bit ? 1 : 2, bit })
+        }
+      }
+      return out
+    },
+    async read(candidate) {
+      const address = parseGeAddress(candidate.address, {})
+      return await session.read({ address, bytes: candidate.bytes, bit: candidate.bit })
+    },
+    classify(error) {
+      if (error instanceof PlcError && error.code === "DEVICE_ERROR") {
+        const detail = error.detail as { status?: number } | undefined
+        if (detail?.status === 0x02 || detail?.status === 0x03) return "not-found"
+      }
+      if (error instanceof PlcError && (error.code === "TIMEOUT" || error.code === "CONNECTION_LOST" || error.code === "NOT_CONNECTED" || error.code === "PROTOCOL_ERROR")) {
+        return "unknown"
+      }
+      return "error"
+    },
+  }
+  return runAddressScan(source, options)
 }
 
 export const geDrivers: readonly PlcDriver[] = [createGeDriver()]

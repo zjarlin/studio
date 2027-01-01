@@ -11,9 +11,13 @@ import type { PlcTransportKind } from "../../transport.ts"
 import type { PlcParameterSpec } from "../../../shared/uri.ts"
 import { modbusStationRangeOf } from "../../../shared/modbus.ts"
 import type { PlcDataType } from "../../../shared/types.ts"
-import { parseModbusAddress } from "./address.ts"
+import { parseModbusAddress as parseModbusAddressImpl } from "./address.ts"
 import type { ModbusFraming } from "./framing.ts"
 import { ModbusSession } from "./session.ts"
+import { runAddressScan, type AddressCandidate, type AddressScanSource } from "../address-scan.ts"
+import { MODBUS_ADDRESS_LIMITS, MODBUS_AREA_SPECS } from "../../../shared/modbus.ts"
+import { PlcError } from "../../../shared/errors.ts"
+import type { DeviceAddressScanOptions } from "../../../shared/device/contract.ts"
 
 /** Modbus 单帧上限：120 个寄存器（240 字节）。超过由连接层切段。 */
 const MODBUS_CAPABILITIES: PlcCapabilities = {
@@ -22,6 +26,9 @@ const MODBUS_CAPABILITIES: PlcCapabilities = {
   bitRead: true,
   bitWrite: true,
   maxBytesPerRequest: 240,
+  addressScan: true,
+  enumerable: true,
+  exhaustive: true,
 }
 
 /**
@@ -74,7 +81,7 @@ export interface ModbusDriverOptions {
 export function createModbusDriver(options: ModbusDriverOptions): PlcDriver {
   const defaultStation = options.defaultStation ?? 1
   const parse =
-    options.parseAddress ?? ((raw, defaults) => parseModbusAddress(raw, defaults, options.protocol))
+    options.parseAddress ?? ((raw, defaults) => parseModbusAddressImpl(raw, defaults, options.protocol))
   return {
     protocol: options.protocol,
     transportKind: options.transportKind,
@@ -101,8 +108,82 @@ export function createModbusDriver(options: ModbusDriverOptions): PlcDriver {
       const sessionStation = typeof fromUri === "number" ? fromUri : defaultStation
       return new ModbusSession(context, { framing: options.framing, defaultStation: sessionStation })
     },
+    scanAddresses(session: PlcSession, scanOptions: DeviceAddressScanOptions) {
+      return scanModbusAddresses(session, scanOptions, options.protocol)
+    },
   }
 }
+
+/** Modbus 扫描：四个区从偏移 0 开始；协议异常 2 才叫“明确不存在”。 */
+function scanModbusAddresses(
+  session: PlcSession,
+  options: DeviceAddressScanOptions,
+  protocol: string,
+) {
+  const modbus = session as ModbusSession
+  const candidates = (): readonly AddressCandidate[] => {
+    const out: AddressCandidate[] = []
+    for (const spec of MODBUS_AREA_SPECS) {
+      const area = spec.driver
+      const bit = spec.bit === true
+      const count = bit ? MODBUS_ADDRESS_LIMITS.maxBitsPerRequest : MODBUS_ADDRESS_LIMITS.maxRegistersPerRequest
+      for (let offset = 0; offset < Math.min(count, 32); offset += 1) {
+        out.push({
+          address: `${area}:${offset}`,
+          label: `${area}:${offset}`,
+          bytes: bit ? 1 : 2,
+          bit,
+        })
+      }
+    }
+    return out
+  }
+  const source: AddressScanSource = {
+    protocol,
+    enumerable: true,
+    exhaustive: true,
+    candidates,
+    async read(candidate) {
+      const address = parseModbusAddressImpl(candidate.address, {}, protocol)
+      return await modbus.read({ address, bytes: candidate.bytes, bit: candidate.bit })
+    },
+    async readMany(batch) {
+      const requests = batch.map((candidate) => ({
+        address: parseModbusAddressImpl(candidate.address, {}, protocol),
+        bytes: candidate.bytes,
+        bit: candidate.bit,
+      }))
+      const readMany = modbus.readMany
+      if (typeof readMany === "function") {
+        const values = await readMany.call(modbus, requests)
+        return values.map((value, index) => value ?? new PlcError({ code: "PROTOCOL_ERROR", message: "Modbus 批量读未返回结果", detail: { index } }))
+      }
+      const out: (Uint8Array | PlcError)[] = []
+      for (const request of requests) {
+        try {
+          out.push(await modbus.read(request))
+        } catch (error) {
+          out.push(error instanceof PlcError ? error : new PlcError({ code: "PROTOCOL_ERROR", message: String(error) }))
+        }
+      }
+      return out
+    },
+    classify(error) {
+      if (error instanceof PlcError && error.code === "DEVICE_ERROR") {
+        const exception = (error.detail as { exception?: number } | undefined)?.exception
+        if (exception === 2) return "not-found"
+        if (exception === 1 || exception === 3 || exception === 4) return "error"
+        return "unknown"
+      }
+      if (error instanceof PlcError && (error.code === "TIMEOUT" || error.code === "CONNECTION_LOST" || error.code === "NOT_CONNECTED" || error.code === "PROTOCOL_ERROR")) {
+        return "unknown"
+      }
+      return "error"
+    },
+  }
+  return runAddressScan(source, options)
+}
+
 
 export const modbusDrivers: readonly PlcDriver[] = [
   createModbusDriver({

@@ -1,5 +1,6 @@
 import { openDatabase, openSqlite, type HostDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from './tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { Context } from '@deepseek-ai/cordis'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
@@ -97,7 +98,7 @@ const migratedResource = migrateLegacyDataFile('scada-resource.sqlite', env.STD_
 if (migratedResource) {
   console.warn(`已把旧素材库 ${migratedResource} 复制到 ${path.resolve(env.STD_RESOURCE_DATABASE)}。`)
 }
-const db = await openDatabase(env.STD_DATABASE_URL, runtime)
+const db = await openDatabase(env.STD_DATABASE_URL, { postgresDriver, bunSqliteDriver })
 const databaseTransfer = createDatabaseTransfer(db)
 const repository = new ArtifactRepository(db)
 const audit = new Audit(db, { ttlMs: env.STD_OPERATION_LOG_TTL_DAYS * 86_400_000 })

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { Accounts } from '../backend/service/accounts.ts'
 import { systemServices } from '../backend/system/index.ts'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
@@ -11,7 +12,7 @@ const request = (data: unknown, method = 'POST') => new Request('http://localhos
 })
 
 test('同名账号按租户隔离，不能自授管理员权限，角色变化和停用撤销会话', async () => {
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     await new ArtifactRepository(db).initialize()
     const system = systemServices(db)

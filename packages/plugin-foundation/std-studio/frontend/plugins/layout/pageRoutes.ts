@@ -14,7 +14,11 @@ export function pageRouteName(id: string) {
  * 因而不会生成页签。这里按菜单路径 addRoute，并在页面异步注册/卸载后重新解析
  * 当前命中的兜底路由。
  */
-export function createPageRouteSync(router: Router, component: Component, pages: ReadonlyMap<string, Entry>) {
+export function createPageRouteSync(
+  router: Router,
+  component: Component,
+  pages: ReadonlyMap<string, Entry>,
+) {
   const registered = new Map<string, { id: string; remove: () => void }>()
 
   const sync = () => {
@@ -43,6 +47,8 @@ export function createPageRouteSync(router: Router, component: Component, pages:
     if (current && active.name !== pageRouteName(current.id)) {
       void router.replace(active.fullPath).catch(() => undefined)
     }
+    // 同一路径热更新重新注册时页面组件要重挂：PageHost 的 key 跟着 `registry.revisions` 变，
+    // 这里不动路由，只确保页面重新注册后路由仍然命中。
   }
 
   const dispose = () => {

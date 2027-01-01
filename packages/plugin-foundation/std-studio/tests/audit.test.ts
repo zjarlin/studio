@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { Audit } from '../backend/system/audit.ts'
 
 const actor = { tenant: 'default', user: 'operator_2' }
@@ -15,7 +16,7 @@ test('审计记录登录、登出、失败与操作，不信任请求中的账�
   if (url && !/^\/studio_audit_test_\d+$/.test(new URL(url).pathname)) {
     throw Error('请使用独立的 studio_audit_test_<时间戳> 测试库')
   }
-  const db = await openDatabase(url ?? 'sqlite::memory:', runtime)
+  const db = await openDatabase(url ?? 'sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     const audit = new Audit(db)
     await audit.init()
@@ -56,7 +57,7 @@ test('审计记录登录、登出、失败与操作，不信任请求中的账�
 
 test('操作日志按插件 tab 归类，TTL 到期后查询不可见并被物理清理', async () => {
   let now = 1_800_000_000_000
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     const audit = new Audit(db, { now: () => now, ttlMs: 1_000 })
     await audit.init()
@@ -89,7 +90,7 @@ test('操作日志按插件 tab 归类，TTL 到期后查询不可见并被物�
 })
 
 test('旧 studio_audit 启动时补齐来源与过期列并保留历史记录', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     await db.query(`CREATE TABLE studio_audit (
       id INTEGER PRIMARY KEY, tenant TEXT NOT NULL, username TEXT, kind TEXT NOT NULL, status INTEGER NOT NULL,
@@ -113,7 +114,7 @@ test('旧 studio_audit 启动时补齐来源与过期列并保留历史记录', 
 
 
 test('插件 tab 标题取制品名，插件注册的标题只在宿主查不到时兜底', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     const audit = new Audit(db)
     await audit.init()
@@ -132,7 +133,7 @@ test('插件 tab 标题取制品名，插件注册的标题只在宿主查不到
 })
 
 test('插件写请求未标注操作名时使用中文兜底，不退回 URL', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     const audit = new Audit(db)
     await audit.init()
@@ -151,7 +152,7 @@ test('插件写请求未标注操作名时使用中文兜底，不退回 URL', a
 })
 
 test('历史上把接口地址写进操作内容的行，展示时改成业务名称', async () => {
-  const db = await openDatabase('sqlite::memory:', runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     const now = Date.now()
     const audit = new Audit(db, { now: () => now })

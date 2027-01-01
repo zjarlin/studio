@@ -52,10 +52,14 @@ function pageMenuOf(entry: RuntimeResourceEntry): PageMenu | undefined {
  * 所以皮肤注册表要显式再装一次：装的是当前激活的那一套（`currentUiSkinRegistry()`），
  * 宿主切到 Blender 后这个新 app 拿到的也是 Blender。
  */
-function mountRuntimeCrud(code: string, resolver: ServiceResolver) {
+function mountRuntimeCrud(code: string, resolver: ServiceResolver, i18nOf?: () => unknown) {
   return (target: HTMLElement) => {
     const app = createApp({ render: () => h(RuntimeCrudView, { resource: code }) })
     app.use(createVueDiPlugin(resolver))
+    // 子 app 不继承宿主的 `app.use`：RuntimeCrud 内部的 `useI18n()` 会因缺 vue-i18n 抛
+    // NOT_INSTALLED。把宿主那一份 i18n 实例显式装进子 app。
+    const i18n = i18nOf?.()
+    if (i18n) app.use(i18n as (app: unknown) => void)
     app.use(UiSkinPlugin, { registry: currentUiSkinRegistry() })
     installRuntimeCrud()
     app.mount(target)
@@ -74,6 +78,15 @@ export default {
     const request = createRequestClient()
     const service = new ShellRuntimeCrudService(request)
     const previous = activeResolver()
+    // 宿主的 vue-i18n 实例挂在 `host:i18n` 端口上；子 app 需要显式装它，
+    // 由 mountRuntimeCrud 在挂载时读取（插件装载早于 bootstrap 建实例，不能提前拿）。
+    const i18nOf = () => {
+      try {
+        return (ctx.get('host:i18n') as { value?: unknown } | undefined)?.value
+      } catch {
+        return undefined
+      }
+    }
     const bindings = new Map<ResolvableToken<unknown>, unknown>([
       [EDEN_CLIENT, request],
       [RuntimeCrudService, service],
@@ -106,7 +119,7 @@ export default {
         { id: 'update', name: '编辑元数据', permission: 'runtime_resource:update' },
         { id: 'delete', name: '删除元数据', permission: 'runtime_resource:delete' },
       ],
-      mount: mountRuntimeCrud('runtime_resource', resolver),
+      mount: mountRuntimeCrud('runtime_resource', resolver, i18nOf),
     })
     ctx.effect(() => disposeMetadata)
 
@@ -131,7 +144,7 @@ export default {
               title: entry.menu?.name ?? entry.label ?? entry.code,
               icon: entry.menu?.icon ?? 'grid',
               menu,
-              mount: mountRuntimeCrud(entry.code, resolver),
+              mount: mountRuntimeCrud(entry.code, resolver, i18nOf),
             }))
           } catch (error) {
             console.warn(`[runtime-crud] 页面 ${entry.code} 注册失败：${error instanceof Error ? error.message : String(error)}`)

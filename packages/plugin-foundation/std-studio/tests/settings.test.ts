@@ -1,7 +1,8 @@
 import { test, expect } from 'bun:test'
 import { reactive } from 'vue'
 import { openDatabase, type HostDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { UserSettingsStore } from '../backend/service/user-settings.ts'
 import { defaultSettings, normalizeSettings, type Settings } from '../frontend/plugins/settings/model.ts'
 import { createSettingsPreferences } from '../frontend/plugins/settings/preferences.ts'
@@ -12,7 +13,7 @@ test('缺少服务端持久化入口时直接抛错，不允许退回本地缓�
 })
 
 test('设置按租户和账号落入数据库，匿名身份共享同一份记录', async () => {
-  const db: HostDatabase = await openDatabase('sqlite::memory:', runtime)
+  const db: HostDatabase = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   try {
     const store = new UserSettingsStore(db)
     await store.init()

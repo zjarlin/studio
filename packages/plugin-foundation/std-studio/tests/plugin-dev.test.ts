@@ -6,6 +6,7 @@ import {
   makeDevStampClock,
   matchesPluginDevRoute,
   pluginDevDependencies,
+  pluginDevDisabledReason,
   readPluginDevOrigin,
 } from '../frontend/kernel/pluginDev'
 
@@ -97,7 +98,18 @@ test('调试模块戳单调递增：同一毫秒内连取两次也不相等', ()
   const u1 = devEntryUrl('/frontend/entry/plugin.ts', 'http://192.168.31.252:5176', first)
   const u2 = devEntryUrl('/frontend/entry/plugin.ts', 'http://192.168.31.252:5176', second)
   expect(u1).not.toBe(u2)
-  expect(new URL(u1).searchParams.get('v')).toBe(String(first))
+  expect(new URL(u1).searchParams.get('t')).toBe(String(first))
+})
+
+test('调试目标在插件市场被停用后拒绝加载，未安装或启用时允许', () => {
+  const item = (over: Partial<{ installed: boolean; enabled: boolean }>) => ({
+    id: 'std-plugin-scada', name: 'SCADA 画面工作台', installed: true, enabled: true, ...over,
+  })
+  expect(pluginDevDisabledReason({ id: 'std-plugin-scada' }, [item({ enabled: false })])).toContain('已停用')
+  expect(pluginDevDisabledReason({ id: 'std-plugin-scada' }, [item({})])).toBeUndefined()
+  // 本地还没上传制品时仍按源码调试。
+  expect(pluginDevDisabledReason({ id: 'std-plugin-scada' }, [item({ installed: false })])).toBeUndefined()
+  expect(pluginDevDisabledReason({ id: 'std-plugin-scada' }, [])).toBeUndefined()
 })
 
 test('必须依赖缺失或未激活时拒绝，未激活的可选依赖跳过', () => {

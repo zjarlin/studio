@@ -9,6 +9,7 @@
 const browserClock = {
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (handle) => clearTimeout(handle),
+  now: () => Date.now(),
   isHidden: () => typeof document !== 'undefined' && document.hidden,
   onVisibilityChange: (listener) => {
     if (typeof document === 'undefined') return () => {}
@@ -38,25 +39,30 @@ export function createVisibilityPolling(options) {
     timer = undefined
   }
 
-  const schedule = () => {
+  const schedule = (delay = options.intervalMs) => {
     clearTimer()
     if (disposed || !running || clock.isHidden()) return
     timer = clock.setTimer(() => {
       timer = undefined
       void run()
-    }, Math.max(0, options.intervalMs))
+    }, Math.max(0, delay))
   }
 
   const run = async () => {
     if (disposed || !running || clock.isHidden() || inFlight) return
     if (options.enabled && !options.enabled()) return
     inFlight = true
+    const startedAt = clock.now?.() ?? Date.now()
     try {
       await options.callback()
     } finally {
       inFlight = false
       // 只有仍启用且可见才排下一轮；隐藏期间取数返回也不会续上定时器。
-      if (!disposed && running && !clock.isHidden()) schedule()
+      if (!disposed && running && !clock.isHidden()) {
+        // 按目标节拍排期：回调耗时从间隔里扣除，避免“间隔 + 请求耗时”把采集拖慢。
+        const elapsed = Math.max(0, (clock.now?.() ?? Date.now()) - startedAt)
+        schedule(Math.max(0, options.intervalMs - elapsed))
+      }
     }
   }
 

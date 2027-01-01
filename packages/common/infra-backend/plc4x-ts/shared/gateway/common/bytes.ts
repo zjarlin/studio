@@ -1,4 +1,4 @@
-/** 协议帧共用的字节工具。不依赖 Node API，浏览器与测试都能调用。 */
+/** 帧字节工具。不依赖 Node API，浏览器与测试都能调用。 */
 
 export function checksum8(bytes: Uint8Array, end = bytes.length): number {
   let sum = 0
@@ -49,7 +49,7 @@ export function decodeText(bytes: Uint8Array): string {
   while (start < end && bytes[start] === 0) start += 1
   if (start >= end) return ''
   const slice = bytes.subarray(start, end)
-  // 消防主机厂家位置信息编码不统一：先按 UTF-8 严格校验，不合法再按 GBK 解。
+  // 位置信息编码不统一：先按 UTF-8 严格校验，不合法再按 GBK 解。
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(slice).replace(/\u0000/g, '').trim()
   } catch {

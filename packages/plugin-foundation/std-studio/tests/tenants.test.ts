@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { Tenants } from '../backend/system/tenants.ts'
 
@@ -11,7 +12,7 @@ test('租户回填、并发额度、套餐停用与到期约束均作用于真�
   if (url !== 'sqlite::memory:' && !/^\/studio_test_tenants_\d+$/.test(new URL(url).pathname)) {
     throw Error('租户回归测试必须使用独立临时数据库')
   }
-  const db = await openDatabase(url, runtime)
+  const db = await openDatabase(url, { postgresDriver, bunSqliteDriver })
   try {
     await new ArtifactRepository(db).initialize()
     await db.query(insert, ['west', 'alice', 'unused', 'viewer'])

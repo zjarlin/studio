@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import {
   createRuntimeCrudHttpHandler,
@@ -43,7 +44,7 @@ const NOTE_DEFINITION = {
 test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内的增删改查', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'std-studio-runtime-crud-'))
   const url = `sqlite:${path.join(dir, 'studio.sqlite')}`
-  const host = await openDatabase(url, runtime)
+  const host = await openDatabase(url, { postgresDriver, bunSqliteDriver })
   const ctx = new Context()
   let disposeRuntime: (() => Promise<void>) | undefined
   try {
@@ -141,7 +142,7 @@ test('壳通过 system-runtime-crud 提供登记、元数据与租户范围内�
 test('旧低代码登记迁移到运行期资源，领域资源改为占位登记', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'std-studio-runtime-crud-legacy-'))
   const url = `sqlite:${path.join(dir, 'studio.sqlite')}`
-  const host = await openDatabase(url, runtime)
+  const host = await openDatabase(url, { postgresDriver, bunSqliteDriver })
   try {
     await new ArtifactRepository(host).initialize()
     await host.query('CREATE TABLE std_lowcode_resource(code TEXT PRIMARY KEY,definition TEXT NOT NULL)')
@@ -186,7 +187,7 @@ test('旧低代码登记迁移到运行期资源，领域资源改为占位登�
 test('非法请求体与缺少主键返回 400', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'std-studio-runtime-crud-errors-'))
   const url = `sqlite:${path.join(dir, 'studio.sqlite')}`
-  const host = await openDatabase(url, runtime)
+  const host = await openDatabase(url, { postgresDriver, bunSqliteDriver })
   const ctx = new Context()
   let disposeRuntime: (() => Promise<void>) | undefined
   try {

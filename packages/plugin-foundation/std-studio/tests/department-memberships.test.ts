@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { Context } from '@deepseek-ai/cordis'
 import { openDatabase } from '@zjarlin/plugin-sdk/host'
-import * as runtime from '../backend/tgm-runtime.mjs'
+import { bunSqliteDriver } from '@zjarlin/tgm-ext/bun-sqlite'
+import { postgresDriver } from '@zjarlin/tgm-ext/postgres'
 import { ArtifactRepository } from '../backend/service/artifact-repository.ts'
 import { PluginRoutes } from '../backend/service/routes.ts'
 import { systemServices } from '../backend/system/index.ts'
@@ -10,7 +11,7 @@ const url = 'http://localhost/api/department-memberships'
 const account = {tenant:'default',user:'worker'}
 
 async function setup() {
-  const db = await openDatabase('sqlite::memory:',runtime)
+  const db = await openDatabase('sqlite::memory:', { postgresDriver, bunSqliteDriver })
   await new ArtifactRepository(db).initialize()
   await db.query(`INSERT INTO studio_account(tenant,username,password_hash,account_role,enabled) VALUES
     ('default','worker','unused','viewer',1), ('west','worker','unused','viewer',1)`)
