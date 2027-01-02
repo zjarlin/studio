@@ -133,6 +133,7 @@ function scanModbusAddresses(
           label: `${area}:${offset}`,
           bytes: bit ? 1 : 2,
           bit,
+          group: area,
         })
       }
     }
@@ -179,6 +180,10 @@ function scanModbusAddresses(
         return "unknown"
       }
       return "error"
+    },
+    shouldSkipGroupOnBatchError(error) {
+      return error instanceof PlcError && error.code === "DEVICE_ERROR" &&
+        (error.detail as { exception?: number } | undefined)?.exception === 1
     },
   }
   return runAddressScan(source, options)

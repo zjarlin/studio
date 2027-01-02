@@ -21,6 +21,8 @@ export interface AddressCandidate {
   readonly label?: string
   readonly bytes: number
   readonly bit: boolean
+  /** 同协议区/分组的稳定标识；整组批量失败时可据此跳过剩余地址。 */
+  readonly group?: string
 }
 
 /** 协议适配器只需要提供候选与逐点/批量读取，预算与结果归一在这里统一处理。 */
@@ -38,6 +40,8 @@ export interface AddressScanSource {
   readMany?(candidates: readonly AddressCandidate[]): Promise<readonly (Uint8Array | PlcError)[]>
   /** 把协议错误归类；返回 `"not-found"` 才算明确缺失。 */
   classify(error: unknown): "not-found" | "unknown" | "error"
+  /** 整组批量失败是否意味着该组剩余地址无需再试（如 Modbus 非法功能码）。 */
+  shouldSkipGroupOnBatchError?(error: unknown): boolean
 }
 
 const MAX_CANDIDATES = 4096
@@ -97,6 +101,7 @@ export function modbusScanSource(
         label: `${spec.referenceBase + offset}`,
         bytes: bit ? 1 : 2,
         bit,
+        group: spec.driver,
       })
     }
   }
@@ -106,7 +111,7 @@ export function modbusScanSource(
       return addresses.map((address) => {
         const [area] = address.split(":")
         const bit = area === "coil" || area === "discrete" || area === "di" || area === "discrete"
-        return { address, label: address, bytes: bit ? 1 : 2, bit }
+        return { address, label: address, bytes: bit ? 1 : 2, bit, group: area }
       })
     },
     read,
@@ -122,6 +127,10 @@ export function modbusScanSource(
         return "unknown"
       }
       return "error"
+    },
+    shouldSkipGroupOnBatchError(error) {
+      return error instanceof PlcError && error.code === "DEVICE_ERROR" &&
+        (error.detail as { exception?: number } | undefined)?.exception === 1
     },
   }
 }
@@ -169,7 +178,7 @@ export async function runAddressScan(
   let found = 0
   let misses = 0
   let stoppedBy: DeviceAddressScanResult["stoppedBy"] = "end"
-  let cursor = 0
+  let pending = candidates.slice()
 
   const record = (entry: DeviceAddressScanEntry): void => {
     entries.push(entry)
@@ -209,19 +218,30 @@ export async function runAddressScan(
     return false
   }
 
-  while (cursor < candidates.length) {
+  while (pending.length > 0) {
     if (stopIfBudget()) break
     const remainingCandidates = maxCandidates - tested
     const remainingRequests = maxRequests - requests
     const batchSize = Math.max(1, Math.min(remainingCandidates, remainingRequests, BATCH_SIZE))
-    const batch = candidates.slice(cursor, cursor + batchSize)
-    cursor += batch.length
+    const batch = pending.slice(0, batchSize)
+    pending = pending.slice(batch.length)
     requests += batch.length
+    const batchGroup = batch[0]?.group
+    const sameGroup = Boolean(batchGroup) && batch.every((candidate) => candidate.group === batchGroup)
 
     if (source.readMany !== undefined && batch.length > 1) {
       try {
         const values = await source.readMany(batch)
         if (values.length === batch.length) {
+          const firstValue = values[0]
+          if (sameGroup && firstValue instanceof PlcError && source.shouldSkipGroupOnBatchError?.(firstValue) &&
+              values.every((value) => value instanceof PlcError)) {
+            for (const [index, candidate] of batch.entries()) {
+              record(entryOf(candidate, kindOf(source.classify(values[index])), values[index]))
+            }
+            pending = pending.filter((candidate) => candidate.group !== batchGroup)
+            continue
+          }
           for (const [index, candidate] of batch.entries()) {
             const value = values[index]
             if (value instanceof PlcError) {
@@ -236,6 +256,13 @@ export async function runAddressScan(
           continue
         }
       } catch (error) {
+        if (sameGroup && source.shouldSkipGroupOnBatchError?.(error)) {
+          for (const candidate of batch) {
+            record(entryOf(candidate, kindOf(source.classify(error)), error))
+          }
+          pending = pending.filter((candidate) => candidate.group !== batchGroup)
+          continue
+        }
         if (stopIfBudget()) {
           record(entryOf(batch[0]!, "error", error))
           break
@@ -261,7 +288,7 @@ export async function runAddressScan(
   }
 
   const stopReason: string = stoppedBy ?? "end"
-  const complete = cursor >= candidates.length && stopReason === "end" && misses < stopAfterMisses
+  const complete = pending.length === 0 && stopReason === "end" && misses < stopAfterMisses
   let message: string | undefined
   if (!complete) {
     if (stopReason === "aborted") message = "扫描已取消"
